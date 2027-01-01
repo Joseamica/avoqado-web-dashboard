@@ -208,14 +208,16 @@ export default function Overview() {
 
   // hz:f12ba928:D1: un orden que no se guardó no se queda pintado como si sí; vuelve el guardado y se dice.
   const [ordenRechazado, setOrdenRechazado] = useState(0)
-  const alFallarElOrden = (error: unknown) => {
-    setOrdenRechazado(n => n + 1)
+  const decirQueFallo = (error: unknown) =>
     toast({
       title: t('modifiers.toasts.updateError'),
       description:
         (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message ?? t('common:errors.checkConnection'),
       variant: 'destructive',
     })
+  const alFallarElOrden = (error: unknown) => {
+    setOrdenRechazado(n => n + 1)
+    decirQueFallo(error)
   }
 
   useEffect(() => {
@@ -302,6 +304,7 @@ export default function Overview() {
 
   const updateProductPriceMutation = useMutation({
     mutationFn: ({ productId, price }: { productId: string; price: number }) => menuService.updateProduct(venueId!, productId, { price }),
+    onError: decirQueFallo, // el campo vuelve al precio de antes: sin esto, un rechazo se quedaba callado (hz:dffff673:D9)
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products', venueId] })
     },
@@ -405,7 +408,8 @@ export default function Overview() {
 
   const handlePriceBlur = (productId: string, value: string) => {
     const numericPrice = parseFloat(value)
-    if (!isNaN(numericPrice)) {
+    // Sólo si lo cambió: pasar por el campo no es guardar.
+    if (editedPrices[productId] !== undefined && !isNaN(numericPrice)) {
       updateProductPriceMutation.mutate({ productId, price: numericPrice })
     }
     setEditedPrices(prev => {

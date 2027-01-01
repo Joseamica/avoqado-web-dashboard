@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from 'react-i18next'
+import { motivoParaAviso } from '@/utils/apiError'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   ShoppingBag,
@@ -63,7 +64,7 @@ export default function NotificationPreferences2() {
       toast({ title: t('saved'), description: t('preferencesSaved') })
     },
     onError: (error: any) => {
-      toast({ title: t('error'), description: error.message || t('failedToUpdate'), variant: 'destructive' })
+      toast({ title: t('error'), description: motivoParaAviso(error, t('failedToUpdate')), variant: 'destructive' })
     },
   })
 

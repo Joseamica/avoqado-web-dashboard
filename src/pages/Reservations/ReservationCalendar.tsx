@@ -35,6 +35,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 // Select and Tabs removed — view toggle now uses dropdown
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useToast } from '@/hooks/use-toast'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -48,7 +49,7 @@ import type { Reservation, ReservationSettings, ReservationStatus, RescheduleNot
 
 import { BotonGuardarReserva, CreateReservationForm, useGuardandoReserva } from './CreateReservation'
 import { useMesaDelGiro } from './mesa-del-giro'
-import { avisoPorOmision, CANALES_DE_AVISO } from './reagendar'
+import { avisosPosibles, ponerHorarioDeHoy } from './reagendar'
 import { CreateClassSessionDialog } from './components/CreateClassSessionDialog'
 import { EditClassSessionDialog } from './components/EditClassSessionDialog'
 import { useClaseDelEnlace } from './useClaseDelEnlace'
@@ -173,6 +174,7 @@ export default function ReservationCalendar() {
   // D107: sólo quien puede editar reservas las mueve arrastrando; quien sólo las ve, las abre. hz:0e9fdf20:D10: las clases, igual.
   const puedeMover = can('reservations:update')
   const puedeCrear = can('reservations:create')
+  const puedeConfigurar = can('reservations:configure')
   const navigate = useNavigate()
   const { t: tCommon } = useTranslation()
   const { t: tGcal } = useTranslation('googleCalendar')
@@ -243,6 +245,8 @@ export default function ReservationCalendar() {
     /** D107: también las citas se arrastran (sólo para moverlas; reagendar pide confirmar y cómo avisarle al cliente). */
     kind: 'clase' | 'cita'
     sessionId: string
+    /** hz:4088e050:D6: la cita como estaba al agarrarla. Si se relee a medio arrastre, el SERVIDOR dice que ya la habían movido. */
+    cita?: Reservation
     startX: number
     startY: number
     originalTop: number
@@ -504,8 +508,7 @@ export default function ReservationCalendar() {
 
       if (!wasDrag) return
 
-      const session =
-        drag.kind === 'clase' ? classSessions.find(s => s.id === drag.sessionId) : reservations.find(r => r.id === drag.sessionId)
+      const session = drag.cita ?? classSessions.find(s => s.id === drag.sessionId)
       if (!session) return
 
       const tz = venueTimezone
@@ -575,7 +578,7 @@ export default function ReservationCalendar() {
 
       if (drag.kind === 'cita') {
         const cita = session as Reservation
-        setMoverCita({ cita, startsAt: newStart.toUTC().toISO()!, endsAt: newEnd.toUTC().toISO()!, canal: avisoPorOmision(cita) })
+        setMoverCita({ cita, startsAt: newStart.toUTC().toISO()!, endsAt: newEnd.toUTC().toISO()!, canal: avisosPosibles(cita)[0] })
         return
       }
       dragUpdateMutation.mutate({
@@ -591,12 +594,12 @@ export default function ReservationCalendar() {
       document.removeEventListener('mousemove', handleMouseMove)
       document.removeEventListener('mouseup', handleMouseUp)
     }
-  }, [classSessions, reservations, venueTimezone, firstHour, dragUpdateMutation])
+  }, [classSessions, venueTimezone, firstHour, dragUpdateMutation])
 
   const iniciarArrastre = useCallback(
     (
       e: React.MouseEvent,
-      item: { id: string; startsAt: string; endsAt: string },
+      item: (typeof classSessions)[0] | Reservation,
       kind: 'clase' | 'cita',
       top: number,
       height: number,
@@ -611,6 +614,7 @@ export default function ReservationCalendar() {
       dragRef.current = {
         kind,
         sessionId: item.id,
+        cita: kind === 'cita' ? (item as Reservation) : undefined,
         startX: e.clientX,
         startY: e.clientY,
         originalTop: top,
@@ -651,14 +655,23 @@ export default function ReservationCalendar() {
   const moviendoCita = useRef(false)
   const moverCitaMutation = useMutation({
     mutationFn: (m: NonNullable<typeof moverCita>) =>
-      reservationService.reschedule(venueId, m.cita.id, { startsAt: m.startsAt, endsAt: m.endsAt, notificationChannel: m.canal }),
-    onSuccess: () => {
+      reservationService.reschedule(venueId, m.cita.id, {
+        startsAt: m.startsAt,
+        endsAt: m.endsAt,
+        notificationChannel: m.canal,
+        // hz:4088e050:D6: como se veía al arrastrarla; si alguien ya la movió, el SERVIDOR no guarda.
+        expectedStartsAt: m.cita.startsAt,
+        expectedEndsAt: m.cita.endsAt,
+      }),
+    onSuccess: (hoy, { cita }) => {
       toast({ title: t('toasts.rescheduleSuccess') })
       setMoverCita(null)
+      // Su ficha, si ya se había abierto, enseña lo mismo que el calendario.
+      void ponerHorarioDeHoy(queryClient, venueId!, cita.id, hoy)
       queryClient.invalidateQueries({ queryKey: ['reservation-calendar', venueId] })
       queryClient.invalidateQueries({ queryKey: ['reservations', venueId] })
     },
-    onError: (error: any) => {
+    onError: (error: any, { cita }) => {
       // Si la respuesta se perdió, el SERVIDOR pudo haberla movido: se vuelve a leer el calendario para enseñar dónde quedó
       // de verdad, y se cierra la ventana para no repetirlo a ciegas.
       setMoverCita(null)
@@ -670,18 +683,16 @@ export default function ReservationCalendar() {
         toast({ title: tGcal('reservationBusyError'), variant: 'destructive' })
         return
       }
+      if (code === 'APPOINTMENT_TIME_CHANGED') void ponerHorarioDeHoy(queryClient, venueId!, cita.id, error.response.data.details)
       toast(
         esRespuestaDudosa(error)
           ? { title: t('detail.unknownOutcome') }
-          : { title: tCommon('error'), description: message || t('toasts.error'), variant: 'destructive' },
+          : code === 'APPOINTMENT_TIME_CHANGED'
+            ? { title: message }
+            : { title: tCommon('error'), description: message || t('toasts.error'), variant: 'destructive' },
       )
     },
   })
-  // Sólo se ofrece el aviso que de verdad le llega: WhatsApp con teléfono, correo con email.
-  const canalPosible = (cita: Reservation, canal: RescheduleNotificationChannel) =>
-    canal === 'none' ||
-    (canal === 'whatsapp' && !!(cita.customer?.phone || cita.guestPhone)) ||
-    (canal === 'email' && !!(cita.customer?.email || cita.guestEmail))
   const confirmarMoverCita = () => {
     if (!moverCita || moviendoCita.current) return
     moviendoCita.current = true // un doble clic mandaba dos avisos al cliente en «Reagendar» (16-nov)
@@ -949,7 +960,8 @@ export default function ReservationCalendar() {
                   ))}
                   {(hiddenServiceCount > 0 || modifiers.length > 0) && (
                     <div className="truncate leading-tight opacity-75">
-                      {hiddenServiceCount > 0 && t('calendar.moreServices', { count: hiddenServiceCount, defaultValue: `+${hiddenServiceCount} más` })}
+                      {hiddenServiceCount > 0 &&
+                        t('calendar.moreServices', { count: hiddenServiceCount, defaultValue: `+${hiddenServiceCount} más` })}
                       {hiddenServiceCount > 0 && modifiers.length > 0 && ' · '}
                       {modifiers.length > 0 && `+${modifiers.length}`}
                     </div>
@@ -1219,9 +1231,7 @@ export default function ReservationCalendar() {
     return (
       <div key={col.key} className="relative border-l border-border/30 flex-1 min-w-[160px]">
         {/* Column header — staff name or table number */}
-        <div
-          className={`sticky top-0 z-10 border-b border-border px-2 py-1 text-center ${dayIsToday ? 'bg-primary/5' : 'bg-background'}`}
-        >
+        <div className={`sticky top-0 z-10 border-b border-border px-2 py-1 text-center ${dayIsToday ? 'bg-primary/5' : 'bg-background'}`}>
           <div className="text-sm font-medium truncate">{col.headerLabel}</div>
           <div className="text-xs text-muted-foreground">{total}</div>
         </div>
@@ -1405,11 +1415,7 @@ export default function ReservationCalendar() {
                       className={`cursor-pointer ${agrupado === mode ? 'font-bold bg-accent' : ''}`}
                       onClick={() => setGroupBy(mode)}
                     >
-                      {mode === 'none'
-                        ? t('calendar.groupBy.none')
-                        : mode === 'staff'
-                          ? t('calendar.groupBy.staff')
-                          : mesa.palabra}
+                      {mode === 'none' ? t('calendar.groupBy.none') : mode === 'staff' ? t('calendar.groupBy.staff') : mesa.palabra}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -1446,7 +1452,7 @@ export default function ReservationCalendar() {
             </Button>
 
             {/* Edit availability — clock icon like Square */}
-            {puedeMover && (
+            {puedeConfigurar && (
               <Button
                 variant="outline"
                 size="icon"
@@ -1474,7 +1480,7 @@ export default function ReservationCalendar() {
                     onClick={() => setCreateModal({ open: true, date: fechaDelDia(currentDate), startTime: '' })}
                   >
                     <CalendarDays className="h-4 w-4 text-muted-foreground" />
-                    {t('calendar.createCita', { defaultValue: 'Cita' })}
+                    {t('actions.newAppointment', { context: mesa.contexto })}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -1610,7 +1616,7 @@ export default function ReservationCalendar() {
                 onClick={() => handleGridMenuSelect('reservation')}
               >
                 <CalendarDays className="h-4 w-4 text-muted-foreground" />
-                {t('calendar.createCita', { defaultValue: 'Cita' })}
+                {t('actions.newAppointment', { context: mesa.contexto })}
               </button>
               <div className="mx-2 my-0.5 h-px bg-border" />
               <button
@@ -1630,7 +1636,7 @@ export default function ReservationCalendar() {
           open={createModal.open}
           onClose={() => !guardandoCita && closeCreateModal()}
           closeDisabled={guardandoCita}
-          title={t('form.createTitle')}
+          title={t('form.createTitle', { context: mesa.contexto })}
           actions={<BotonGuardarReserva submitRef={createFormSubmitRef} />}
         >
           <div className="max-w-4xl mx-auto p-6">
@@ -1664,6 +1670,7 @@ export default function ReservationCalendar() {
         {/* D107: confirmar mover una cita arrastrada */}
         <AlertDialog open={!!moverCita} onOpenChange={open => !open && !moverCitaMutation.isPending && setMoverCita(null)}>
           <AlertDialogContent>
+            <NoCerrarMientras guarda={moverCitaMutation.isPending} />
             <AlertDialogHeader>
               <AlertDialogTitle>{t('calendar.moveCita.title')}</AlertDialogTitle>
               <AlertDialogDescription>
@@ -1683,7 +1690,7 @@ export default function ReservationCalendar() {
                   onValueChange={v => setMoverCita(m => (m ? { ...m, canal: v as RescheduleNotificationChannel } : m))}
                   className="grid grid-cols-1 gap-2"
                 >
-                  {CANALES_DE_AVISO.filter(canal => canalPosible(moverCita.cita, canal)).map(canal => (
+                  {avisosPosibles(moverCita.cita).map(canal => (
                     <label
                       key={canal}
                       htmlFor={`mover-cita-${canal}`}
@@ -1694,6 +1701,9 @@ export default function ReservationCalendar() {
                     </label>
                   ))}
                 </RadioGroup>
+                {avisosPosibles(moverCita.cita)[0] === 'none' && (
+                  <p className="text-sm text-muted-foreground">{t('detail.reschedule.noContact')}</p>
+                )}
               </div>
             )}
             <AlertDialogFooter>

@@ -1,3 +1,4 @@
+import { DatoOculto } from '@/components/ContactoOculto'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -67,10 +68,10 @@ export function ReviewCard({ review, onRespond: _onRespond, onDelete, isSuperAdm
                   <Calendar className="h-3 w-3" />
                   <span>{formatDate(review.createdAt)}</span>
                 </div>
-                {review.customerEmail && (
+                {(review.customerEmail || review.contactoOculto?.correo) && (
                   <div className="flex items-center gap-1">
                     <User className="h-3 w-3" />
-                    <span className="truncate max-w-[200px]">{review.customerEmail}</span>
+                    <span className="truncate max-w-[200px]">{review.customerEmail || <DatoOculto de={review} dato="correo" />}</span>
                   </div>
                 )}
               </div>
@@ -125,6 +126,22 @@ export function ReviewCard({ review, onRespond: _onRespond, onDelete, isSuperAdm
               </div>
             )}
           </div>
+        )}
+
+        {/* Lo que preguntó el dueño, con el texto que leyó el cliente */}
+        {(review.question || !!review.answers?.length) && (
+          <ul className="space-y-1 text-sm">
+            {[{ question: review.question, rating: review.overallRating }, ...(review.answers ?? [])]
+              .filter(r => r.question)
+              .map(({ question, rating }, i) => (
+                <li key={i} className="flex flex-wrap items-center justify-between gap-x-4">
+                  <span className="min-w-0 break-words text-muted-foreground">{question}</span>
+                  <span role="img" aria-label={`${question} ${rating}`}>
+                    {renderStars(rating, 14)}
+                  </span>
+                </li>
+              ))}
+          </ul>
         )}
 
         {/* Comment */}

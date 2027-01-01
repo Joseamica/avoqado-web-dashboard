@@ -17,6 +17,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Actualizando } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
@@ -53,7 +54,7 @@ export function PeriodosTab({ activa }: { activa: boolean }) {
   const periodsQuery = useStaffPayPeriods(
     activa && acceso?.activado === true,
   )
-  const { data, isLoading, error, isFetching, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = periodsQuery
+  const { data, isLoading, error, isFetching, refetch, hasNextPage, fetchNextPage, isFetchingNextPage, vieja } = periodsQuery
   // Sin internet la consulta se pausa sin marcar error: sin esto, esqueleto para siempre.
   const isError = falloDeCarga(periodsQuery)
   const setPeriodicity = useSetPeriodicity()
@@ -160,6 +161,7 @@ export function PeriodosTab({ activa }: { activa: boolean }) {
 
   return (
     <div className="space-y-6">
+      <Actualizando query={periodsQuery} flotante />
       <AvisoSedesFuera activa={activa} />
       {isError && (
         // Ya hay lista, pero recargarla falló (p. ej. tras un cierre): se dice, para que nada se quede cargando sin fin.
@@ -197,7 +199,8 @@ export function PeriodosTab({ activa }: { activa: boolean }) {
               variant="link"
               size="sm"
               className="h-auto cursor-pointer px-0"
-              disabled={isFetchingNextPage}
+              // Con la lista de antes tampoco: pedir más la daría por nueva sin volver a leer lo que ya se ve (hz:fefe1a4f:D4).
+              disabled={isFetchingNextPage || vieja}
               onClick={() => fetchNextPage()}
               data-tour="staffpay-period-load-older"
             >
@@ -214,7 +217,7 @@ export function PeriodosTab({ activa }: { activa: boolean }) {
           <Select
             value={data.periodicidad}
             onValueChange={v => v !== data.periodicidad && setNuevaFrecuencia(v as 'MONTHLY' | 'SEMIMONTHLY')}
-            disabled={!puedeEditar || setPeriodicity.isPending}
+            disabled={!puedeEditar || setPeriodicity.isPending || vieja}
           >
             <SelectTrigger id="staffpay-periodicidad" className="w-full cursor-pointer sm:w-64" data-tour="staffpay-periodicity">
               <SelectValue />
@@ -237,7 +240,7 @@ export function PeriodosTab({ activa }: { activa: boolean }) {
       {actual.estado === 'CLOSED' && actual.id ? (
         <PeriodoCerradoView key={actual.id} periodId={actual.id} fecha={actual.start} etiqueta={mes(actual)} etiquetaAbierto={abiertoHoy} />
       ) : (
-        <PeriodoAbiertoTab key={actual.start} activa={activa} fecha={actual.start} etiqueta={mes(actual)} onYaCerrado={() => {
+        <PeriodoAbiertoTab key={actual.start} activa={activa} fecha={actual.start} etiqueta={mes(actual)} vieja={vieja} onYaCerrado={() => {
             // Quien cerró ya está recargando la lista (useInvalidarTodo): no se pide dos veces.
             if (!isFetching) void refetch()
           }} />

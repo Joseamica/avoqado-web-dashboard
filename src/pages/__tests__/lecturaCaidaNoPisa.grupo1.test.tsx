@@ -10,12 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BadReviewSettingsDialog } from '@/components/Review/BadReviewSettingsCard'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { notificationCategories } from '@/lib/notifications/categories'
 import { DEFAULT_PAYMENT_LINK_BRANDING, DEFAULT_PAYMENT_LINK_SETTINGS } from '@/services/paymentLink.service'
 import { DEFAULT_RESERVATION_BRANDING } from '@/services/reservationBranding.service'
 import { StaffRole } from '@/types'
-import OrgPayoutConfigSection from '../Commissions/components/OrgPayoutConfigSection'
 import { BirthdayAutomationCard } from '../Customers/components/BirthdayAutomationCard'
 import AutoReorderSettings from '../Inventory/AutoReorderSettings'
 import { RawMaterialPresentationsSection } from '../Inventory/components/RawMaterialPresentationsSection'
@@ -81,7 +79,7 @@ vi.mock('../Reservations/components/ReservationStaffConfiguration', () => ({ Res
 vi.setConfig({ testTimeout: 30_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
-const PERMISOS_DEL_ROL = Array.from(resolvePermissions(DEFAULT_PERMISSIONS[StaffRole.WAITER]))
+const PERMISOS_DEL_ROL = DEFAULT_PERMISSIONS[StaffRole.WAITER]
 const TIPO_DE_AVISO = notificationCategories[0].types[0].type
 const RECETA = {
   portionYield: 4,
@@ -169,7 +167,6 @@ const LECTURAS: [RegExp, unknown][] = [
   [/inventory\/products\/p1\/recipe/, { data: RECETA }],
   [/reservations\/settings/, RESERVACIONES],
   [/reservations\/branding/, { ...DEFAULT_RESERVATION_BRANDING, accentColor: '#123456', showLogo: false }],
-  [/org-payout-config/, { data: { aggregationPeriod: 'WEEKLY', requireApproval: false, paymentMethods: ['CASH'] } }],
   [/loyalty\/card-design/, { backgroundColor: '#112233', foregroundColor: '#ffffff', labelColor: '#ffffff', stampShape: 'CIRCLE' }],
   [
     /loyalty\/config/,
@@ -287,7 +284,8 @@ const CASOS: Caso[] = [
     ui: () => <RecipeDialog open onOpenChange={() => undefined} mode="edit" product={{ id: 'p1', name: 'Pastel', price: 100 }} />,
     lectura: /inventory\/products\/p1\/recipe/,
     guardar: () => toca(boton(/^save$/)),
-    conservaLoReal: cuerpo => expect(cuerpo.lines.map((l: { rawMaterialId: string }) => l.rawMaterialId)).toEqual(['rm1', 'rm2']),
+    // Los ingredientes se guardan uno por uno: reenviarlos quitaba el que otra persona acababa de agregar (hz:e8fc64b1:D5).
+    conservaLoReal: cuerpo => expect(cuerpo).not.toHaveProperty('lines'),
   },
   {
     nombre: 'Ajustes de reservaciones',
@@ -301,16 +299,6 @@ const CASOS: Caso[] = [
       expect(cuerpo.deposits).toMatchObject({ mode: 'deposit', fixedAmount: 150 })
       expect(cuerpo.cancellation).toMatchObject({ noShowFeePercent: 50, forfeitDeposit: true })
     },
-  },
-  {
-    nombre: 'Pago de comisiones de la organización',
-    ui: () => <OrgPayoutConfigSection />,
-    lectura: /org-payout-config/,
-    guardar: () => {
-      prendeOApaga()
-      toca(boton('orgPayout.save'))
-    },
-    conservaLoReal: cuerpo => expect(cuerpo).toMatchObject({ aggregationPeriod: 'WEEKLY', paymentMethods: ['CASH'] }),
   },
   {
     nombre: 'Programa de sellos',
@@ -536,19 +524,6 @@ describe('los casos que no son un fallo', () => {
     await asentar()
     expect(boton(/^save$/)).toBeEnabled()
     expect(screen.queryByText('loadFailure.empty')).toBeNull()
-  })
-
-  it('Pago de comisiones: `null` significa que no hay registro y ahí sí se puede crear', async () => {
-    m.get.mockImplementation((url: string) =>
-      /org-payout-config/.test(url) ? Promise.resolve({ data: { data: null } }) : lecturaSana(url),
-    )
-    montar(<OrgPayoutConfigSection />)
-    await asentar()
-    expect(screen.queryByText('loadFailure.empty')).toBeNull()
-    prendeOApaga()
-    toca(boton('orgPayout.save'))
-    await waitFor(() => expect(m.put).toHaveBeenCalledTimes(1))
-    expect(m.put.mock.calls[0][1]).toMatchObject({ aggregationPeriod: 'MONTHLY' })
   })
 
   it('Felicitación: `automation: null` sigue siendo «sin configurar» y se puede crear', async () => {

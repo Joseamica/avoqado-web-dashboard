@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { llaveNueva } from '@/lib/llaveDeEnvio'
@@ -19,6 +20,7 @@ import { useVenueDateTime } from '@/utils/datetime'
 
 import { claveDeDuda, dudaYaResuelta } from '../reagendar'
 import { claveDeCambio } from '../useAccionDelAnticipo'
+import { alTocarLugar, MapaParaElegir } from './MapaParaElegir'
 
 /** Lugares ocupados por OTRAS reservas en esa clase. */
 export function lugaresOcupados(session: ClassSession | undefined, reservationId: string): Set<string> {
@@ -111,10 +113,13 @@ export function CambiarDeClase({
     setSpots(conMapa ? lugaresIniciales(layout, reservation.spotIds ?? [], lugaresOcupados(s, reservation.id), personas) : [])
   }
   const tocarLugar = (id: string) => {
-    setSpots(antes => {
-      const prev = antes.filter(x => !ocupados.has(x))
-      return prev.includes(id) ? prev.filter(x => x !== id) : personas === 1 ? [id] : prev.length < personas ? [...prev, id] : prev
-    })
+    setSpots(antes =>
+      alTocarLugar(
+        antes.filter(x => !ocupados.has(x)),
+        id,
+        personas,
+      ),
+    )
   }
 
   const releer = () => {
@@ -213,6 +218,7 @@ export function CambiarDeClase({
         </Button>
       }
     >
+      <NoCerrarMientras guarda={mutation.isPending} />
       <div className="mx-auto max-w-2xl space-y-6 p-6">
         <section className="space-y-3 rounded-2xl border border-border/50 bg-card p-6">
           <h3 className="font-semibold">{t('detail.changeClass.pickClass')}</h3>
@@ -275,32 +281,7 @@ export function CambiarDeClase({
           <section className="space-y-3 rounded-2xl border border-border/50 bg-card p-6">
             <h3 className="font-semibold">{t('detail.changeClass.pickSpots', { count: personas })}</h3>
             <p className="text-sm text-muted-foreground">{t('detail.changeClass.spotsHint')}</p>
-            <div className="mx-auto grid max-w-xs gap-1" style={{ gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))` }}>
-              {Array.from({ length: layout.rows }).map((_, row) =>
-                Array.from({ length: layout.cols }).map((_, col) => {
-                  const spot = layout.spots.find(x => x.row === row && x.col === col)
-                  if (!spot || !spot.enabled) return <div key={`${row}-${col}`} aria-hidden className="aspect-square" />
-                  const ocupado = ocupados.has(spot.id)
-                  const marcado = marcados.includes(spot.id)
-                  return (
-                    <button
-                      key={spot.id}
-                      type="button"
-                      aria-pressed={marcado}
-                      aria-label={spot.label}
-                      disabled={ocupado}
-                      onClick={() => tocarLugar(spot.id)}
-                      className={cn(
-                        'flex aspect-square cursor-pointer items-center justify-center rounded-md border border-input bg-background text-[10px] font-medium tabular-nums disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground',
-                        marcado && 'border-primary bg-primary text-primary-foreground',
-                      )}
-                    >
-                      {spot.label}
-                    </button>
-                  )
-                }),
-              )}
-            </div>
+            <MapaParaElegir layout={layout} ocupados={ocupados} marcados={marcados} onTocar={tocarLugar} />
           </section>
         )}
       </div>

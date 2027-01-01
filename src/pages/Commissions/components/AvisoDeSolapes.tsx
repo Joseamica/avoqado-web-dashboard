@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useCommissionConfigs } from '@/hooks/useCommissions'
+import { useCommissionConfigs, useOrgCommissionConfigs } from '@/hooks/useCommissions'
 import { getMenuCategories } from '@/services/menu.service'
 import type { CommissionConfig } from '@/types/commission'
+import { fechaEnLaSede, useZonaDeLaSede } from '../fechasDeVigencia'
 import { reemplazadoPor, solapesDe, type EsquemaDePago, type Solape } from '../quienPaga'
 
 /** Los nombres de las categorías (misma llave que la tarjeta del esquema). Sin catálogo todavía: «N categorías», nunca ids. */
@@ -27,12 +28,16 @@ function useNombresDeCategorias(activo: boolean) {
  * una categoría la paga un solo esquema, el de mayor prioridad; de dos generales paga sólo uno.
  */
 export function AvisoDeSolapes({ solapes, max = 3 }: { solapes: Solape<EsquemaDePago>[]; max?: number }) {
-  const { t } = useTranslation('commissions')
+  const { t, i18n } = useTranslation('commissions')
+  const zona = useZonaDeLaSede()
   const nombres = useNombresDeCategorias(solapes.some(s => s.categorias))
   const texto = (s: Solape<EsquemaDePago>) => {
     const general = s.categorias === null
     const clave = `config.overlap.${general ? 'general' : 'categories'}${s.paga ? '' : 'Tie'}`
-    return t(clave, {
+    // Si una todavía no empieza, el choque es desde ese día: hoy paga la otra.
+    const desde = s.a.effectiveFrom > s.b.effectiveFrom ? s.a.effectiveFrom : s.b.effectiveFrom
+    const cuando = new Date(desde) > new Date() ? `${t('config.overlap.from', { fecha: fechaEnLaSede(desde, zona, i18n.language) })} ` : ''
+    return cuando + t(clave, {
       a: s.a.name,
       b: s.b.name,
       categorias: s.categorias ? nombres(s.categorias) : undefined,
@@ -52,8 +57,14 @@ export function AvisoDeSolapes({ solapes, max = 3 }: { solapes: Solape<EsquemaDe
 
 /** Al reactivar: si lo reemplazó otro, por cuál; y con qué esquemas activos chocaría y cuál pagaría. */
 export function AvisoAlReactivar({ config }: { config: CommissionConfig }) {
+  return config.venueId === null ? <AlReactivarDelNegocio config={config} /> : <AlReactivarDeLaSede config={config} />
+}
+
+const AlReactivarDeLaSede = ({ config }: { config: CommissionConfig }) => <Choques config={config} todos={useCommissionConfigs(true).data} />
+const AlReactivarDelNegocio = ({ config }: { config: CommissionConfig }) => <Choques config={config} todos={useOrgCommissionConfigs().data} />
+
+function Choques({ config, todos = [] }: { config: CommissionConfig; todos?: CommissionConfig[] }) {
   const { t } = useTranslation('commissions')
-  const { data: todos = [] } = useCommissionConfigs(true)
   const activos = todos.filter(c => c.active && c.id !== config.id)
   const reemplazo = reemplazadoPor(config, activos)
   const solapes = solapesDe(config, activos)

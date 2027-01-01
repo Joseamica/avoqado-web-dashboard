@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, HandCoins, Info, Landmark, Percent, Receipt, TrendingDown } from 'lucide-react'
 
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -20,12 +20,16 @@ import { avisoDeTarjetasDelIsr } from './avisoTarjetasIsr'
 import { useSalesRetention, useSetSalesRetention } from '@/hooks/useSalesRetention'
 import { useFiscalLoss, useSetFiscalLoss } from '@/hooks/useFiscalLoss'
 import { useToast } from '@/hooks/use-toast'
-import { codigoSinNumero, periodoSinCoeficiente, type IsrProvisionalResponse, type IsrRegime } from '@/services/fiscal/isr.service'
+import { useLecturasViejas } from '@/lib/lecturaVieja'
+import { cambioLaCuenta, guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
+import { codigoSinNumero, isrKeys, periodoSinCoeficiente, type IsrProvisionalResponse, type IsrRegime } from '@/services/fiscal/isr.service'
+import { mesFiscal } from '@/lib/diasDeNegocio'
+import { textoDelServidor } from '@/utils/apiError'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 
 const SAMPLE: IsrProvisionalResponse = {
-  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: new Date().toISOString().slice(0, 7), regime: 'RESICO',
+  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: mesFiscal(), regime: 'RESICO',
   venueIds: ['v1'], ingresosMesCents: 4500000, ingresosAcumCents: 27000000, deduccionesAcumCents: 0, costoVentasAcumCents: 0, deduccionInversionesAcumCents: 0, perdidasFiscalesAplicadaCents: 0, utilidadFiscalCents: 0,
   tasaResico: 0.011, isrCausadoCents: 49500, pagosProvisionalesPreviosCents: 0, retencionesIsrCents: 0, isrAPagarCents: 49500,
   excedeTopeResico: false, zeroActivity: false, computedAt16Percent: true, rfcSpansMultipleOrgs: false, isEstimate: true,
@@ -53,43 +57,49 @@ const parsePesos = (v: string): number | undefined => {
   const n = parseFloat(v)
   return Number.isNaN(n) ? undefined : n
 }
+const enPesos = (cents: number | undefined) => (cents ? cents / 100 : '')
+const enCentavos = (v: string) => Math.round((parsePesos(v) ?? 0) * 100)
+
+// Las tres tarjetas mandan sólo lo que la persona tocó. Lo saben por `onInput` y no por `onChange`: pegar el mismo número que ya se veía
+// no cambia el texto, React no llama a `onChange` y se conservaría lo de otra persona (Codex código r14 y r15).
+
+/** Lo que se avisa si un guardado de estas tarjetas falla. Si se perdió la respuesta no se sabe si entró, y así se dice. */
+const avisaDelFallo = (toast: ReturnType<typeof useToast>['toast'], error: unknown, texto: (cual: 'saveError' | 'unconfirmed') => string) => {
+  if (cambioLaCuenta(error)) return // ya lo dijo el aviso del panel, y él sí sabe si se guardó
+  toast({
+    title: texto(guardadoSinConfirmar(error) ? 'unconfirmed' : 'saveError'),
+    description: textoDelServidor(error),
+    variant: 'destructive',
+  })
+}
 
 /**
  * Captura manual de la retención en ventas del periodo (ISR/IVA que clientes MORALES nos retuvieron).
  * En pesos en la UI; se envía en centavos. Reduce el ISR a pagar y el IVA en flujo. Requiere accounting:manage.
  */
 export function RetencionCard({ period, enabled, sociedad }: { period: string; enabled: boolean; sociedad?: boolean }) {
-  const { t } = useTranslation('reports')
+  const { t, i18n } = useTranslation('reports')
   const { toast } = useToast()
   const query = useSalesRetention(period, { enabled })
-  const mutation = useSetSalesRetention()
-  const [isr, setIsr] = useState<number | undefined>(undefined)
-  const [iva, setIva] = useState<number | undefined>(undefined)
-  const [note, setNote] = useState('')
-  // Sin la lectura, lo que se guarde serían ceros encima de lo real: el SERVIDOR reemplaza.
+  // El aviso dice de qué mes: puede llegar cuando ya se abrió otro.
+  const mes = nombreDelMes(period, i18n.language)
+  const mutation = useSetSalesRetention(period, error => {
+    if (error) return avisaDelFallo(toast, error, cual => t(`isr.retencion.${cual}`, { mes }))
+    setTocado({})
+    toast({ title: t('isr.retencion.saved', { mes }) })
+  })
+  // Sólo lo que la persona tocó: es lo único que se manda, y el SERVIDOR conserva lo demás. Así una lectura de antes no borra lo que otra
+  // sucursal del mismo RFC acaba de guardar.
+  const [tocado, setTocado] = useState<{ isr?: string; iva?: string; note?: string }>({})
   const lecturaLista = query.data !== undefined
 
-  // Hidrata desde el servidor al llegar el dato / cambiar de periodo.
-  useEffect(() => {
-    const d = query.data
-    setIsr(d?.isrRetenidoCents ? d.isrRetenidoCents / 100 : undefined)
-    setIva(d?.ivaRetenidoCents ? d.ivaRetenidoCents / 100 : undefined)
-    setNote(d?.note ?? '')
-  }, [query.data])
-
   const onSave = () => {
-    mutation.mutate(
-      {
-        period,
-        isrRetenidoCents: Math.round((isr ?? 0) * 100),
-        ivaRetenidoCents: Math.round((iva ?? 0) * 100),
-        note: note.trim() || null,
-      },
-      {
-        onSuccess: () => toast({ title: t('isr.retencion.saved') }),
-        onError: () => toast({ title: t('isr.retencion.saveError'), variant: 'destructive' }),
-      },
-    )
+    const { isr, iva, note } = tocado
+    mutation.mutate({
+      ...(isr !== undefined && { isrRetenidoCents: enCentavos(isr) }),
+      ...(iva !== undefined && { ivaRetenidoCents: enCentavos(iva) }),
+      ...(note !== undefined && { note: note.trim() || null }),
+    })
   }
 
   return (
@@ -100,7 +110,8 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
           <h2 className="text-sm font-semibold text-foreground">{t('isr.retencion.title')}</h2>
         </div>
         <p className="text-xs text-muted-foreground">{t(sociedad ? 'isr.retencion.descriptionSociedad' : 'isr.retencion.description')}</p>
-        <AvisoDeCarga query={query} hayDatos={lecturaLista} />
+        <Actualizando query={query} />
+        <AvisoDeCarga query={query} hayDatos={query.data !== undefined} />
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
@@ -112,9 +123,9 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
-              value={isr ?? ''}
-              onChange={e => setIsr(parsePesos(e.target.value))}
+              disabled={!enabled || !lecturaLista || mutation.isPending}
+              value={tocado.isr ?? enPesos(query.data?.isrRetenidoCents)}
+              onInput={e => setTocado({ ...tocado, isr: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -127,9 +138,9 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
-              value={iva ?? ''}
-              onChange={e => setIva(parsePesos(e.target.value))}
+              disabled={!enabled || !lecturaLista || mutation.isPending}
+              value={tocado.iva ?? enPesos(query.data?.ivaRetenidoCents)}
+              onInput={e => setTocado({ ...tocado, iva: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -142,9 +153,9 @@ export function RetencionCard({ period, enabled, sociedad }: { period: string; e
             type="text"
             maxLength={300}
             placeholder={t('isr.retencion.notePlaceholder')}
-            disabled={!enabled || !lecturaLista}
-            value={note}
-            onChange={e => setNote(e.target.value)}
+            disabled={!enabled || !lecturaLista || mutation.isPending}
+            value={tocado.note ?? query.data?.note ?? ''}
+            onInput={e => setTocado({ ...tocado, note: e.currentTarget.value })}
             className="h-10"
           />
         </div>
@@ -170,26 +181,21 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
   const { t } = useTranslation('reports')
   const { toast } = useToast()
   const query = useFiscalLoss({ enabled })
-  const mutation = useSetFiscalLoss()
-  const [saldo, setSaldo] = useState<number | undefined>(undefined)
-  const [note, setNote] = useState('')
-  // Sin la lectura, lo que se guarde sería un saldo en cero encima del real: el SERVIDOR reemplaza.
+  const mutation = useSetFiscalLoss(error => {
+    if (error) return avisaDelFallo(toast, error, cual => t(`isr.perdidas.${cual}`))
+    setTocado({})
+    toast({ title: t('isr.perdidas.saved') })
+  })
+  // Sólo lo que la persona tocó, igual que en `RetencionCard`.
+  const [tocado, setTocado] = useState<{ saldo?: string; note?: string }>({})
   const lecturaLista = query.data !== undefined
 
-  useEffect(() => {
-    const d = query.data
-    setSaldo(d?.pendingCents ? d.pendingCents / 100 : undefined)
-    setNote(d?.note ?? '')
-  }, [query.data])
-
   const onSave = () => {
-    mutation.mutate(
-      { pendingCents: Math.round((saldo ?? 0) * 100), note: note.trim() || null },
-      {
-        onSuccess: () => toast({ title: t('isr.perdidas.saved') }),
-        onError: () => toast({ title: t('isr.perdidas.saveError'), variant: 'destructive' }),
-      },
-    )
+    const { saldo, note } = tocado
+    mutation.mutate({
+      ...(saldo !== undefined && { pendingCents: enCentavos(saldo) }),
+      ...(note !== undefined && { note: note.trim() || null }),
+    })
   }
 
   return (
@@ -213,9 +219,9 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!enabled || !lecturaLista}
-              value={saldo ?? ''}
-              onChange={e => setSaldo(parsePesos(e.target.value))}
+              disabled={!enabled || !lecturaLista || mutation.isPending}
+              value={tocado.saldo ?? enPesos(query.data?.pendingCents)}
+              onInput={e => setTocado({ ...tocado, saldo: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -228,9 +234,9 @@ export function PerdidasCard({ enabled }: { enabled: boolean }) {
               type="text"
               maxLength={300}
               placeholder={t('isr.perdidas.notePlaceholder')}
-              disabled={!enabled || !lecturaLista}
-              value={note}
-              onChange={e => setNote(e.target.value)}
+              disabled={!enabled || !lecturaLista || mutation.isPending}
+              value={tocado.note ?? query.data?.note ?? ''}
+              onInput={e => setTocado({ ...tocado, note: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -257,55 +263,49 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
   const { t, i18n } = useTranslation('reports')
   const { toast } = useToast()
   const query = useProfitCoefficient(period, { enabled })
-  const mutation = useSetProfitCoefficient()
+  // El aviso dice de qué mes: puede llegar cuando ya se abrió otro.
+  const mes = nombreDelMes(period, i18n.language)
+  const mutation = useSetProfitCoefficient(error => {
+    if (error) return avisaDelFallo(toast, error, cual => t(`isr.coeficiente.${cual}`, { mes }))
+    setTocado({})
+    toast({ title: t('isr.coeficiente.saved', { mes }) })
+  })
   // Otra tarjeta (otro mes, ya desmontada) puede seguir guardando: su envío también cuenta (Codex código r3 #2).
   const guardandoEnOtra = useGuardandoCoeficiente()
   const guardando = mutation.isPending || guardandoEnOtra
   const puedeCambiar = useAccess().can('accounting:manage')
-  const [coef, setCoef] = useState<number | undefined>(undefined)
-  const [ptu, setPtu] = useState<number | undefined>(undefined)
-  // Borrador por campo: una recarga no pisa lo que se está escribiendo (Codex código r1 #8), pero el campo que nadie tocó sigue
-  // a lo guardado, y la PTU sólo se manda si se tocó: así no se borra la que otro acaba de guardar (Codex código r2 #2).
-  const editado = useRef({ coef: false, ptu: false })
+  // Igual que en `RetencionCard`: una recarga no pisa lo que se está escribiendo (Codex código r1 #8), el campo que nadie tocó sigue a lo
+  // guardado, y sólo se manda lo que se tocó: así no se regresa lo que otro acaba de guardar (Codex código r2 #2, hz:f2a864fc:D7).
+  const [tocado, setTocado] = useState<{ coef?: string; ptu?: string }>({})
   // Candado síncrono: el `isPending` de la mutación llega tarde y un doble clic mandaba dos PUT (full-testing D18b, F2).
   const enVuelo = useRef(false)
-  const lecturaLista = query.data !== undefined
-  const mes = nombreDelMes(period, i18n.language)
-  const enVarias = !!query.data?.rfcEnVariasOrganizaciones
+  const d = query.data
+  const coef = tocado.coef ?? d?.coeficiente ?? ''
+  const ptu = tocado.ptu ?? enPesos(d?.ptuPagadaCents)
+  const coeficiente = parsePesos(String(coef))
+  const lecturaLista = d !== undefined
+  const enVarias = !!d?.rfcEnVariasOrganizaciones
   const editable = enabled && lecturaLista && puedeCambiar && !enVarias
   // Pesos con hasta 2 decimales y sin signo, ANTES de pasarlos a centavos (Codex código r2 #10).
-  const ptuValida = ptu === undefined || /^\d+(\.\d{1,2})?$/.test(String(ptu))
-
-  useEffect(() => {
-    const d = query.data
-    if (!editado.current.coef) setCoef(d?.coeficiente ?? undefined)
-    if (!editado.current.ptu) setPtu(d?.ptuPagadaCents ? d.ptuPagadaCents / 100 : undefined)
-  }, [query.data])
+  const ptuValida = /^(\d+(\.\d{1,2})?)?$/.test(String(parsePesos(String(ptu)) ?? ''))
 
   const onSave = () => {
-    if (coef === undefined || !ptuValida || enVuelo.current || guardando) return
+    if (coeficiente === undefined || !ptuValida || enVuelo.current || guardando) return
     enVuelo.current = true
     mutation.mutate(
-      { period, coeficiente: coef, ...(editado.current.ptu ? { ptuPagadaCents: Math.round((ptu ?? 0) * 100) } : {}) },
+      {
+        period,
+        ...(tocado.coef !== undefined && { coeficiente }),
+        ...(tocado.ptu !== undefined && { ptuPagadaCents: enCentavos(tocado.ptu) }),
+      },
       {
         onSettled: () => {
           enVuelo.current = false
         },
-        onSuccess: () => {
-          editado.current = { coef: false, ptu: false }
-          toast({ title: t('isr.coeficiente.saved', { mes }) })
-        },
-        onError: e =>
-          toast({
-            title: t('isr.coeficiente.saveError'),
-            description: (e as { response?: { data?: { message?: string } } })?.response?.data?.message,
-            variant: 'destructive',
-          }),
       },
     )
   }
 
-  const d = query.data
   return (
     <Card className="border-input" data-tour="isr-coeficiente">
       <CardContent className="py-4 space-y-3">
@@ -328,12 +328,9 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               max={9999.9999}
               step="0.0001"
               placeholder="0.0000"
-              disabled={!editable}
-              value={coef ?? ''}
-              onChange={e => {
-                editado.current.coef = true
-                setCoef(parsePesos(e.target.value))
-              }}
+              disabled={!editable || guardando}
+              value={coef}
+              onInput={e => setTocado({ ...tocado, coef: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -348,13 +345,10 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
               min={0}
               step="0.01"
               placeholder="0.00"
-              disabled={!editable}
-              value={ptu ?? ''}
+              disabled={!editable || guardando}
+              value={ptu}
               aria-invalid={!ptuValida}
-              onChange={e => {
-                editado.current.ptu = true
-                setPtu(parsePesos(e.target.value))
-              }}
+              onInput={e => setTocado({ ...tocado, ptu: e.currentTarget.value })}
               className="h-10"
             />
           </div>
@@ -369,7 +363,7 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
             {!ptuValida && <span className="block text-destructive">{t('isr.coeficiente.ptuInvalida')}</span>}
           </p>
           {puedeCambiar && (
-            <Button size="sm" onClick={onSave} disabled={!editable || coef === undefined || !ptuValida || guardando}>
+            <Button size="sm" onClick={onSave} disabled={!editable || coeficiente === undefined || !ptuValida || guardando}>
               {guardando ? t('isr.coeficiente.saving') : t('isr.coeficiente.save', { mes })}
             </Button>
           )}
@@ -381,12 +375,13 @@ export function CoeficienteCard({ period, enabled }: { period: string; enabled: 
 
 function IsrInner() {
   const { t, i18n } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { hasAccess } = useTierFeatureAccess('CFDI')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
   const [regime, setRegime] = useState<IsrRegime>('RESICO')
 
   const query = useIsrProvisional(period, regime, { enabled: hasAccess })
+  const isrViejo = useLecturasViejas(isrKeys.all)
   const data = hasAccess ? query.data : SAMPLE
   const avisoTarjetas = data ? avisoDeTarjetasDelIsr(data, t) : undefined
   const needsFiscalSetup = hasAccess && query.data?.needsFiscalSetup
@@ -432,6 +427,7 @@ function IsrInner() {
         ))}
       </div>
 
+      <Actualizando query={isrViejo} />
       {query.data !== undefined && !sinNumero && <AvisoDeCarga query={query} hayDatos />}
 
       {sinNumero ? (
@@ -585,7 +581,8 @@ function IsrInner() {
             </CardContent>
           </Card>
 
-          <RetencionCard period={period} enabled={!!hasAccess} sociedad={sociedad} />
+          {/* Su llave no puede ser la del coeficiente: con dos iguales, React dejaba en pantalla la tarjeta del mes anterior. */}
+          <RetencionCard key={`retencion-${period}`} period={period} enabled={!!hasAccess} sociedad={sociedad} />
           {sociedad && <CoeficienteCard key={period} period={period} enabled={!!hasAccess} />}
           {regime === 'GENERAL' && <PerdidasCard enabled={!!hasAccess} />}
         </>

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 
 import { createModifier as createModifierService } from '@/services/menu.service'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { salesByItemKeys } from '@/services/reports/salesByItem.service'
 import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { apiErrorDescription } from '@/utils/apiError'
@@ -98,6 +100,7 @@ interface CreateModifierProps {
 export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuccess, permiteRepetir = false }: CreateModifierProps) {
   const { t } = useTranslation('menu')
   const { t: tInventory } = useTranslation('inventory')
+  const veCostos = useVerCostos()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { formatUnit, getFullName } = useUnitTranslation()
@@ -281,6 +284,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
     <div className="space-y-4">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <NoCerrarMientras guarda={createModifierMutation.isPending} />
           <Card>
             <CardHeader>
               <CardTitle>{t('modifiers.create.cardTitle')}</CardTitle>
@@ -355,7 +359,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                 name="durationMin"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{t('modifiers.create.durationMin', 'Duración adicional (min)')}</FormLabel>
+                    <FormLabel>{t('modifiers.create.durationMin')}</FormLabel>
                     <FormControl>
                       <div>
                         <Input
@@ -377,12 +381,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                         />
                       </div>
                     </FormControl>
-                    <FormDescription>
-                      {t(
-                        'modifiers.create.durationMinDescription',
-                        'Si lo escogen, extiende el slot del booking por estos minutos. Déjalo vacío si no afecta tiempo.',
-                      )}
-                    </FormDescription>
+                    <FormDescription>{t('modifiers.create.durationMinDescription')}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -508,8 +507,9 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                                 <p className="text-sm font-medium text-foreground">{selectedRawMaterial.name}</p>
                                 <p className="text-xs text-muted-foreground">
                                   {tInventory('rawMaterials.fields.currentStock')}: {Number(selectedRawMaterial.currentStock).toFixed(2)}{' '}
-                                  {formatUnit(selectedRawMaterial.unit)} · {Currency(Number(selectedRawMaterial.costPerUnit))} /{' '}
                                   {formatUnit(selectedRawMaterial.unit)}
+                                  {veCostos &&
+                                    ` · ${Currency(Number(selectedRawMaterial.costPerUnit))} / ${formatUnit(selectedRawMaterial.unit)}`}
                                 </p>
                               </div>
                               <Button type="button" variant="ghost" size="sm" onClick={handleClearRawMaterial}>
@@ -556,7 +556,9 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
                                           </p>
                                         </div>
                                         <div className="text-right">
-                                          <p className="text-sm font-medium text-foreground">{Currency(Number(material.costPerUnit))}</p>
+                                          {veCostos && (
+                                            <p className="text-sm font-medium text-foreground">{Currency(Number(material.costPerUnit))}</p>
+                                          )}
                                           <p className="text-xs text-muted-foreground">
                                             {Number(material.currentStock).toFixed(2)} {formatUnit(material.unit)}
                                           </p>
@@ -650,7 +652,7 @@ export default function CreateModifier({ venueId, modifierGroupId, onBack, onSuc
           </Card>
 
           <div className="flex justify-end space-x-2">
-            <Button type="button" variant="outline" onClick={onBack}>
+            <Button type="button" variant="outline" onClick={onBack} disabled={createModifierMutation.isPending}>
               {t('forms.buttons.cancel')}
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting || !form.formState.isDirty}>

@@ -19,6 +19,7 @@ import { etiquetaDelEstado, varianteDelEstado } from './paymentLinkStatus'
 
 type Props = {
   link: PaymentLink
+  canalApagado?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   onEdit: (linkId: string) => void
@@ -29,7 +30,7 @@ type Props = {
  * Detalle de una liga: su estado («Pagada» si es de un solo uso y ya se cobró) y sus pagos, cada uno con «Ver recibo»,
  * que lleva al detalle del pago (ahí vive su recibo, se ve y se reenvía). Founder, 28-oct.
  */
-export function PaymentLinkDetailSheet({ link, open, onOpenChange, onEdit, onCopy }: Props) {
+export function PaymentLinkDetailSheet({ link, canalApagado, open, onOpenChange, onEdit, onCopy }: Props) {
   const { t, i18n } = useTranslation('paymentLinks')
   const { venueId, fullBasePath } = useCurrentVenue()
   const { can } = useAccess()
@@ -53,7 +54,7 @@ export function PaymentLinkDetailSheet({ link, open, onOpenChange, onEdit, onCop
         <SheetHeader className="space-y-2 border-b border-border p-6 text-left">
           <div className="flex items-start justify-between gap-3 pr-6">
             <SheetTitle className="text-lg">{link.title}</SheetTitle>
-            <Badge variant={varianteDelEstado(link)}>{t(etiquetaDelEstado(link))}</Badge>
+            <Badge variant={varianteDelEstado(link, canalApagado)}>{t(etiquetaDelEstado(link, canalApagado))}</Badge>
           </div>
           {link.productGroup ? (
             <SheetDescription>{t('list.garment', { name: link.productGroup.name })}</SheetDescription>

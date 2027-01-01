@@ -16,6 +16,8 @@ const red = vi.hoisted(() => ({
   costos: {} as Record<string, unknown[]>,
   /** Nombre de la escritura que, la próxima vez, llega al servidor pero pierde la respuesta. */
   pierdeRespuesta: null as string | null,
+  /** Lo que cambia en el servidor cuando llega esa escritura. */
+  alEscribir: {} as Record<string, () => void>,
   avisos: [] as Array<{ title?: string }>,
 }))
 
@@ -25,6 +27,7 @@ vi.mock('@/services/paymentProvider.service', () => {
     (nombre: string) =>
     async (...args: unknown[]) => {
       red.llamadas.push([nombre, ...args])
+      red.alEscribir[nombre]?.()
       if (red.pierdeRespuesta === nombre) {
         red.pierdeRespuesta = null
         throw new Error('Network Error')
@@ -34,6 +37,7 @@ vi.mock('@/services/paymentProvider.service', () => {
   return {
     paymentProviderAPI: {
       getPaymentSetupSummary: async () => red.resumen,
+      getAllPaymentProviders: async () => [],
       getMerchantAccountsList: async () => [
         { id: 'acc-1', displayName: 'Cuenta 1' },
         { id: 'acc-2', displayName: 'Cuenta 2' },
@@ -52,10 +56,12 @@ vi.mock('@/services/paymentProvider.service', () => {
 vi.mock('@/services/superadmin-organizations.service', () => ({
   setOrganizationPaymentConfig: async (...args: unknown[]) => {
     red.llamadas.push(['setOrganizationPaymentConfig', ...args])
+    red.alEscribir.setOrganizationPaymentConfig?.()
     return { success: true }
   },
   setOrganizationPricing: async (...args: unknown[]) => {
     red.llamadas.push(['setOrganizationPricing', ...args])
+    red.alEscribir.setOrganizationPricing?.()
     if (red.pierdeRespuesta === 'setOrganizationPricing') {
       red.pierdeRespuesta = null
       throw new Error('Network Error')
@@ -64,6 +70,8 @@ vi.mock('@/services/superadmin-organizations.service', () => ({
   },
 }))
 vi.mock('@/services/settlementConfiguration.service', () => ({
+  getSettlementConfigurations: async ({ merchantAccountId }: any) =>
+    [(red.resumen as any)?.config?.primaryAccount].filter(a => a?.id === merchantAccountId).flatMap(a => a.settlementConfigs ?? []),
   bulkCreateSettlementConfigurations: async (...args: unknown[]) => {
     red.llamadas.push(['bulkCreateSettlementConfigurations', ...args])
     return []
@@ -150,6 +158,7 @@ const plazo = (cardType: string, settlementDays: number) => ({
   settlementDayType: 'BUSINESS_DAYS',
   cutoffTime: '23:00',
   cutoffTimezone: 'America/Mexico_City',
+  effectiveFrom: '2026-01-01T00:00:00.000Z',
 })
 
 /** Organización ya configurada: costo, tarifa de organización (la vigente y una vieja todavía activa), plazos y una
@@ -174,6 +183,7 @@ const configurada = () => ({
           taxRate: '0.16',
           fixedCostPerTransaction: null,
           monthlyFee: null,
+          effectiveFrom: '2026-01-01T00:00:00.000Z',
         },
       ],
       settlementConfigs: [plazo('AMEX', 3), plazo('CREDIT', 1), plazo('DEBIT', 1), plazo('INTERNATIONAL', 3), plazo('OTHER', 2)],
@@ -254,6 +264,7 @@ describe('PaymentSetupWizard · guardar sin cambios', () => {
     red.avisos.length = 0
     red.costos = { 'acc-1': costoDeLaCuenta1() }
     red.pierdeRespuesta = null
+    red.alEscribir = {}
   })
 
   it('organización configurada: «Guardar» sin cambios no escribe ninguna tarifa, costo ni plazo (tampoco tras ver todos los pasos)', async () => {
@@ -321,6 +332,7 @@ describe('PaymentSetupWizard · lo cargado es de la cuenta y la tarifa correctas
     red.avisos.length = 0
     red.costos = { 'acc-1': costoDeLaCuenta1() }
     red.pierdeRespuesta = null
+    red.alEscribir = {}
   })
 
   it('sin configuración de cuentas: elegir la cuenta y ver Costos y Pricing no reescribe el costo ni la tarifa que ya existían', async () => {
@@ -337,6 +349,10 @@ describe('PaymentSetupWizard · lo cargado es de la cuenta y la tarifa correctas
   it('cambiar la cuenta principal sin editar plazos no escribe sobre los de la nueva cuenta (no se leyeron); editándolos, sí', async () => {
     red.resumen = configurada()
     await abrir()
+    red.alEscribir.setOrganizationPaymentConfig = () => {
+      const r = configurada()
+      red.resumen = { ...r, config: { ...r.config, primaryAccountId: 'acc-2', primaryAccount: { id: 'acc-2', costStructures: [], settlementConfigs: [] } } }
+    }
     fireEvent.click(screen.getByRole('button', { name: 'principal acc-2' }))
     await ir('Liquidación')
     await guardar()
@@ -387,18 +403,25 @@ describe('PaymentSetupWizard · sucursales y guardados que fallan', () => {
     red.avisos.length = 0
     red.costos = { 'acc-1': costoDeLaCuenta1() }
     red.pierdeRespuesta = null
+    red.alEscribir = {}
   })
 
-  it('si un «Guardar» falla a media escritura, el siguiente no se fía de la foto y vuelve a mandar lo editado (Codex r9 #2)', async () => {
+  it('si un «Guardar» falla a media escritura, se vuelve a leer: regresar la tarifa a la de antes SÍ se manda (Codex r9 #2)', async () => {
     red.resumen = configurada()
     await abrir()
     await ir('Pricing')
     fireEvent.click(screen.getByRole('button', { name: 'subir crédito' })) // 2.5 → 2.6
     red.pierdeRespuesta = 'setOrganizationPricing' // el servidor la guarda, pero la respuesta no llega
+    red.alEscribir.setOrganizationPricing = () => {
+      red.resumen = { ...configurada(), pricingStructures: [tarifa('org-nueva', { creditRate: '0.026' })] }
+    }
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Guardar/ }))
     })
     await waitFor(() => expect(red.avisos.map(a => a.title)).toContain('Error al guardar'))
+    await screen.findByRole('button', { name: 'principal acc-1' })
+    await waitFor(() => expect(screen.getByRole('button', { name: /Guardar/ })).not.toBeDisabled())
+    await ir('Pricing')
     fireEvent.click(screen.getByRole('button', { name: 'bajar crédito' })) // la persona la regresa a lo que se cargó (2.5)
     await guardar()
     const org = tarifasEscritas().filter(([n]) => n === 'setOrganizationPricing')
@@ -406,18 +429,34 @@ describe('PaymentSetupWizard · sucursales y guardados que fallan', () => {
     expect(org[1][2]).toMatchObject({ creditRate: expect.closeTo(0.025, 10) })
   })
 
+  it('r3 #6: pasar por «Resumen» mientras carga no cuenta como haber visto la tarifa de fábrica', async () => {
+    let llega = (_: unknown) => {}
+    red.resumen = new Promise(r => (llega = r))
+    red.costos = {}
+    await abrir({ esperarGuardar: false })
+    await ir('Resumen') // todavía cargando: no se ve ningún importe
+    await ir('Cuentas')
+    await act(async () => llega(sinNada()))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Guardar/ })).not.toBeDisabled())
+    await guardar()
+    expect(tarifasEscritas()).toEqual([])
+  })
+
   it('apagar, guardar, volver a encender a mano y editar SÍ escribe la tarifa de la sucursal (Codex r5 #1)', async () => {
     red.resumen = {
       ...configurada(),
       venuePricingStructures: [tarifa('vp-a', { venueId: 'v-a', creditRate: '0.027', includesTax: null })],
+    }
+    red.alEscribir.deactivateVenuePricingStructure = () => {
+      red.resumen = { ...configurada(), venuePricingStructures: [] }
     }
     await abrir()
     await ir('Sucursales')
     fireEvent.click(screen.getByRole('button', { name: 'encender A' })) // apagar
     await guardar()
     expect(tarifasEscritas().map(([n]) => n)).toEqual(['deactivateVenuePricingStructure'])
-    fireEvent.click(screen.getByRole('button', { name: 'encender A' })) // volver a encender a mano
-    fireEvent.click(screen.getByRole('button', { name: 'igualar A' })) // y cambiarla
+    fireEvent.click(await screen.findByRole('button', { name: 'encender A' })) // volver a encender a mano
+    fireEvent.click(screen.getByRole('button', { name: 'crédito de A a 2.7' })) // y cambiarla
     await guardar()
     expect(tarifasEscritas().map(([n]) => n)).toEqual(['deactivateVenuePricingStructure', 'createVenuePricingStructure'])
   })

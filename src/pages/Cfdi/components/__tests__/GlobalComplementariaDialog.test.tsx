@@ -224,3 +224,83 @@ describe('GlobalComplementariaDialog', () => {
     expect(aviso.className).toContain('bg-destructive')
   })
 })
+
+it.each([
+  ['🔴 cerró antes de prender la global: avisa del contador', { cerroAntesDePrenderla: true as const }, true],
+  ['control — cerró después: sin aviso', {}, false],
+])('hz:9d7aece9:D3 · la complementaria de un periodo que %s', async (_n, extra, avisa) => {
+  m.getGlobalComplementariaPreview.mockResolvedValue(vista(extra))
+  pintar()
+  expect(await screen.findByText(g.complementaryDialog.irreversible)).toBeInTheDocument()
+  expect(!!screen.queryByText(/Si tu contador ya facturó esas ventas, no la emitas/)).toBe(avisa)
+})
+
+it('🔴 hz:9d7aece9:D3 · con la vista de hace un rato guardada, no deja emitir hasta releerla', async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const dialogo = (principalId: string | null) => (
+    <QueryClientProvider client={qc}>
+      <GlobalComplementariaDialog emisorId="e1" principalId={principalId} onOpenChange={() => {}} />
+    </QueryClientProvider>
+  )
+  let llega: (v: unknown) => void = () => {}
+  m.getGlobalComplementariaPreview.mockResolvedValueOnce(vista())
+  const { rerender } = render(dialogo('g1'))
+  await screen.findByText(g.complementaryDialog.irreversible)
+  rerender(dialogo(null))
+  m.getGlobalComplementariaPreview.mockReturnValueOnce(new Promise(r => (llega = r)))
+  rerender(dialogo('g1'))
+  const emitir = await screen.findByRole('button', { name: g.complementaryDialog.issue })
+  expect(emitir).toBeDisabled()
+  llega(vista({ cerroAntesDePrenderla: true }))
+  expect(await screen.findByText(/Si tu contador ya facturó esas ventas, no la emitas/)).toBeInTheDocument()
+  expect(emitir).toBeEnabled()
+})
+
+describe('una factura por forma de pago (hz:eebc2dd4:D2)', () => {
+  const vales = { forma: '08', ventas: 3, totalCents: 24050, motivo: null }
+  const emitir = () => screen.findByRole('button', { name: g.complementaryDialog.issue })
+
+  it('🔴 dice de qué forma es y qué otras saldrían con el mismo «Emitir», con cuántas ventas y cuánto', async () => {
+    m.getGlobalComplementariaPreview.mockResolvedValue(vista({ forma: '04', formasSinFactura: [vales] }))
+    pintar()
+    expect(await screen.findByText(g.forms['04'])).toBeInTheDocument()
+    const otras = screen.getByTestId('otras-formas')
+    expect(otras).toHaveTextContent('Vales de despensa (papel): 3 ventas por $240.50')
+    expect(otras).toHaveTextContent(g.complementaryDialog.otrasFormasHint)
+  })
+
+  it('🔴 r1 del código: una que ya se mandó y espera al PAC no dice que saldrá con sus ventas: sólo se pregunta por ella', async () => {
+    m.getGlobalComplementariaPreview.mockResolvedValue(vista({ forma: '04', formasSinFactura: [{ ...vales, intento: 'ENVIADA' }] }))
+    pintar()
+    const otras = await screen.findByTestId('otras-formas')
+    expect(otras).toHaveTextContent('Vales de despensa (papel): ya se mandó y falta la respuesta del PAC')
+    expect(otras).not.toHaveTextContent('3 ventas')
+  })
+
+  it.each([
+    ['🔴 la suya no tiene nada, pero otra forma sí', { corregidasPendientes: { n: 0, completo: true } }, vales, true],
+    ['🔴 a la suya ya no le caben más, pero otra forma sí sale', { siguienteLlave: null }, vales, true],
+    [
+      'la suya no tiene nada y la otra no puede salir',
+      { corregidasPendientes: { n: 0, completo: true } },
+      { ...vales, motivo: 'Ya se está emitiendo.' },
+      false,
+    ],
+    ['control — la suya no tiene nada y no hay otra', { corregidasPendientes: { n: 0, completo: true } }, null, false],
+  ])('«Emitir» · %s', async (_n, over, otra, sePuede) => {
+    m.getGlobalComplementariaPreview.mockResolvedValue(vista({ forma: '04', formasSinFactura: otra ? [otra] : [], ...over }))
+    pintar()
+    await screen.findByText(g.forms['04'])
+    if (otra?.motivo) expect(screen.getByTestId('otras-formas')).toHaveTextContent(otra.motivo)
+    if (sePuede) expect(await emitir()).toBeEnabled()
+    else expect(screen.queryByRole('button', { name: g.complementaryDialog.issue })?.hasAttribute('disabled') ?? true).toBe(true)
+  })
+
+  it('control — una sola factura: ni forma ni otras', async () => {
+    m.getGlobalComplementariaPreview.mockResolvedValue(vista())
+    pintar()
+    await emitir()
+    expect(screen.queryByText(g.complementaryDialog.forma)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('otras-formas')).not.toBeInTheDocument()
+  })
+})

@@ -1,15 +1,24 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useLayoutEffect, useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CreatePaymentLinkDialog from './CreatePaymentLinkDialog'
+import { PaymentLinkCustomerSection } from './PaymentLinkCustomerSection'
 import { SharePaymentLinkDialog } from './SharePaymentLinkDialog'
 import paymentLinkService from '@/services/paymentLink.service'
 import customerService from '@/services/customer.service'
-import type { PaymentLink } from '@/services/paymentLink.service'
+import type { PaymentLink, PaymentLinkCustomer } from '@/services/paymentLink.service'
 
 const state = vi.hoisted(() => ({ venueId: 'venue-a', actor: 'staff-a', read: true, create: true, linkHasCustomer: true }))
-const mocks = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), share: vi.fn(), customers: vi.fn(), customerCreate: vi.fn(), toast: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  update: vi.fn(),
+  share: vi.fn(),
+  customers: vi.fn(),
+  customerCreate: vi.fn(),
+  toast: vi.fn(),
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: state.venueId, venue: { name: 'Shop' }, fullBasePath: '/venues/shop' }),
@@ -17,6 +26,7 @@ vi.mock('@/hooks/use-current-venue', () => ({
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: state.actor } }) }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => (p === 'customers:read' ? state.read : state.create) }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: mocks.toast }) }))
+vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => (r === 'WAITER' ? 'Vendedor' : r) }) }))
 vi.mock('@/services/paymentLink.service', () => ({
   default: {
     createPaymentLink: mocks.create,
@@ -27,7 +37,9 @@ vi.mock('@/services/paymentLink.service', () => ({
   },
 }))
 vi.mock('@/services/customer.service', () => ({ default: { getCustomers: mocks.customers, createCustomer: mocks.customerCreate } }))
-vi.mock('@/services/team.service', () => ({ default: { getTeamMembers: async () => ({ data: [] }) } }))
+vi.mock('@/services/team.service', () => ({
+  default: { getTeamMembers: async () => ({ data: [{ active: true, staffId: 's1', firstName: 'Ana', lastName: 'Pérez', role: 'WAITER' }] }) },
+}))
 vi.mock('@/services/ecommerceMerchant.service', () => ({ ecommerceMerchantAPI: { listByVenue: async () => [] } }))
 vi.mock('./components/PaymentLinkPreview', () => ({ PaymentLinkPreview: () => null }))
 vi.mock('./components/DonationPreview', () => ({ DonationPreview: () => null }))
@@ -119,6 +131,14 @@ describe('customer payment links', () => {
       ),
     )
     expect(mocks.share).not.toHaveBeenCalled()
+  })
+
+  it('«Atribuir comisión a» dice el puesto con el nombre del negocio, no «WAITER»', async () => {
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    fireEvent.click(screen.getByText(/Sin atribución/))
+    expect(await screen.findByRole('option', { name: /Ana Pérez/ })).toHaveTextContent('Vendedor')
+    expect(screen.queryByText('WAITER')).toBeNull()
   })
 
   it('creates once, retains the created link after send failure, and retries only sending', async () => {
@@ -353,6 +373,33 @@ describe('customer payment links', () => {
     await waitFor(() => expect(mocks.share).toHaveBeenCalledWith('venue-a', 'link-a', expected))
   })
 
+  it('once the new customer is on screen, the parent never still counts it as half-written', async () => {
+    // Si se avisa después de pintar, un clic en ese instante se pierde: «Crear y enviar» creía que faltaba guardar al cliente.
+    const pintado: Array<[boolean, boolean]> = []
+    function Padre() {
+      const [selected, setSelected] = useState<PaymentLinkCustomer | null>(null)
+      const [pendiente, setPendiente] = useState(false)
+      useLayoutEffect(() => void pintado.push([!!selected, pendiente]))
+      return (
+        <PaymentLinkCustomerSection
+          venueId="venue-a"
+          selected={selected}
+          onChange={setSelected}
+          reusable={false}
+          onBusyChange={vi.fn()}
+          onPendienteChange={setPendiente}
+        />
+      )
+    }
+    render(wrap(<Padre />))
+    fireEvent.click(screen.getByText('customer.new'))
+    fireEvent.change(screen.getByLabelText('customer.phone'), { target: { value: '5512345678' } })
+    fireEvent.click(screen.getByText('customer.save'))
+    await screen.findByTestId('selected-customer')
+    expect(pintado).toContainEqual([false, true])
+    expect(pintado).not.toContainEqual([true, true])
+  })
+
   it('preserves backspace and re-editing an explicit prefix before quick creation', async () => {
     const expected = '+525255123456'
     mocks.customerCreate.mockResolvedValue({ message: 'Created', customer: { ...alice, phone: expected } })
@@ -379,6 +426,133 @@ describe('customer payment links', () => {
     fireEvent.click(screen.getByText('customer.save'))
     await waitFor(() => expect(screen.getByTestId('selected-customer')).toHaveTextContent('Alice'))
     expect(mocks.customerCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['the phone was already registered', { response: { status: 400 } }, { name: 'Other name', phone: '5512345678' }, 'customer.phoneTaken'],
+    ['only an email was typed', { response: { status: 409 } }, { email: 'alice@example.test' }, 'customer.emailTaken'],
+    [
+      'the response was lost, but the record has another name',
+      new Error('Lost'),
+      { name: 'Other name', phone: '5512345678' },
+      'customer.phoneTaken',
+    ],
+    [
+      'the response was lost and the record is the one just created',
+      new Error('Lost'),
+      { name: 'Alice Shopper', phone: '5512345678' },
+      null,
+    ],
+  ] as const)('says whose record was chosen when %s', async (_case, error, typed, says) => {
+    mocks.customerCreate.mockRejectedValue(error)
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    fireEvent.click(screen.getByText('customer.new'))
+    for (const [field, value] of Object.entries(typed)) fireEvent.change(screen.getByLabelText(`customer.${field}`), { target: { value } })
+    fireEvent.click(screen.getByText('customer.save'))
+    await waitFor(() => expect(screen.getByTestId('selected-customer')).toHaveTextContent('Alice'))
+    for (const key of ['customer.phoneTaken', 'customer.emailTaken']) expect(screen.queryAllByText(key)).toHaveLength(key === says ? 1 : 0)
+    fireEvent.click(screen.getByText('customer.remove'))
+    expect(screen.queryByText(/Taken$/)).not.toBeInTheDocument()
+  })
+
+  // hz:57ef22f9:D9: se creaba sin ese cliente, o con el que ya estaba elegido, y no lo decía.
+  describe('a new customer still half written', () => {
+    const escribirNuevo = () => {
+      fireEvent.click(screen.getByText('customer.new'))
+      fireEvent.change(screen.getByLabelText('customer.name'), { target: { value: 'Mar' } })
+    }
+    const aviso = () => screen.queryByText('customer.pending')
+
+    it('does not create the link: it says so next to the form, and cancelling lets it go without a customer', async () => {
+      render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+      await details()
+      escribirNuevo()
+      expect(aviso()).toBeNull() // mientras escribe no se le regaña
+      fireEvent.click(screen.getByText('form.save'))
+      expect(aviso()).toHaveAttribute('role', 'alert')
+      expect(screen.getByLabelText('customer.name')).toHaveFocus()
+      expect(paymentLinkService.createPaymentLink).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByText('customer.cancelNew'))
+      expect(aviso()).toBeNull()
+      fireEvent.click(screen.getByText('form.save'))
+      await waitFor(() => expect(paymentLinkService.createPaymentLink).toHaveBeenCalledTimes(1))
+      expect(mocks.create.mock.calls[0][1]).not.toHaveProperty('customerId')
+    })
+
+    it.each(['form.save', 'customer.createAndSend'])('with another one already chosen, «%s» does not go out in their name', async boton => {
+      render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+      await details()
+      fireEvent.click(screen.getByRole('button', { name: /Alice/ }))
+      escribirNuevo()
+      fireEvent.click(screen.getByText(boton))
+      expect(aviso()).toBeInTheDocument()
+      expect(paymentLinkService.createPaymentLink).not.toHaveBeenCalled()
+      expect(paymentLinkService.shareViaWhatsapp).not.toHaveBeenCalled()
+    })
+
+    it('saving that customer clears the warning and the link takes them', async () => {
+      render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+      await details()
+      escribirNuevo()
+      fireEvent.change(screen.getByLabelText('customer.email'), { target: { value: 'alice@example.test' } })
+      fireEvent.click(screen.getByText('form.save'))
+      fireEvent.click(screen.getByText('customer.save'))
+      await screen.findByTestId('selected-customer')
+      expect(aviso()).toBeNull()
+      fireEvent.click(screen.getByText('form.save'))
+      await waitFor(() => expect(paymentLinkService.createPaymentLink).toHaveBeenCalledTimes(1))
+      expect(mocks.create.mock.calls[0][1]).toMatchObject({ customerId: 'customer-a' })
+    })
+
+    it('editing a link without customer: same warning, nothing is saved', async () => {
+      state.linkHasCustomer = false
+      render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} editingLinkId="link-a" />))
+      await screen.findByRole('button', { name: /Alice/ })
+      escribirNuevo()
+      fireEvent.click(screen.getByText('form.save'))
+      expect(aviso()).toBeInTheDocument()
+      expect(paymentLinkService.updatePaymentLink).not.toHaveBeenCalled()
+    })
+  })
+
+  it.each(['choosing one from the list', 'creating one'])('starts the next new customer blank after %s', async how => {
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    fireEvent.click(screen.getByText('customer.new'))
+    fireEvent.click(screen.getByRole('combobox', { name: 'customer.country' }))
+    fireEvent.click(await screen.findByText('Estados Unidos'))
+    fireEvent.change(screen.getByLabelText('customer.name'), { target: { value: 'Someone new' } })
+    fireEvent.change(screen.getByLabelText('customer.email'), { target: { value: 'new@example.test' } })
+    fireEvent.change(screen.getByLabelText('customer.phone'), { target: { value: '4155552671' } })
+    fireEvent.click(how === 'creating one' ? screen.getByText('customer.save') : screen.getByRole('button', { name: /Alice/ }))
+    await screen.findByTestId('selected-customer')
+    fireEvent.click(screen.getByText('customer.new'))
+    for (const field of ['name', 'email', 'phone']) expect(screen.getByLabelText(`customer.${field}`), field).toHaveValue('')
+    // The next local number must not be saved with the previous customer's country.
+    expect(screen.getByRole('combobox', { name: 'customer.country' })).toHaveTextContent('+52')
+  })
+
+  it('gives up looking for the record when the server goes silent, and leaves every way out', async () => {
+    const { setTimeout: real } = globalThis
+    vi.stubGlobal('setTimeout', (f: () => void, ms?: number, ...a: unknown[]) => real(f, ms === 10_000 ? 0 : ms, ...a))
+    try {
+      mocks.customerCreate.mockRejectedValue(new Error('Lost response'))
+      mocks.customers.mockImplementation((_venue, params) => (params.search ? new Promise(() => {}) : Promise.resolve(page())))
+      render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+      await details()
+      fireEvent.click(screen.getByText('customer.new'))
+      fireEvent.change(screen.getByLabelText('customer.phone'), { target: { value: '5512345678' } })
+      fireEvent.click(screen.getByText('customer.save'))
+      expect(await screen.findByText('customer.createFailed')).toBeInTheDocument()
+      expect(screen.getByLabelText('customer.phone')).toHaveValue('5512345678')
+      expect(screen.getByText('customer.save')).toBeEnabled()
+      expect(screen.getByText('form.save')).toBeEnabled()
+      fireEvent.click(screen.getByText('customer.cancelNew'))
+      expect(screen.queryByLabelText('customer.phone')).not.toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('does not recover another identity that matches only one contact', async () => {
@@ -742,9 +916,7 @@ describe('customer payment links', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Alice/ }))
     expect(screen.getByTestId('selected-customer')).toHaveTextContent('Alice')
     fireEvent.click(screen.getByText('form.save'))
-    await waitFor(() =>
-      expect(mocks.update).toHaveBeenCalledWith('venue-a', 'link-a', expect.objectContaining({ customerId: alice.id })),
-    )
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('venue-a', 'link-a', expect.objectContaining({ customerId: alice.id })))
   })
 
   it('editing without choosing a customer never sends customerId', async () => {
@@ -823,5 +995,67 @@ describe('customer payment links', () => {
     await act(async () => pending.resolve({ success: true, data: { sent: true } }))
     expect(changeOpen).not.toHaveBeenCalled()
     expect(mocks.share).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('contacto que esta persona no puede ver (hz:e255fb63:D1)', () => {
+  const oculto = { ...alice, email: null, phone: null, contactoOculto: { telefono: true, correo: true } } as unknown as typeof alice
+  const alta = async (campo: string, valor: string) => {
+    mocks.customers.mockResolvedValue(page([oculto]))
+    mocks.customerCreate.mockRejectedValue({ response: { status: 409 } })
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    fireEvent.click(screen.getByText('customer.new'))
+    fireEvent.change(screen.getByLabelText(campo), { target: { value: valor } })
+  }
+
+  it('🔴 al repetir su correo se queda con el que el SERVIDOR encontró, aunque aquí no se vea', async () => {
+    await alta('customer.email', alice.email)
+    fireEvent.click(screen.getByText('customer.save'))
+    await waitFor(() => expect(screen.getByTestId('selected-customer')).toHaveTextContent('Alice'))
+    expect(screen.getByTestId('selected-customer')).toHaveTextContent(/contactoOculto\.correo.*contactoOculto\.telefono/)
+    // Sin teléfono a la vista no se ofrece mandarla sola: se comparte escribiendo el número.
+    expect(screen.queryByText('customer.createAndSend')).not.toBeInTheDocument()
+  })
+
+  it('🔴 al repetir su teléfono, igual', async () => {
+    await alta('customer.phone', '5512345678')
+    fireEvent.click(screen.getByText('customer.save'))
+    await waitFor(() => expect(screen.getByTestId('selected-customer')).toHaveTextContent('Alice'))
+    expect(screen.getByText('customer.phoneTaken')).toBeInTheDocument()
+  })
+
+  it('dos que se llaman igual y sin contacto a la vista: la lista dice que hay otro', async () => {
+    mocks.customers.mockResolvedValue(page([{ ...oculto, nombreRepetido: true } as typeof alice]))
+    render(wrap(<CreatePaymentLinkDialog open onClose={vi.fn()} />))
+    await details()
+    expect(screen.getByRole('button', { name: /Alice/ })).toHaveTextContent('contactoOculto.nombreRepetido')
+  })
+
+  it('con correo Y teléfono escritos no se da por hecho que los dos son suyos: que elija la persona', async () => {
+    await alta('customer.email', alice.email)
+    fireEvent.change(screen.getByLabelText('customer.phone'), { target: { value: '5599999999' } })
+    fireEvent.click(screen.getByText('customer.save'))
+    await screen.findByText('customer.chooseExisting')
+    expect(screen.queryByTestId('selected-customer')).not.toBeInTheDocument()
+  })
+
+  it('compartir una liga: dice que el teléfono está oculto y deja escribirlo', async () => {
+    render(
+      wrap(
+        <SharePaymentLinkDialog
+          open
+          onOpenChange={vi.fn()}
+          link={{ ...link, customer: oculto }}
+          venueId="venue-a"
+          checkoutBaseUrl="https://checkout.example.test"
+        />,
+      ),
+    )
+    expect(screen.getByText('contactoOculto.telefono')).toBeVisible()
+    expect(screen.getByRole('textbox')).toHaveValue('')
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '5512345678' } })
+    fireEvent.click(screen.getByText('share.sendButton'))
+    await waitFor(() => expect(mocks.share).toHaveBeenCalledWith('venue-a', 'link-a', '+525512345678'))
   })
 })

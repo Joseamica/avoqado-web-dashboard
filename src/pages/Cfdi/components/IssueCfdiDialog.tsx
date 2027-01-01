@@ -9,6 +9,7 @@ import { AlertTriangle, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -37,7 +38,6 @@ const EN_FACTURACION = { permiso: 'cfdi:configure', ruta: 'cfdi/configuracion', 
 const DONDE_SE_ARREGLA = new Map([
   ['COMERCIO_SIN_CONFIGURAR', EN_FACTURACION],
   ['FACTURACION_APAGADA', EN_FACTURACION],
-  ['SIN_COMERCIO_ENCENDIDO', EN_FACTURACION],
   ['SIN_EMISOR', EN_FACTURACION],
   // hz:e1c9f36f:D4: el gerente puede facturar y ver las formas de pago, pero cambiarlas es del dueño o un administrador.
   [
@@ -221,7 +221,13 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
 
         // 403 — feature not active or merchant not enabled (upsell).
         if (status === 403) {
-          toast({ title: planDeFacturacion ? t('issueDialog.errors.forbidden', { plan: planDeFacturacion.plan }) : t('issueDialog.errors.forbiddenSinPlan'), description: data.error || '', variant: 'destructive' })
+          toast({
+            title: planDeFacturacion
+              ? t('issueDialog.errors.forbidden', { plan: planDeFacturacion.plan })
+              : t('issueDialog.errors.forbiddenSinPlan'),
+            description: data.error || '',
+            variant: 'destructive',
+          })
           return
         }
 
@@ -320,6 +326,7 @@ export function IssueCfdiDialog({ open, onOpenChange, orderId, onIssued }: Issue
         </Button>
       }
     >
+      <NoCerrarMientras guarda={issueMutation.isPending} sePuedeSalir tambienAlAbrir />
       <div className="mx-auto max-w-2xl p-6 space-y-5">
         {confirmadoSinEmitir && (
           <div role="status" className="rounded-2xl border border-input bg-card p-4 text-sm font-medium">

@@ -122,10 +122,10 @@ test.describe('Org-Level Categories', () => {
     await setupOwnerWithInventory(page)
     await navigateToOrganizacionalTab(page)
 
-    // Click create button (force to bypass overlay)
+    // Click create button
     const createBtn = page.getByRole('button', { name: /Nueva Categoría/i })
     await expect(createBtn).toBeVisible({ timeout: 10_000 })
-    await createBtn.click({ force: true })
+    await createBtn.click()
 
     // Dialog should open
     const dialog = page.locator('[role="dialog"]')
@@ -168,7 +168,7 @@ test.describe('Org-Level Categories', () => {
     // Open create dialog
     const createBtn = page.getByRole('button', { name: /Nueva Categoría/i })
     await expect(createBtn).toBeVisible({ timeout: 10_000 })
-    await createBtn.click({ force: true })
+    await createBtn.click()
 
     const dialog = page.locator('[role="dialog"]')
     await expect(dialog).toBeVisible({ timeout: 5_000 })
@@ -200,7 +200,7 @@ test.describe('Org-Level Categories', () => {
 
     // Click the delete button (first one found via data-testid)
     const deleteBtn = page.locator('[data-testid="delete-org-category"]').first()
-    await deleteBtn.click({ force: true })
+    await deleteBtn.click()
 
     // Alert dialog should appear
     const alertDialog = page.locator('[role="alertdialog"]')

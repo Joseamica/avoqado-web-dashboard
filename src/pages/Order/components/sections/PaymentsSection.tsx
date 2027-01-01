@@ -2,8 +2,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { RECEIPT_PATHS } from '@/constants/receipt'
+import { useAccess } from '@/hooks/use-access'
 import type { Order, Payment } from '@/types'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
+import { estaAnulada } from '@/pages/Order/porCobrar'
+import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import { Currency } from '@/utils/currency'
 import getIcon from '@/utils/getIcon'
 import { getOrderStatusConfig } from '@/utils/orderStatus'
@@ -13,6 +17,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fechaEnSuIdioma } from '@/utils/i18n-locale'
 import { Link } from 'react-router-dom'
+import { fallo } from '@/pages/Payment/paymentSummary'
 
 /**
  * D661, de una cuenta en línea con reembolso (sin el dato, como siempre). Ruling 89, `seLeDebe`: el banco regresó la devolución; el
@@ -20,6 +25,18 @@ import { Link } from 'react-router-dom'
  * lectura del pedido en línea, `sinRevisar` si falló: en esos dos no se dice «Reembolsado».
  */
 export type EstadoDevolucion = 'seLeDebe' | 'revisando' | 'sinRevisar'
+
+/** Sin permiso de ver pagos, la liga llevaba a «Acceso denegado»: el folio se queda, sin liga (hz:828283a6:D7). */
+const PagoOriginal = ({ id }: { id: string }) => {
+  const { can } = useAccess()
+  const folio = id.slice(0, 8)
+  if (!can('payments:read')) return <span className="text-foreground">{folio}</span>
+  return (
+    <Link to={`../payments/${id}`} className="text-primary underline">
+      {folio}
+    </Link>
+  )
+}
 
 interface Props {
   order: Order
@@ -77,6 +94,7 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
   const { t: tPayment } = useTranslation('payment')
   const [open, setOpen] = useState(false)
   const isRefund = (p as any).type === 'REFUND'
+  const fallido = fallo(p)
   const total = Number((p as any).amount ?? 0) + Number((p as any).tipAmount ?? 0)
   // Redondeo de efectivo (27-nov): el importe de arriba es la venta exacta; lo redondeado va en su renglón.
   const redondeo = isRefund ? 0 : redondeoDe(p.cashRoundingAmount)
@@ -87,9 +105,10 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
   const label = isRefund
     ? t('drawer.payments.refund')
     : (p as any).cardBrand
-      ? `${(p as any).cardBrand}${last4 ? ` ····${last4}` : ''}`
-      : tPayment(`methods.${String((p as any).method).toLowerCase()}`, { defaultValue: (p as any).method })
-  const receipt = (p as any).receipts?.[0]
+      ? `${nombreDeMarca((p as any).cardBrand, t)}${last4 ? ` ····${last4}` : ''}`
+      : etiquetaDeMetodo((p as any).method, tPayment, p.tenderSystemKind)
+  const color = fallido ? 'text-muted-foreground' : isRefund ? 'text-red-700 dark:text-red-400' : 'text-foreground'
+  const receipt = fallido ? undefined : (p as any).receipts?.[0] // su ticket diría «Total pagado»
   const processedByName = (p as any).processedBy
     ? `${(p as any).processedBy.firstName ?? ''} ${(p as any).processedBy.lastName ?? ''}`.trim()
     : null
@@ -100,9 +119,9 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
         <PaymentIcon p={p} />
         <div className="flex-1 min-w-0">
           <div className="flex justify-between gap-2">
-            <span className={`text-sm font-medium ${isRefund ? 'text-red-700 dark:text-red-400' : 'text-foreground'}`}>{label}</span>
-            <span className={`text-sm font-medium ${isRefund ? 'text-red-700 dark:text-red-400' : 'text-foreground'}`}>
-              {isRefund && '-'}
+            <span className={`text-sm font-medium ${color}`}>{label}</span>
+            <span className={`text-sm font-medium ${color} ${fallido ? 'line-through' : ''}`}>
+              {isRefund && !fallido && '-'}
               {Currency(Math.abs(total))}
             </span>
           </div>
@@ -143,9 +162,7 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
                 {(p as any).originalPaymentId && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('drawer.payments.originalPayment')}</span>
-                    <Link to={`../payments/${(p as any).originalPaymentId}`} className="text-primary underline">
-                      {(p as any).originalPaymentId.slice(0, 8)}
-                    </Link>
+                    <PagoOriginal id={(p as any).originalPaymentId} />
                   </div>
                 )}
               </>
@@ -172,9 +189,6 @@ const PaymentRow = ({ p, venueTimezone }: { p: Payment; venueTimezone: string })
   )
 }
 
-/** Estados con los que la cuenta ya no se cobra. `DELETED` existe en el SERVIDOR aunque el enum del panel no lo traiga. */
-const ESTADOS_CERRADOS = new Set(['COMPLETED', 'CANCELLED', 'DELETED'])
-
 export function PaymentsSection({ order, venueTimezone, devolucion }: Props) {
   const { t } = useTranslation('orders')
   const { t: tOnline } = useTranslation('onlineOrdering')
@@ -185,13 +199,16 @@ export function PaymentsSection({ order, venueTimezone, devolucion }: Props) {
   const refundState = order.refundState ?? 'NONE'
   const refundedAmount = Number(order.refundedAmount ?? 0)
   const isRefunded = refundState !== 'NONE'
-  // 🔴 Devuelta ≠ por cobrar. En una venta CERRADA (completada, cancelada o borrada) un reembolso no se vuelve a cobrar (18-ago),
-  // aunque una fila vieja guarde saldo por el defecto de antes de esa regla: con reembolso, ahí no se invita a «cobrar».
+  // Cancelada o borrada: nada por cobrar (hz:06682717:D1).
+  // 🔴 Devuelta ≠ por cobrar. En una venta COMPLETADA un reembolso no se vuelve a cobrar (18-ago), aunque una fila vieja guarde saldo
+  // por el defecto de antes de esa regla: con reembolso, ahí no se invita a «cobrar».
   // D19 (SERVIDOR PR #394, 12-nov): en una cuenta todavía ABIERTA, el abono devuelto vuelve a deberse y el SERVIDOR guarda lo que
   // de verdad falta (`remainingBalance`): se enseña también con reembolso. Cuenta $100, abono $50 devuelto ⇒ «Pendiente $100».
-  const cuentaCerrada = ESTADOS_CERRADOS.has(String(order.status))
   const hasPendingBalance =
-    (!isRefunded || !cuentaCerrada) && remainingBalance > 0 && (order.paymentStatus === 'PENDING' || order.paymentStatus === 'PARTIAL')
+    !estaAnulada(order) &&
+    !(isRefunded && order.status === 'COMPLETED') &&
+    remainingBalance > 0 &&
+    (order.paymentStatus === 'PENDING' || order.paymentStatus === 'PARTIAL')
 
   return (
     <section>

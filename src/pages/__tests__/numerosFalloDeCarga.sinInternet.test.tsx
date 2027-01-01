@@ -168,7 +168,11 @@ const CASOS: Caso[] = [
   {
     nombre: 'ventas: tarjetas',
     pantalla: () => raiz(<Orders />),
-    lecturas: [[/orders\/summary/, { data: { groups: [], filteredGroups: [] } }]],
+    // Las tarjetas y la lista se leen juntas (hz:15ec4b14:D2): sin una de las dos no hay números.
+    lecturas: [
+      [/orders\/summary/, { data: { groups: [], filteredGroups: [] } }],
+      [/\/orders(\?|$)/, { data: [], meta: { total: 0 } }],
+    ],
     caida: /orders\/summary/,
     cero: PESOS_EN_CERO,
     aviso: 'summaryUnavailable',
@@ -177,7 +181,11 @@ const CASOS: Caso[] = [
   {
     nombre: 'pagos: tarjetas',
     pantalla: () => raiz(<Payments />),
-    lecturas: [[/payments\/summary/, { data: { groups: [], filteredGroups: [] } }]],
+    // Igual que en ventas: las tarjetas y la lista se leen juntas (hz:15ec4b14:D3).
+    lecturas: [
+      [/payments\/summary/, { data: { groups: [], filteredGroups: [] } }],
+      [/\/payments(\?|$)/, { data: [], meta: { total: 0 } }],
+    ],
     caida: /payments\/summary/,
     cero: PESOS_EN_CERO,
     aviso: 'summaryUnavailable',
@@ -358,7 +366,7 @@ describe('borrar una cuenta de comercio: sin leer las dependencias no se ofrece'
 
 describe('liquidación de una cuenta: no dice «actualizada» sin haber guardado', () => {
   const state = { settlement: { skipped: false, daysDebit: 1, daysCredit: 3, daysAmex: 3, daysInternational: 3, dayType: 'BUSINESS_DAYS', cutoffTime: '23:00', cutoffTimezone: 'America/Mexico_City' } } as never
-  const fila = (cardType: string) => ({ id: `s-${cardType}`, cardType, effectiveTo: null })
+  const fila = (cardType: string) => ({ id: `s-${cardType}`, cardType, effectiveFrom: '2024-01-01T00:00:00.000Z', effectiveTo: null })
   const URL_CONFIG = /settlement-configurations/
   const abrir = () => {
     pintar(<SettlementCard state={state} dispatch={() => undefined} mode="edit" merchantAccountId="ma1" />)

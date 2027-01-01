@@ -71,7 +71,7 @@
     "exento": "exento",
     "noObjeto": "no objeto",
     "aproximadoBadge": "Aproximado",
-    "aproximado": "Ventas y reembolsos con IVA aproximado: {{count}}. No se pudo saber su IVA exacto: mezclan productos de distinto IVA y no queda registrado a qué producto le tocó un descuento o un reembolso, vienen de un sistema que no dice si su precio ya incluía el IVA, o la venta trae un descuento mayor que sus productos o se reembolsó más de lo cobrado. Su IVA se calculó en proporción.",
+    "aproximado": "Cobros y reembolsos con IVA aproximado: {{count}}. No se pudo saber su IVA exacto: mezclan productos de distinto IVA y no queda registrado a qué producto le tocó un descuento o un reembolso, vienen de un sistema que no dice si su precio ya incluía el IVA, o la venta trae un descuento mayor que sus productos o se reembolsó más de lo cobrado. Su IVA se calculó en proporción.",
     "nota": "Nota",
     "notaFacturas": "El IVA se calcula por tasa sobre lo cobrado y puede diferir por centavos del desglose de tus facturas"
   },
@@ -105,8 +105,8 @@
     "disclosureInvoiced": "«Facturado» es una aproximación con los CFDIs timbrados del periodo; puede no coincidir al centavo con cada venta.",
     "disclosureResult": "«Ingreso − comisiones» no es utilidad: todavía no resta costo de ventas, nómina ni otros gastos.",
     "cogs": "Costo de ventas",
-    "cogsTip": "Costo del inventario consumido en lo vendido (recetas y productos, FIFO). Lo que regresa al inventario por un reembolso con «Reabastecer» se resta en el periodo en que regresa.",
-    "cogsReturned": "Negativo: regresó al inventario más de lo que salió (reembolsos con «Reabastecer» de ventas anteriores).",
+    "cogsTip": "Costo del inventario consumido en lo vendido (recetas y productos, FIFO). Lo que regresa al inventario por un reembolso con «Reabastecer» se resta en el periodo en que regresa. Si algo se vendió sin existencia y al entrar costó distinto, la diferencia cuenta en el periodo en que entró.",
+    "cogsReturned": "Negativo: regresó al inventario más de lo que salió (reembolsos con «Reabastecer» de ventas anteriores), o costó menos al entrar lo que se había vendido sin existencia.",
     "grossProfit": "Utilidad bruta",
     "grossProfitTip": "Ingreso neto menos costo de ventas. No resta gastos, nómina ni impuestos."
   },
@@ -125,7 +125,7 @@
     "empty": "No hay cobros en este periodo.",
     "account": "Cuenta",
     "kind": "Tipo",
-    "sales": "Ventas",
+    "sales": "Cobros",
     "inflow": "Entradas",
     "kindCash": "Caja",
     "kindBank": "Banco",
@@ -211,13 +211,17 @@
     "emptyBody": "Genera el mapeo por defecto (verificado por giro) y luego ajústalo: cada movimiento queda asignado a su cuenta.",
     "error": "No se pudo cargar la configuración contable.",
     "unassigned": "Sin asignar",
+    "comoAsignar": "Entra a Contabilidad → Configuración contable y elige la cuenta donde diga «Sin asignar».",
     "defaultHint": "Sugerida: {{code}}",
+    "defaultHintFalta": "Sugerida: {{code}}. Tu catálogo no la tiene: agrégala en Contabilidad → Catálogo de cuentas.",
     "groups": {
       "INGRESOS": "Ingresos",
       "TESORERIA": "Tesorería (caja y bancos)",
       "CARTERA": "Cartera (clientes y proveedores)",
       "INVENTARIO": "Inventario",
       "COSTOS_GASTOS": "Costos y gastos",
+      "IMPUESTOS": "Impuestos",
+      "NOMINA": "Nómina",
       "RESULTADO": "Resultado y patrimonio"
     },
     "side": {
@@ -226,7 +230,6 @@
       "BOTH": "Ambos"
     },
     "disclosureEngine": "Este mapa es lo que el motor de pólizas usará para postear cada asiento automáticamente, sin que escojas cuenta cada vez.",
-    "disclosureTaxes": "El IVA y las retenciones se configuran aparte, en la sección de Impuestos (IVA · DIOT).",
     "toast": {
       "seeded": "Configuración por defecto generada",
       "seedError": "No se pudo generar la configuración",
@@ -239,6 +242,7 @@
     "subtitle": "Cierra un mes para que no se puedan postear ni corregir pólizas dentro. Protege lo ya declarado al SAT.",
     "month": "Mes",
     "statusClosed": "Cerrado",
+    "statusLoading": "Cargando…",
     "statusOpen": "Abierto",
     "close": "Cerrar mes",
     "reopen": "Reabrir",
@@ -253,6 +257,7 @@
     "modalLocked": "El periodo {{period}} está cerrado. Reábrelo desde \"Cierre de periodo\" para poder postear en él.",
     "toast": {
       "closed": "Periodo {{period}} cerrado",
+      "alreadyClosed": "El periodo {{period}} ya estaba cerrado: no se cambió nada",
       "reopened": "Periodo {{period}} reabierto",
       "needsFiscalSetup": "Esta sucursal aún no tiene RFC configurado. Configura la facturación y vuelve a intentarlo.",
       "error": "No se pudo actualizar el candado de periodo"
@@ -277,7 +282,9 @@
       "CFDI": "CFDI",
       "COGS": "Costo",
       "ADJUSTMENT": "Ajuste",
-      "OPENING": "Apertura"
+      "OPENING": "Apertura",
+      "EXPENSE": "Gasto",
+      "DEPRECIATION": "Activo fijo"
     },
     "disclosureBalance": "Toda póliza cuadra por diseño: la suma de cargos siempre es igual a la suma de abonos (doble partida).",
     "disclosureAuto": "Usa \"Generar pólizas\" para que el sistema cree los asientos solo, desde tus pagos, usando tu configuración contable. Es idempotente: re-generar no duplica.",
@@ -299,7 +306,7 @@
       "created": "Póliza #{{folio}} registrada",
       "createError": "No se pudo registrar la póliza",
       "generated": "{{posted}} pólizas generadas desde tus pagos",
-      "generateNone": "Sin pólizas nuevas — ya estaban generadas",
+      "generateNone": "No hay pólizas nuevas por generar",
       "generateMapping": "Faltan cuentas por asignar en Configuración contable",
       "generateError": "No se pudieron generar las pólizas",
       "generatePeriodClosed": "El mes {{period}} está cerrado. Reábrelo desde «Cierre de periodo» para generar sus pólizas.",
@@ -356,18 +363,21 @@
   "cashBasisVat": {
     "title": "IVA en flujo de efectivo · DIOT",
     "subtitle": "El IVA que causaste por lo que cobraste este mes (por RFC, suma todas tus sucursales)",
-    "preliminarBanner": "PRELIMINAR: ya descuenta tu IVA acreditable de gastos PAGADOS (Buzón de CFDIs). No incluye el IVA que clientes te hayan retenido en ventas. No lo uses como pago final sin tu contador.",
-    "zeroBody": "Sin ventas cobradas este periodo. RECUERDA: aunque no tengas actividad, normalmente debes presentar tu declaración de IVA en ceros.",
-    "multiOrg": "Este RFC opera sucursales en más de un negocio de Avoqado; el cálculo incluye todas las sucursales de ese RFC (es por contribuyente).",
+    "preliminarBanner": "PRELIMINAR: ya descuenta tu IVA acreditable de gastos PAGADOS (Buzón de CFDIs) y, si lo capturaste, el IVA que te retuvieron tus clientes. No lo uses como pago final sin tu contador.",
+    "zeroBody": "Avoqado no tiene ventas, gastos pagados ni retenciones de este periodo. Si tampoco los tuviste por fuera, normalmente debes presentar tu declaración de IVA en ceros.",
+    "multiOrg": "Este RFC opera sucursales en más de un negocio de Avoqado; el cálculo incluye todas las sucursales de ese RFC (es por contribuyente). Las retenciones son sólo las que capturaste en este negocio.",
     "cardTitle": "IVA en flujo de efectivo",
     "ivaTrasladado": "IVA trasladado cobrado (causado del periodo)",
     "baseGravable": "Base gravable",
     "ivaAcreditable": "IVA acreditable pagado (gastos)",
-    "ivaAcreditableHint": "IVA de tus CFDIs de proveedores PAGADOS este mes (cash-basis). Resta al IVA a cargo.",
-    "fase2": "Muy pronto",
+    "ivaAcreditableHint": "IVA que puedes acreditar este mes por tus gastos pagados. Resta al IVA a cargo.",
+    "retenidoMesAnterior": "Incluye {{importe}} que retuviste a proveedores el mes pasado; cuenta si los pagaste al SAT a tiempo.",
+    "retenidoPorAcreditar": "De lo que les retuviste este mes, {{importe}} se restan el mes siguiente, cuando ya los hayas pagado al SAT.",
+    "libroYDiot": "Tu libro diario y tu DIOT traen todo el IVA en el mes del pago; por eso pueden no ser iguales a este importe.",
+    "sinCapturar": "Sin capturar",
     "retenciones": "Retenciones de IVA",
-    "ivaAPagar": "IVA a pagar (preliminar / techo)",
-    "ivaAPagarHint": "Solo lado ventas; al restar tu IVA de gastos será menor.",
+    "ivaAPagar": "IVA a pagar (preliminar)",
+    "ivaAPagarHint": "Ya restó el IVA acreditable de tus gastos pagados y, si las capturaste, tus retenciones.",
     "saldoAFavor": "Saldo a favor del periodo",
     "cfdiContraste": "IVA amparado por tus CFDIs (contraste)",
     "cfdiContrasteHint": "Informativo: IVA de las facturas timbradas en el periodo, menos el de las notas de crédito timbradas en ese mismo periodo. No es la base: el IVA causado sale de lo COBRADO, no de lo facturado.",
@@ -379,14 +389,22 @@
     "disclosureSaldoFavor": "El arrastre o aplicación de un saldo a favor lo decides tú y tu contador; Avoqado no lo aplica automáticamente.",
     "ivaRetenidoTerceros": "IVA retenido a proveedores (a enterar)",
     "ivaRetenidoTercerosHint": "El IVA que TÚ retuviste a proveedores; se entera APARTE, no resta a tu IVA a cargo.",
-    "retencionesHint": "Retención de IVA que un cliente te haya hecho en ventas (aún no capturado).",
+    "retencionesHint": "IVA que te retuvieron tus clientes personas morales al pagarte. Se captura en «ISR · Pago provisional».",
+    "diotProviders_one": "{{count}} proveedor",
     "diotProviders": "{{count}} proveedores",
     "diotEmpty": "Sin gastos pagados este periodo. Registra tus CFDIs de proveedores en el Buzón y márcalos pagados.",
     "diotProvider": "Proveedor",
     "diotTipo": "Tercero",
     "diotIvaAcred": "IVA acreditable",
     "diotTotal": "Total IVA acreditable",
-    "diotMismatch": "⚠ El IVA de la DIOT no cuadra con el IVA-flujo; revisa el desglose por tasa."
+    "diotIvaNoAcred": "IVA no acreditable",
+    "diotTotalNoAcred": "Total IVA no acreditable",
+    "diotNoAcredHint": "Lo pagaste, pero no lo restas del IVA que debes; por ejemplo, un pago en efectivo de más de $2,000. También va en tu DIOT.",
+    "diotComprado": "Compraste (sin IVA)",
+    "diotCompra": {"16": "{{importe}} al 16 %", "8": "{{importe}} al 8 %", "0": "{{importe}} al 0 %", "exento": "{{importe}} exento"},
+    "diotSinTasa_one": "⚠ {{count}} comprobante no dice cuánto se compró a cada tasa. Lo calculamos de su IVA, al 16 % si tampoco dice la tasa; lo que compraste sin IVA puede faltar aquí.",
+    "diotSinTasa": "⚠ {{count}} comprobantes no dicen cuánto se compró a cada tasa. Lo calculamos de su IVA, al 16 % si tampoco dicen la tasa; lo que compraste sin IVA puede faltar aquí.",
+    "diotMismatch": "⚠ El IVA por tasa no suma todo el IVA de tus facturas; revisa el desglose por tasa."
   },
   "payLaterAging": {
     "title": "Cuentas por cobrar",
@@ -445,6 +463,8 @@
       "successDesc": "La orden {{order}} ha sido marcada como pagada",
       "errorTitle": "Error",
       "errorDesc": "Error al liquidar la orden",
+      "uncertainTitle": "No sabemos si se liquidó",
+      "uncertainDesc": "Vuelve a intentar: si ya estaba liquidada, no se registra otra vez.",
       "dialogTitle": "Liquidar Orden",
       "dialogDesc": "Marcar la orden {{order}} como pagada",
       "customer": "Cliente",
@@ -637,7 +657,8 @@
       "items": "Ventas de productos al precio cobrado (con el IVA incluido), antes de descuentos, cortesías y reembolsos",
       "serviceCosts": "Cargos que se suman a la cuenta, como servicio, descorche o entrega propia. Son venta y ya están dentro de las ventas brutas; la propina va aparte",
       "discounts": "Descuentos aplicados a los pedidos, incluyendo promociones y cupones",
-      "refunds": "Lo que reembolsaste a tus clientes en el periodo, también los reembolsos parciales",
+      "refunds": "Lo que reembolsaste de tus ventas en el periodo, también los reembolsos parciales, sin la propina: ésa se resta en «Propinas»",
+      "refundsMovements": "Lo que reembolsaste de estos cobros en el periodo, con propina, también los reembolsos parciales",
       "netSales": "Ventas brutas menos descuentos y reembolsos. Ya trae los impuestos adentro",
       "deferredSales": "Cuentas abiertas o pagadas a medias: lo que todavía deben, sin propina. No cuentan como venta hasta que se cobren",
       "deferredSalesOld": "Lo que todavía deben las cuentas abiertas o pagadas a medias, con propina",
@@ -647,7 +668,7 @@
       "netProfitMovements": "Los pagos de este filtro (menos sus reembolsos) - comisiones de plataforma, de terceros y a empleados",
       "netProfitOld": "Ventas netas - comisiones de plataforma - comisiones a empleados. No resta lo que te costó lo que vendiste",
       "taxes": "El IVA y los demás impuestos de las ventas del periodo. Ya vienen dentro de tus precios y de «Ventas netas»: es informativo, no se suma",
-      "tips": "Propinas recibidas por el personal durante el período",
+      "tips": "Propinas recibidas por el personal durante el periodo, menos las que reembolsaste",
       "platformFees": "Comisiones cobradas por Avoqado por procesamiento de pagos y uso de la plataforma",
       "tenderCommissions": "Lo que se quedan Rappi, Uber Eats, DiDi o una forma de pago con comisión (vales, por ejemplo) de cada cobro. No es de Avoqado",
       "staffCommissions": "Comisiones de tus empleados según las reglas de comisiones del negocio. No las resta «Neto cobrado»; sí «Ganancia neta»",
@@ -659,7 +680,7 @@
       "giftCardLoads": "Saldo que vendiste en tarjetas de regalo, menos las cancelaciones. No es venta todavía: cuenta como venta cuando el cliente lo usa.",
       "paidWithGiftCardBalance": "Parte de las ventas y propinas que se pagó con saldo de tarjetas de regalo, menos lo devuelto al saldo. Ese dinero entró cuando se vendió la tarjeta.",
       "packagesSoldOnline": "Paquetes de clases que tus clientes compraron en línea en el periodo, por el día en que Avoqado confirmó el cobro. No es venta todavía ni entra a «Neto cobrado»: lo cobraste por adelantado y se usa en sus clases. Los paquetes vendidos en la caja ya están en las ventas.",
-      "reservationDeposits": "Depósitos que tus clientes pagaron en línea para apartar una reserva, por el día en que Avoqado confirmó el cobro, menos los que reembolsaste en el periodo. No es venta ni entra a «Neto cobrado»: es un anticipo.",
+      "reservationDeposits": "Depósitos y anticipos que tus clientes pagaron por su reserva, en línea o en la caja, por el día en que se registró el cobro, menos los que reembolsaste en el periodo. No es venta ni entra a «Neto cobrado»: es un anticipo.",
       "totalCollectedVsStatement": "Puede no dar lo mismo que «Te queda» del estado del periodo: aquí cuentan las ventas ya cobradas, en el día de la venta; allá, cada cobro y cada reembolso en el día en que pasó (también los abonos de cuentas abiertas).",
       "chargedAmount": "Los cobros de este filtro en el periodo, con propina, sin los reembolsos. Cobrado − reembolsos − comisiones = Neto cobrado",
       "tipsMovements": "Las propinas de estos cobros, menos las reembolsadas. Ya vienen dentro de «Cobrado» y de «Reembolsos»: no se suman otra vez",
@@ -805,7 +826,7 @@
           "discounts": "Descuentos",
           "discountsDesc": "Deducciones aplicadas a tus ventas por promociones, cupones o cortesías",
           "refunds": "Reembolsos",
-          "refundsDesc": "Lo que reembolsaste a tus clientes en el periodo, también los reembolsos parciales",
+          "refundsDesc": "Lo que reembolsaste de tus ventas en el periodo, también los reembolsos parciales, sin la propina: ésa se resta en «Propinas»",
           "netSales": "Ventas netas",
           "netSalesDesc": "Ventas brutas menos reembolsos, descuentos y cortesías",
           "deferredSales": "Sin cobrar",
@@ -813,7 +834,7 @@
           "taxes": "Impuestos",
           "taxesDesc": "Los impuestos que ya vienen dentro de tus precios. Es informativo: no se suma",
           "tips": "Propinas",
-          "tipsDesc": "Propinas recibidas por el personal durante el período",
+          "tipsDesc": "Propinas recibidas por el personal durante el periodo, menos las que reembolsaste",
           "platformFees": "Comisiones de plataforma",
           "platformFeesDesc": "Comisiones cobradas por Avoqado por procesamiento de pagos",
           "staffCommissions": "Comisiones a empleados",
@@ -924,7 +945,7 @@
           "projected": "proyectado"
         },
         "merchantLine": "comisión {{fee}} · recibes {{net}}",
-        "note": "Estimado según las reglas de liquidación de cada comercio (días hábiles + festivos). La confirmación real llegará cuando conectemos tu banco. El efectivo no aparece aquí: ya está en tu mano."
+        "note": "Estimado según las reglas de liquidación de cada comercio. La confirmación real llegará cuando conectemos tu banco. El efectivo no aparece aquí: ya está en tu mano."
       },
       "filteredNote": "El estado de cuenta se muestra sin filtros de forma de pago."
     },
@@ -935,7 +956,7 @@
       "weekTotal": "Cae esta semana",
       "merchantLine": "comisión {{commission}} · recibes {{net}}",
       "empty": "Nada cae esta semana.",
-      "note": "Lo que cae en tu banco cada día de esta semana, por fecha de liquidación y de ventas de cualquier día: no es lo mismo que «Llega a tu banco», que es sólo lo del periodo de arriba. Estimado según las reglas de cada comercio (días hábiles + festivos). El efectivo no aparece aquí: ya está en tu mano."
+      "note": "Lo que cae en tu banco cada día de esta semana, por fecha de liquidación y de ventas de cualquier día: no es lo mismo que «Llega a tu banco», que es sólo lo del periodo de arriba. Estimado según las reglas de cada comercio. El efectivo no aparece aquí: ya está en tu mano."
     },
     "channels": {
       "title": "Ventas por canal",
@@ -980,8 +1001,8 @@
       "orderTypes": {
         "DINE_IN": "En el local",
         "TAKEOUT": "Para llevar",
-        "DELIVERY": "A domicilio",
-        "PICKUP": "Para recoger",
+        "DELIVERY": "Entrega",
+        "PICKUP": "Recoger",
         "MANUAL_ENTRY": "Registro directo",
         "QUICK_PAYMENT": "Cobro de un monto",
         "QR_LEGACY": "QR (sistema anterior)",
@@ -1295,6 +1316,7 @@
       "ACCIDENTAL_CHARGE": "Cargo accidental",
       "CANCELLED_ORDER": "Orden cancelada",
       "FRAUDULENT_CHARGE": "Cargo fraudulento",
+      "DELIVERY_ITEM_REMOVED": "Producto retirado por la app de reparto",
       "OTHER": "Otro",
       "UNKNOWN": "Sin especificar"
     },
@@ -1318,7 +1340,7 @@
     "exportCsv": "Exportar CSV",
     "byPeriod": "Cómo se movió en el tiempo",
     "footnote": "Cada promoción cuenta como un renglón. Los productos que la integran aparecen por separado en Ventas por producto, marcados con el nombre del combo: son dos vistas del mismo dinero, no se suman.",
-    "needsReview": "{{n}} venta(s) quedaron marcadas para revisión: la promoción estaba archivada o fuera de vigencia al registrarse, así que entraron a precio de lista.",
+    "needsReview": "{{n}} venta(s) quedaron marcadas para revisión. El detalle de cada venta dice por qué.",
     "rowNeedsReview": "{{n}} para revisión",
     "periods": {
       "summary": "Total",
@@ -1357,7 +1379,7 @@
     "notPosted": "Sin póliza",
     "emptyTitle": "Aún no registras gastos este periodo",
     "emptyBody": "Registra los CFDIs que te emiten tus proveedores para deducir, acreditar el IVA y armar tu DIOT.",
-    "disclosureCashBasis": "El IVA de un gasto se vuelve acreditable cuando lo PAGAS (flujo de efectivo), no cuando lo recibes.",
+    "disclosureCashBasis": "El IVA de un gasto deducible se vuelve acreditable cuando lo PAGAS (flujo de efectivo), no cuando lo recibes.",
     "disclosurePost": "Genera las pólizas para que el gasto entre a tu libro diario, balanza y reportes.",
     "summary": {
       "count": "Gastos",
@@ -1400,8 +1422,10 @@
       "generateMapping": "Faltan cuentas en Configuración contable",
       "generateError": "No se pudieron generar las pólizas",
       "markedPaid": "Gasto marcado como pagado",
+      "alreadyPaid": "Este gasto ya estaba marcado como pagado",
       "markPaidError": "No se pudo marcar el gasto como pagado",
       "imported": "Gasto importado del CFDI",
+      "importedUnpaid": "La factura no dice con qué se pagó, así que quedó «Pendiente». Al marcarlo pagado te lo preguntamos.",
       "importError": "No se pudo importar el XML",
       "fixedAssetHintTitle": "¿Es un activo fijo?",
       "fixedAssetHint": "Por su importe, este gasto parece una inversión (bien duradero). Regístralo en Contabilidad → Activos fijos para depreciarlo — tú decides, nada se deprecia solo."
@@ -1417,6 +1441,33 @@
       "categoria": "Categoría",
       "metodoPago": "Método de pago",
       "amounts": "Importes",
+      "tasa": "Tasa de IVA",
+      "tasas": {
+        "16": "16 %",
+        "8": "8 % (frontera)",
+        "0": "0 % (alimentos, medicinas)",
+        "exento": "Exento (médicos, libros, renta de vivienda)",
+        "noCausa": "No causa IVA",
+        "varias": "Varias tasas"
+      },
+      "compra": {
+        "16": "Compra al 16 %",
+        "8": "Compra al 8 %",
+        "0": "Compra al 0 %",
+        "exento": "Compra exenta",
+        "noCausa": "No causa IVA"
+      },
+      "iva8": "IVA al 8 %",
+      "faltaIva8": "Copia también cuánto IVA fue al 8 %, como viene en tu factura.",
+      "variasHint": "¿Cuánto compraste a cada tasa? Sin IVA, como viene en tu factura.",
+      "faltaRepartir": "Te faltan {{importe}} por repartir.",
+      "repartioDeMas": "Repartiste {{importe}} de más.",
+      "ivaGasolina": "En gasolina, parte del IEPS no causa IVA. Copia la base del IVA que trae tu factura.",
+      "baseGasolina": "Base del IVA",
+      "ivaNoCuadra": "Al {{tasa}} % serían {{importe}} de IVA. Si una parte fue a otra tasa, elige «Varias tasas».",
+      "ivaNoCuadraDos": "Con esas compras serían {{al16}} al 16 % y {{al8}} al 8 %.",
+      "asiViene": "Así viene en mi factura",
+      "ivaNoCuadraVarias": "Con esas compras serían {{importe}} de IVA.",
       "subtotal": "Subtotal",
       "descuento": "Descuento",
       "iva": "IVA",
@@ -1426,15 +1477,24 @@
       "total": "Total del comprobante",
       "folio": "Folio (opcional)",
       "uuid": "UUID (opcional)",
-      "paid": "Ya lo pagué (el IVA se acredita este periodo)",
+      "paid": "Ya lo pagué",
       "hint": "El total se calcula solo: subtotal − descuento + IVA + IEPS − retenciones. Debe cuadrar con tu CFDI."
     },
     "markPaid": "Marcar pagado",
     "markPaidTitle": "Marcar gasto como pagado",
-    "markPaidBody": "Registra el pago a {{name}}. El IVA se vuelve acreditable en el mes de la fecha de pago.",
+    "markPaidBody": "Registra el pago a {{name}}. El IVA de un gasto deducible se acredita en el mes de la fecha de pago; la parte que le hayas retenido, en el siguiente.",
+    "markPaidBodySinIva": "Registra el pago a {{name}}. El IVA de este gasto no se acredita.",
     "markPaidCancel": "Cancelar",
     "markPaidConfirm": "Confirmar pago",
-    "importXml": "Importar XML"
+    "importXml": "Importar XML",
+    "markPaidDate": "Fecha de pago",
+    "noDeducible": "No deducible",
+    "formaPago": {
+      "label": "¿Con qué lo pagaste?",
+      "placeholder": "Elige una",
+      "monto": "En efectivo y de más de $2,000 no es deducible: no baja tu ISR y su IVA no se acredita.",
+      "combustible": "El combustible pagado en efectivo no es deducible: no baja tu ISR y su IVA no se acredita."
+    }
   },
   "electronicAccounting": {
     "title": "Contabilidad electrónica (SAT · Anexo 24)",
@@ -1477,7 +1537,6 @@
     },
     "cap": {
       "invoice": "Puede facturar",
-      "payroll": "Puede timbrar nómina",
       "electronic": "Contabilidad electrónica lista"
     },
     "disclosure": "Este diagnóstico solo revisa tu configuración; no envía nada al SAT. Verde = listo, ámbar = revísalo, rojo = falta."
@@ -1534,7 +1593,8 @@
       "save": "Guardar desde {{mes}}",
       "saving": "Guardando…",
       "saved": "Coeficiente guardado desde {{mes}}",
-      "saveError": "No se pudo guardar el coeficiente",
+      "saveError": "No se pudo guardar el coeficiente desde {{mes}}",
+      "unconfirmed": "No sabemos si se guardó el coeficiente desde {{mes}}",
       "soloLectura": "Sólo quien administra la contabilidad puede cambiarlo.",
       "ptuInvalida": "La PTU va en pesos, sin signo y con hasta 2 decimales."
     },
@@ -1567,8 +1627,9 @@
       "notePlaceholder": "Ej. retención de Cliente S.A. según CFDI…",
       "save": "Guardar retención",
       "saving": "Guardando…",
-      "saved": "Retención guardada",
-      "saveError": "No se pudo guardar la retención",
+      "saved": "Retención de {{mes}} guardada",
+      "saveError": "No se pudo guardar la retención de {{mes}}",
+      "unconfirmed": "No sabemos si se guardó la retención de {{mes}}",
       "captured": "Capturada para este periodo.",
       "notCaptured": "Aún no capturada para este periodo."
     },
@@ -1582,6 +1643,7 @@
       "saving": "Guardando…",
       "saved": "Pérdidas guardadas",
       "saveError": "No se pudieron guardar las pérdidas",
+      "unconfirmed": "No sabemos si se guardaron las pérdidas",
       "captured": "Capturado.",
       "notCaptured": "Aún no capturado."
     }
@@ -1591,7 +1653,7 @@
     "subtitle": "Tus empleados y la corrida de nómina del periodo (estimación, por RFC).",
     "newEmployee": "Nuevo empleado",
     "run": "Correr nómina y postear",
-    "preliminarBanner": "ESTIMACIÓN: el ISR usa la tarifa art-96 menos el subsidio para el empleo (2026) y el IMSS obrero se estima al 2.375% del salario. Falta el cálculo fino por SBC y el timbrado del CFDI de nómina. No lo uses como recibo final sin tu nominista.",
+    "preliminarBanner": "ESTIMACIÓN: el ISR usa la tarifa art-96 menos el subsidio para el empleo (2026) y el IMSS obrero se estima al 2.375% del salario. Falta el cálculo fino por SBC. Aquí no se timbran los recibos de nómina: los calcula y los timbra tu contador.",
     "emptyTitle": "Aún no registras empleados",
     "emptyBody": "Da de alta a tus empleados para calcular su ISR, IMSS y neto, y postear la póliza de nómina.",
     "total": "Total ({{count}} empleados)",
@@ -1615,11 +1677,7 @@
       "runPosted": "Nómina posteada ({{empleados}} empleados)",
       "runExists": "Ya existe una corrida para este periodo",
       "runMapping": "Faltan cuentas de nómina en Configuración contable",
-      "runError": "No se pudo correr la nómina",
-      "stamped": "{{stamped}} recibo(s) de nómina timbrado(s)",
-      "stampNeedsCsd": "El emisor no tiene su sello digital (CSD) activo; súbelo en Facturación",
-      "stampErrors": "Timbrados {{stamped}}, con {{errors}} error(es) — revisa los datos",
-      "stampError": "No se pudieron timbrar los recibos"
+      "runError": "No se pudo correr la nómina"
     },
     "modal": {
       "title": "Nuevo empleado",
@@ -1629,11 +1687,10 @@
       "puesto": "Puesto",
       "salario": "Salario mensual bruto",
       "periodicidad": "Periodicidad de pago",
-      "hint": "El salario mensual bruto es la base del cálculo de ISR e IMSS. Puedes capturar el SBC exacto después.",
+      "hint": "El salario mensual bruto es la base del cálculo de ISR e IMSS.",
       "claveEntFed": "Estado (clave SAT)",
       "registroPatronal": "Registro patronal (opcional)"
-    },
-    "stamp": "Timbrar recibos"
+    }
   },
   "fixedAssets": {
     "title": "Activos fijos · depreciación",

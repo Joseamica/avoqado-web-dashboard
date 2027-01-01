@@ -1,10 +1,12 @@
 import api from '@/api'
+import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 
 /**
  * Asistencia (checador).
  *
  * Marcar entrada y salida NO vive aquí: eso pasa en la TPV, en Android y en iOS, donde
- * la foto y el GPS se toman en el lugar de trabajo. El dashboard sólo lee y aprueba.
+ * la foto y el GPS se toman en el lugar de trabajo. El dashboard lee, corrige la «Salida olvidada» y agrega la jornada
+ * que la persona no marcó (hz:47a60776:D3).
  */
 
 export type TimeEntryStatus = 'CLOCKED_IN' | 'ON_BREAK' | 'CLOCKED_OUT'
@@ -14,6 +16,18 @@ export interface TimeEntryBreak {
   id: string
   startTime: string
   endTime: string | null
+  /** Alguna de sus horas la dijo el reloj del aparato. `undefined` con un servidor viejo. */
+  horaDelAparato?: boolean
+  /** La versión que se está viendo: se manda al corregirlo, y si ya cambió el servidor contesta 409. */
+  updatedAt: string
+  /** Lo corrigió el gerente. En cero minutos = lo quitó. */
+  corregidoAt?: string | null
+  /** Lo inició y nunca marcó su regreso: está en cero minutos y no se descontó. `undefined` con un servidor viejo. */
+  sinRegreso?: boolean
+  /** La comida del turno (hz:c2377907): trae su fin desde el inicio, a los 45 minutos. `undefined` con un servidor viejo. */
+  comida?: boolean
+  /** Llegó a esos 45 minutos sin que marcara el fin. */
+  seCerroSola?: boolean
 }
 
 export interface TimeEntry {
@@ -37,8 +51,13 @@ export interface TimeEntry {
   clockOutLongitude: number | null
   autoClockOut: boolean
   autoClockOutNote: string | null
+  /** De dónde salió la hora. `RELOJ_DEL_CELULAR`: la dijo el aparato y nadie la pudo comprobar. `undefined` con un servidor viejo. */
+  clockInOrigenHora?: string | null
+  clockOutOrigenHora?: string | null
   /** «Salida olvidada · revisar»: el sistema la cerró al terminar el día. `undefined` con un servidor viejo. */
   salidaOlvidada?: boolean
+  /** La agregó un gerente desde aquí; quién y por qué, en `notes`. `undefined` con un servidor viejo. */
+  agregadaAMano?: boolean
   validationStatus: TimeEntryValidation
   validatedBy: string | null
   validatedAt: string | null
@@ -229,6 +248,38 @@ export const attendanceService = {
     const response = await api.put(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}/salida-olvidada`, { clockOutTime })
     return response.data as { timeEntryId: string; clockOutTime: string; totalHours: number }
   },
+  /** `repetida`: ya estaba agregada igual (doble toque, o se había perdido la respuesta). */
+  async agregarChecada(venueId: string, checada: { staffId: string; clockInTime: string; clockOutTime: string; motivo: string }) {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/time-entries`, checada)
+    return response.data as { timeEntryId: string; clockInTime: string; clockOutTime: string; totalHours: number; repetida: boolean }
+  },
+  /** `visto`: la versión que se veía; si ya cambió, 409. `despues: null` lo quita. `repetida`: ya estaba así. */
+  async corregirDescanso(
+    venueId: string,
+    timeEntryId: string,
+    breakId: string,
+    cambio: {
+      visto: string
+      despues: { startTime: string; endTime: string } | null
+      motivo: string
+    },
+  ) {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}/breaks/${breakId}`, cambio)
+    return response.data as { timeEntryId: string; totalHours: number | null; breakMinutes: number | null; repetida: boolean }
+  },
+  /** `llave`: una por ventana; repetido tras quedarse sin respuesta, `repetida`: ya estaba, no se agrega otro. */
+  async agregarDescanso(
+    venueId: string,
+    timeEntryId: string,
+    descanso: { llave: string; despues: { startTime: string; endTime: string }; motivo: string },
+  ) {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}/breaks`, descanso, PLAZO_CON_LLAVE)
+    return response.data as { timeEntryId: string; totalHours: number | null; breakMinutes: number | null; repetida: boolean }
+  },
+  /** `vista`: cómo estaba su revisión al confirmar; si ya cambió, el servidor no la quita y lo dice. */
+  async quitarChecadaAgregada(venueId: string, timeEntryId: string, vista?: TimeEntry['validationStatus']) {
+    await api.delete(`/api/v1/dashboard/venues/${venueId}/time-entries/${timeEntryId}`, { params: { vista } })
+  },
   async getTimeEntries(venueId: string, filters: TimeEntryFilters = {}): Promise<{ entries: TimeEntry[]; total: number }> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/time-entries${buildQuery(filters)}`)
     // El motor devuelve `{ timeEntries, total, limit, offset }`. Antes se buscaba `.data`, que
@@ -263,8 +314,11 @@ export const attendanceService = {
       expectedUpdatedAt?: string
       expectedSourceFingerprint?: string
     },
-  ): Promise<{ staffVenueId: string; date: string; minutesApproved: number; minutesMeasured: number }> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/team/${staffVenueId}/overtime-approval`, body)
+  ): Promise<{ staffVenueId: string; date: string; minutesApproved: number; minutesMeasured: number; updatedAt?: string }> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/team/${staffVenueId}/overtime-approval`, body, {
+      // Con un envío en camino no se manda otro: sin plazo, uno que nunca contesta lo dejaría así hasta recargar. Repetirlo es seguro.
+      timeout: 15_000,
+    })
     return response.data
   },
 

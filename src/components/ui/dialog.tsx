@@ -6,14 +6,15 @@ import { cn } from '@/lib/utils'
 import { useTranslation } from 'react-i18next'
 import { VisuallyHidden } from './visually-hidden'
 import { useIsInsideFullScreenModal } from './full-screen-modal'
+import { CerrarVentana, ContenidoDeVentana, RaizDeVentana } from './no-cerrar-mientras'
 
-const Dialog = DialogPrimitive.Root
+const Dialog = RaizDeVentana
 
 const DialogTrigger = DialogPrimitive.Trigger
 
 const DialogPortal = DialogPrimitive.Portal
 
-const DialogClose = DialogPrimitive.Close
+const DialogClose = CerrarVentana
 
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
@@ -66,10 +67,12 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
     return (
       <DialogPortal>
         <DialogOverlay className={cn(aboveModalZIndex, overlayClassName)} />
-        <DialogPrimitive.Content
+        <ContenidoDeVentana
           ref={ref}
+          // Nunca más alta que la pantalla: lo que no cabe se recorre adentro (en un teléfono el botón de guardar quedaba fuera, hz:fefe1a4f:D6).
+          // Una lista flotante sin portal se recorta: esa ventana lleva `sm:max-h-none sm:overflow-visible`. Con `p-0`, `overflow-x-hidden`.
           className={cn(
-            'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-card p-6 text-card-foreground shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-2xl',
+            'fixed left-[50%] top-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full grid-cols-1 max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto border border-border bg-card p-6 text-card-foreground shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-2xl',
             aboveModalZIndex,
             className,
           )}
@@ -82,11 +85,11 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
             </VisuallyHidden>
           )}
           {children}
-          <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-accent-foreground">
+          <DialogClose className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-30 data-[state=open]:bg-accent data-[state=open]:text-accent-foreground">
             <X className="w-4 h-4" />
             <span className="sr-only">{t('common:close')}</span>
-          </DialogPrimitive.Close>
-        </DialogPrimitive.Content>
+          </DialogClose>
+        </ContenidoDeVentana>
       </DialogPortal>
     )
   },

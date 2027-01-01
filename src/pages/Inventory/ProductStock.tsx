@@ -1,4 +1,6 @@
 import { PermissionGate } from '@/components/PermissionGate'
+import { cn } from '@/lib/utils'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -102,6 +104,7 @@ const estadoDeFila = (item: FilaStock, t: (key: string) => string) => {
 }
 
 export default function ProductStock() {
+  const veCostos = useVerCostos()
   const { t } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
   const { formatUnitWithQuantity } = useUnitTranslation()
@@ -293,6 +296,7 @@ export default function ProductStock() {
     ],
     [t, formatUnitWithQuantity],
   )
+  const columnasQueVe = useMemo(() => columns.filter(c => veCostos || !('accessorKey' in c) || c.accessorKey !== 'costPerUnit'), [columns, veCostos])
 
   return (
     <div className="p-6 space-y-6">
@@ -302,7 +306,7 @@ export default function ProductStock() {
           title={t('productStock.title')}
           className="text-3xl font-bold"
           tooltip={t('info.productStock', {
-            defaultValue: 'Estado de stock por producto, alertas y valor total.',
+            defaultValue: veCostos ? 'Estado de stock por producto, alertas y valor total.' : 'Estado de stock por producto y alertas.',
           })}
         />
         <p className="text-muted-foreground">{t('productStock.subtitle')}</p>
@@ -310,14 +314,14 @@ export default function ProductStock() {
 
       {/* Stats Cards: sin leer los productos no hay 0 ni $0.00; el aviso sale en la tabla. */}
       {isLoading && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map(i => (
+        <div className={cn('grid grid-cols-1 gap-4', veCostos ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
+          {(veCostos ? [1, 2, 3, 4] : [1, 2, 3]).map(i => (
             <Skeleton key={i} className="h-24" />
           ))}
         </div>
       )}
       {listQuery.data !== undefined && (
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className={cn('grid grid-cols-1 gap-4', veCostos ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">{t('productStock.stats.totalProducts')}</CardTitle>
@@ -348,7 +352,7 @@ export default function ProductStock() {
           </CardContent>
         </Card>
 
-        <Card>
+        {veCostos && <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">{t('productStock.stats.totalValue')}</CardTitle>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
@@ -356,7 +360,7 @@ export default function ProductStock() {
           <CardContent>
             <div className="text-2xl font-bold">${stats.totalValue.toFixed(2)}</div>
           </CardContent>
-        </Card>
+        </Card>}
       </div>
       )}
 
@@ -378,7 +382,7 @@ export default function ProductStock() {
 
       {/* Data Table */}
       <div className="rounded-md border bg-card">
-        <TablaConFamilias<ProductWithStock> query={listQuery} isLoading={isLoading} columns={columns} data={filas} conFiltro={searchQuery !== '' || filterLowStock} />
+        <TablaConFamilias<ProductWithStock> query={listQuery} isLoading={isLoading} columns={columnasQueVe} data={filas} conFiltro={searchQuery !== '' || filterLowStock} />
       </div>
 
       {/* Dialogs */}

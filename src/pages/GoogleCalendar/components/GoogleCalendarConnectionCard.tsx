@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import googleCalendarService, {
@@ -113,6 +114,9 @@ export function GoogleCalendarConnectionCard({
   const queryClient = useQueryClient()
   const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false)
   const locale = dateFnsLocale(i18n.language)
+  // La personal propia siempre se puede quitar; la de la sucursal pide el mismo permiso que conectarla (lo exige el SERVIDOR).
+  const { can } = useAccess()
+  const puedeDesconectar = variant === 'personal' || can(requiredPermission)
 
   // -------------------------------------------------------------------------
   // Connection-status detail — pending count, dead-letter count, channel
@@ -123,7 +127,7 @@ export function GoogleCalendarConnectionCard({
   const { data: detailData } = useQuery({
     queryKey: ['gcal-connection-detail', connection?.id, venueId],
     queryFn: () => googleCalendarService.getConnectionDetail(connection!.id, venueId),
-    enabled: !!connection?.id,
+    enabled: !!connection?.id && (variant === 'personal' || can('calendar:view_status')),
     staleTime: 30_000,
   })
   const detail = detailData?.connection
@@ -282,14 +286,18 @@ export function GoogleCalendarConnectionCard({
                     inside a parent <form> (Reservation Settings). Without it,
                     clicking Disconnect/Reconnect would submit the surrounding
                     settings form. */}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowDisconnectConfirm(true)}
-                  disabled={disconnectMutation.isPending}
-                >
-                  {t('actions.disconnect')}
-                </Button>
+                {puedeDesconectar ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowDisconnectConfirm(true)}
+                    disabled={disconnectMutation.isPending}
+                  >
+                    {t('actions.disconnect')}
+                  </Button>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{t('askAdmin.disconnect')}</p>
+                )}
                 {showReconnect && (
                   <PermissionGate permission={requiredPermission}>
                     <Button

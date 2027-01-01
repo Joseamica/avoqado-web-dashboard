@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
 import { getIntlLocale } from '@/utils/i18n-locale'
@@ -14,6 +15,7 @@ import { rawMaterialsApi, type RawMaterial } from '@/services/inventory.service'
 import { formatWasteQuantity, previewAfterWaste, type SelectableWasteReasonCode } from '@/lib/inventoryWaste'
 import { AlertTriangle, Info, Loader2, Trash2 } from 'lucide-react'
 import { WasteReasonSelect } from './WasteReasonSelect'
+import { useAjusteUnaSolaVez } from '../useAjusteUnaSolaVez'
 import { useWasteSubmission } from './useWasteSubmission'
 
 interface WasteLogDialogProps {
@@ -39,11 +41,12 @@ export function WasteLogDialog({ open, onOpenChange, rawMaterial }: WasteLogDial
     () => (rawMaterial ? { kind: 'ingredient' as const, id: rawMaterial.id, unit: rawMaterial.unit } : null),
     [rawMaterial],
   )
+  const { ajustar, dialogo } = useAjusteUnaSolaVez()
   const waste = useWasteSubmission({
     venueId,
     target,
     type: 'SPOILAGE',
-    send: payload => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, payload),
+    send: payload => ajustar(lastSeenMovementId => rawMaterialsApi.adjustStock(venueId, rawMaterial!.id, { ...payload, lastSeenMovementId })),
     onSuccess: () => onOpenChange(false),
   })
   const { restart } = waste
@@ -69,11 +72,12 @@ export function WasteLogDialog({ open, onOpenChange, rawMaterial }: WasteLogDial
   }, [open, reset, restart])
 
   const onSubmit = (values: WasteLogFormValues) => {
-    if (!values.reasonCode) return
+    // Mientras la ventana se va de la pantalla, su botón todavía recibe el segundo clic.
+    if (!open || !values.reasonCode) return
     waste.submit({ quantity: values.quantity, reasonCode: values.reasonCode, note: values.note ?? '' })
   }
 
-  if (!rawMaterial) return null
+  if (!rawMaterial) return dialogo
 
   const unit = rawMaterial.unit
   const currentStock = Number(rawMaterial.currentStock)
@@ -85,6 +89,7 @@ export function WasteLogDialog({ open, onOpenChange, rawMaterial }: WasteLogDial
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <NoCerrarMientras guarda={waste.isPending} />
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Trash2 className="h-5 w-5 text-destructive" />
@@ -195,6 +200,7 @@ export function WasteLogDialog({ open, onOpenChange, rawMaterial }: WasteLogDial
           </DialogFooter>
         </form>
       </DialogContent>
+      {dialogo}
     </Dialog>
   )
 }

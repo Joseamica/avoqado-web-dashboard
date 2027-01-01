@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, FileCheck2, Landmark, Loader2, Plus, Users } from 'lucide-react'
+import { AlertTriangle, Landmark, Loader2, Plus, Users } from 'lucide-react'
 
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
@@ -17,27 +18,26 @@ import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { falloDeCarga } from '@/lib/falloDeCarga'
-import { useEmployees, useCreateEmployee, usePayrollPreview, useRunPayroll, useStampPayroll } from '@/hooks/useNomina'
+import { useEmployees, useCreateEmployee, usePayrollPreview, useRunPayroll } from '@/hooks/useNomina'
 import type { PayrollPeriodicity } from '@/services/fiscal/nomina.service'
+import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 
 const peso = (s: string) => Math.round((parseFloat(s) || 0) * 100)
 
 function NominaInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { can } = useAccess()
   const { hasAccess } = useTierFeatureAccess('CFDI')
   const canManage = can('accounting:manage')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
   const [periodicidad] = useState<PayrollPeriodicity>('MENSUAL')
   const [modalOpen, setModalOpen] = useState(false)
 
   const empQuery = useEmployees({ enabled: hasAccess })
   const preview = usePayrollPreview(period, periodicidad, { enabled: hasAccess })
   const runMutation = useRunPayroll()
-  const stampMutation = useStampPayroll()
-  const [lastRunId, setLastRunId] = useState<string | null>(null)
   const employees = empQuery.data?.employees ?? []
   const needsFiscalSetup = hasAccess && empQuery.data?.needsFiscalSetup
   const totals = preview.data?.totals
@@ -152,20 +152,9 @@ function NominaInner() {
 
           {canManage && (
             <div className="flex justify-end gap-2">
-              {lastRunId && (
-                <Button size="sm" variant="outline" onClick={() => stampMutation.mutate(lastRunId)} disabled={stampMutation.isPending}>
-                  {stampMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileCheck2 className="w-4 h-4" />}
-                  {t('nomina.stamp')}
-                </Button>
-              )}
               <Button
                 size="sm"
-                onClick={() =>
-                  runMutation.mutate(
-                    { period, periodicidad, fechaPago: `${period}-28` },
-                    { onSuccess: r => r.payrollRunId && setLastRunId(r.payrollRunId) },
-                  )
-                }
+                onClick={() => runMutation.mutate({ period, periodicidad, fechaPago: `${period}-28` })}
                 disabled={runMutation.isPending || employees.length === 0}
               >
                 {runMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
@@ -229,6 +218,7 @@ function NewEmployeeModal({ onClose }: { onClose: () => void }) {
         </Button>
       }
     >
+      <NoCerrarMientras guarda={createMutation.isPending} sePuedeSalir />
       <div className="mx-auto max-w-xl space-y-4 p-4">
         <div className="rounded-2xl border border-input bg-card p-4 space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -278,6 +268,7 @@ function NewEmployeeModal({ onClose }: { onClose: () => void }) {
 /**
  * Nómina — empleados + corrida de nómina (estimación). Gated PREMIUM (FeatureGate CFDI).
  * Calcula ISR (tarifa art-96 − subsidio) + IMSS obrero por empleado y postea la póliza.
+ * Timbrar los recibos no se ofrece hasta construirlo completo (founder, 26-dic; hz:9bf53679:D2).
  */
 export default function Nomina() {
   return (

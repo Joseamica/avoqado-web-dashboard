@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
@@ -37,6 +38,7 @@ import RecentReferralsTable from './components/RecentReferralsTable'
 import TierRewardSummary from './components/TierRewardSummary'
 import TierRewardEditor from './components/TierRewardEditor'
 import ProgramBasicsEditor from './components/ProgramBasicsEditor'
+import ReferralMessages from './components/ReferralMessages'
 import type { TierRewardInput } from '@/types/referrals'
 
 // ─── Defaults de la PRIMERA activación (Mindform PDF reference values) ───────
@@ -238,6 +240,8 @@ export default function ReferralsSettings() {
     },
   })
 
+  // Dos toques en el mismo instante llegan antes de que `isPending` apague el botón.
+  const pausando = useRef(false)
   const deactivateMutation = useMutation({
     mutationFn: (reason: string) => referralsService.deactivate(venueId!, reason),
     onSuccess: () => {
@@ -253,6 +257,7 @@ export default function ReferralsSettings() {
         variant: 'destructive',
       })
     },
+    onSettled: () => void (pausando.current = false),
   })
 
   // Reactivar = prender lo guardado tal cual. Nunca por `/activate`: reescribe premio, niveles y vigencia, y con `tiers`
@@ -527,6 +532,8 @@ export default function ReferralsSettings() {
                 </div>
               </div>
             </GlassCard>
+
+            <ReferralMessages venueId={venueId!} config={config} />
           </div>
 
           {/* RIGHT: summary metrics */}
@@ -579,6 +586,7 @@ export default function ReferralsSettings() {
         {/* Pause confirmation */}
         <AlertDialog open={pauseOpen} onOpenChange={setPauseOpen}>
           <AlertDialogContent>
+            <NoCerrarMientras guarda={deactivateMutation.isPending} />
             <AlertDialogHeader>
               <AlertDialogTitle>{t('active.pauseConfirmTitle')}</AlertDialogTitle>
               <AlertDialogDescription>{t('active.pauseConfirmDescription')}</AlertDialogDescription>
@@ -591,6 +599,7 @@ export default function ReferralsSettings() {
                 id="pauseReason"
                 value={pauseReason}
                 onChange={e => setPauseReason(e.target.value)}
+                disabled={deactivateMutation.isPending}
                 rows={3}
               />
             </div>
@@ -599,7 +608,12 @@ export default function ReferralsSettings() {
               <AlertDialogAction
                 // El SERVIDOR pide una razón. Sin ella va este valor FIJO, que la bitácora traduce al idioma de quien la lee
                 // (`activityLog.detailValues.reason`, D32); así también se leen los asientos viejos.
-                onClick={() => deactivateMutation.mutate(pauseReason.trim() || 'No reason provided')}
+                onClick={e => {
+                  e.preventDefault() // se cierra al contestar
+                  if (pausando.current) return
+                  pausando.current = true
+                  deactivateMutation.mutate(pauseReason.trim() || 'No reason provided')
+                }}
                 disabled={deactivateMutation.isPending}
               >
                 {t('active.pauseSubmit')}

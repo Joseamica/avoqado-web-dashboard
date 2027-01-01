@@ -43,7 +43,7 @@ function checada(over: Partial<AttendanceEntry> = {}): AttendanceEntry {
   }
 }
 
-function pintar(entries: AttendanceEntry[], props: { canManage: boolean; currentStaffId?: string | null }) {
+function pintar(entries: AttendanceEntry[], props: { canManage: boolean; currentStaffId?: string | null; filtradaDesdeArriba?: boolean }) {
   render(
     <AttendanceLog
       entries={entries}
@@ -124,4 +124,10 @@ describe('AttendanceLog · quién ve aprobar, rechazar y deshacer', () => {
     expect(screen.getAllByText('Tienda').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Sin Incidencias').length).toBeGreaterThan(0)
   })
+})
+
+it('vacía por el filtro «Estado» de la página no dice que nadie checó (hz:56d62e6e:D2)', () => {
+  pintar([], { canManage: true, currentStaffId: YO, filtradaDesdeArriba: true })
+  expect(screen.getByText('Sin resultados para este filtro')).toBeTruthy()
+  expect(screen.queryByText('Sin asistencia registrada para este periodo')).toBeNull()
 })

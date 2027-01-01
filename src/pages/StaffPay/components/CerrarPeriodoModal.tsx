@@ -6,9 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useToast } from '@/hooks/use-toast'
-import { useClosePeriod, useClosePreview, useStaffPaySedes } from '@/hooks/useStaffPay'
+import { useClosePeriod, useClosePreview, useMarcarPagoViejo, useStaffPaySedes } from '@/hooks/useStaffPay'
+import { conTope } from '@/lib/lecturaVieja'
 import { cn } from '@/lib/utils'
 import { useVenueDateTime } from '@/utils/datetime'
 import type { Bloqueo, ResultadoCierreDto, SedeEnPagoAlPersonalDto } from '@/types/staffPay'
@@ -49,6 +51,7 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
   // `vistaEnPausa`: sin red la vista previa espera a la red (TanStack la deja EN PAUSA, sin datos ni error) y se calcula sola al volver.
   const { data: p, isLoading, isError, error, isFetching, isPaused: vistaEnPausa, refetch } = useClosePreview(open ? fecha : null)
   const cerrar = useClosePeriod()
+  const marcarLoViejo = useMarcarPagoViejo()
   const [entiendo, setEntiendo] = useState(false)
   const [enviando, setEnviando] = useState(false)
   // Candado síncrono (full-testing C6): el estado no alcanza a cerrarse entre dos clics seguidos.
@@ -78,6 +81,8 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
     // Releer (sola, o con «Reintentar» al volver la red) dijo que sí se cerró: se dice y el modal se va.
     if (!incierto || !yaCerro || avisado.current) return
     avisado.current = true
+    // Al fallar el envío, el periodo de atrás se releyó y pudo salir abierto: se marca otra vez para que nadie empiece ahí un ajuste.
+    marcarLoViejo()
     toast({ title: t('close.uncertainClosed') })
     onOpenChange(false)
   }, [incierto, yaCerro]) // eslint-disable-line react-hooks/exhaustive-deps -- una vez, cuando la relectura lo confirma
@@ -99,22 +104,23 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
       if (data?.code === 'HUELLA_CAMBIO') {
         toast({ title: t('close.changed'), description: t('close.changedHelp') })
         setEntiendo(false)
-        await refetch()
+        await conTope(refetch())
       } else if (!resp?.status || resp.status >= 500) {
         // Sin respuesta (o 5xx): el servidor pudo haber cerrado. Se dice y se relee; si cerró, el efecto de arriba lo dice.
         // Volver a intentar no cierra dos veces: el servidor reconoce el cierre hecho (`yaCerrado`) o pide revisar (huella).
         if (resp?.status && data?.message) toast({ title: data.message, variant: 'destructive' })
         setEntiendo(false)
         setIncierto('revisando')
-        const r = await refetch()
-        setIncierto(r?.isError ? 'sinRed' : 'noSeCerro')
+        // Verlo abierto no prueba que no se esté cerrando todavía: el texto no lo afirma. Lo que llegue después del tope ya no cambia lo dicho.
+        const lectura = await conTope(refetch())
+        setIncierto(!lectura || lectura.isError ? 'sinRed' : 'noSeCerro')
       } else {
         toast({ title: data?.message ?? t('errors.generic'), variant: 'destructive' })
         // Un 4xx (otro lo cerró, cambió un permiso, una clase empezó…) deja el preview viejo diciendo «se puede cerrar»:
         // se recarga para que aparezcan los bloqueos reales y el botón se apague.
         if (resp?.status && resp.status >= 400 && resp.status < 500) {
           setEntiendo(false)
-          await refetch()
+          await conTope(refetch())
         }
       }
     } finally {
@@ -167,6 +173,8 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
           cerrar.cancelarEnPausa()
           enVuelo.current = false
         }
+        // Salir con la duda: un ajuste empezado atrás, sobre un periodo que quizá ya se cerró, se perdería al saberse.
+        if (incierto) marcarLoViejo()
         onOpenChange(false)
       }}
       // En el celular el título corto: el periodo ya lo dicen el botón de abajo y el rango de la tarjeta.
@@ -176,6 +184,8 @@ export function CerrarPeriodoModal({ open, fecha, etiqueta, onOpenChange, onCerr
       onOpenAutoFocus={foco.onOpenAutoFocusPantallaCompleta}
       onCloseAutoFocus={foco.onCloseAutoFocus}
     >
+      {/* También mientras averigua si se cerró: un ajuste que se empiece antes de saberlo se perdería al llegar el periodo cerrado. */}
+      <NoCerrarMientras guarda={enviando} sePuedeSalir={cerrar.isPaused} />
       <div className="mx-auto max-w-xl space-y-4 p-6">
         {cerrar.isPaused && (
           <section role="status" className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-card p-4 text-sm" data-tour="staffpay-close-offline">

@@ -26,7 +26,8 @@ export interface EffectiveCommissionConfig {
 
 export interface CommissionConfig {
   id: string
-  venueId: string
+  /** `null`: es de todo el negocio y la heredan sus sucursales sin comisión propia (hz:db4e970e:D2). */
+  venueId: string | null
   name: string
   priority: number
   recipient: CommissionRecipient
@@ -308,8 +309,8 @@ export interface CreateCommissionConfigInput {
   effectiveFrom?: string
   effectiveTo?: string | null
   priority?: number
-  aggregationPeriod?: TierPeriod // Period for grouping commissions into summaries (payroll alignment)
   tiers?: CreateCommissionTierInput[] // Con TIERED, los niveles en la MISMA llamada (formato de /tiers/batch): una sola transacción
+  overrides?: CreateCommissionOverrideInput[] // Las excepciones con que nace, también en la MISMA llamada (hz:15ec4b14:D15)
 }
 
 export interface UpdateCommissionConfigInput {
@@ -335,7 +336,6 @@ export interface UpdateCommissionConfigInput {
   effectiveTo?: string | null
   priority?: number
   active?: boolean
-  aggregationPeriod?: TierPeriod // Period for grouping commissions into summaries (payroll alignment)
 }
 
 export interface CreateCommissionTierInput {
@@ -360,6 +360,8 @@ export interface UpdateCommissionTierInput {
   rate?: number
   period?: TierPeriod
   active?: boolean
+  /** El `updatedAt` que se estaba viendo: si cambió, el SERVIDOR contesta 409 y no guarda. */
+  expectedUpdatedAt: string
 }
 
 export interface CreateCommissionOverrideInput {
@@ -378,6 +380,8 @@ export interface UpdateCommissionOverrideInput {
   effectiveFrom?: string
   effectiveTo?: string | null
   active?: boolean
+  /** El `updatedAt` que se estaba viendo: si cambió, el SERVIDOR contesta 409 y no guarda. */
+  expectedUpdatedAt: string
 }
 
 export interface CreatePayoutInput {
@@ -509,33 +513,4 @@ export interface UpdateSalesGoalInput {
   goalType?: SalesGoalType
   period?: SalesGoalPeriod
   active?: boolean
-}
-
-// ============================================
-// Org Payout Config Types
-// ============================================
-
-export interface OrgPayoutConfig {
-  id: string
-  organizationId: string
-  aggregationPeriod: string
-  requireApproval: boolean
-  paymentMethods: string[]
-  createdAt: string
-  updatedAt: string
-}
-
-export interface OrgPayoutConfigInput {
-  aggregationPeriod?: string
-  requireApproval?: boolean
-  paymentMethods?: string[]
-}
-
-export interface ResolvedPayoutConfig {
-  config: {
-    aggregationPeriod: string
-    requireApproval: boolean
-    paymentMethods: string[]
-  }
-  source: 'venue' | 'organization'
 }

@@ -1,5 +1,4 @@
-import { useState, useMemo, useEffect, useId, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -19,15 +18,18 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
+import { conSigno } from '@/lib/redondeoDeEfectivo'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
 import { Currency } from '@/utils/currency'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { getLast7Days, getToday, zonaValida } from '@/utils/datetime'
+import { zonaValida } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
 import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { planTierQueryKey, useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { useRangoDeReporte } from '@/hooks/use-rango-de-reporte'
+import { SoloHoy } from './components/SoloHoy'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AntesDelPeriodo, CambioDelPeriodo } from './components/CambioDelPeriodo'
 import { sonDiasCompletos, ventanaDelPeriodo, type Sentido } from './compararPeriodos'
@@ -770,9 +772,9 @@ const DetailedBreakdownRow: React.FC<{
               {settlementLabel}
             </span>
           )}
-          {platformFees > 0 && (
+          {sinMedioCentavo(platformFees) !== 0 && (
             <span className="text-[11px] text-muted-foreground mt-0.5">
-              {feesLabel}: {pesos(platformFees)}
+              {feesLabel}: {platformFees < 0 ? conSigno(-platformFees) : pesos(platformFees)}
             </span>
           )}
         </div>
@@ -791,9 +793,9 @@ const DetailedBreakdownRow: React.FC<{
               <span className="w-4 shrink-0" />
               <div className="flex flex-col min-w-0">
                 <span className="text-sm">{subLabels?.[sub.type] ?? sub.type}</span>
-                {sub.platformFees > 0 && (
+                {sinMedioCentavo(sub.platformFees) !== 0 && (
                   <span className="text-[11px] text-muted-foreground mt-0.5">
-                    {feesLabel}: {pesos(sub.platformFees)}
+                    {feesLabel}: {sub.platformFees < 0 ? conSigno(-sub.platformFees) : pesos(sub.platformFees)}
                   </span>
                 )}
               </div>
@@ -831,58 +833,13 @@ export default function SalesSummary() {
   // que el SERVIDOR (`zonaDelCalculo`): la Ciudad de México.
   const venueTimezone = zonaValida(activeVenue?.timezone)
 
-  // Tier gate: Free venues get a BASIC report (today's summary only). Pro+ unlocks
-  // history (other date ranges / past periods) and the advanced breakdowns. The
-  // sales-summary API is NOT feature-gated server-side (only `reports:read`), so a
-  // Free venue's request still returns data — this is a pure FRONTEND gate.
-  const { hasAccess } = useTierFeatureAccess('ADVANCED_REPORTS')
+  // Plan Gratis: el resumen básico del día de hoy. El histórico y los desgloses son de Pro, y el SERVIDOR lo hace cumplir
+  // (`clampSalesSummaryRangeToToday`).
+  const { hasAccess, alFallar, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
+  // Marca blanca: lo que cae al banco es de «Saldo disponible», que se prende aparte (de fábrica, sólo para el dueño). hz:8b989ab1:D3.
+  const { hasAccess: veDepositos } = useTierFeatureAccess('ADVANCED_REPORTS', undefined, 'AVOQADO_BALANCE')
   // Codex D1 código r2 #1: el plan que trae los reportes completos, no «Pro» escrito a mano; `null` = ya ningún plan los trae.
   const reportesEn = usePlanQueTrae()('ADVANCED_REPORTS')
-
-  // «Hoy» sigue al reloj del negocio (D15.1): el plan Gratis con el panel abierto al pasar la medianoche seguía pidiendo el día
-  // anterior y el SERVIDOR lo rechazaba («El histórico requiere Pro») hasta recargar. Se revisa cada minuto y al volver a la pestaña.
-  // hz:117e7d39:D6: «Hoy» es el día de negocio (4:00 a. m. a 4:00 a. m.): a la 1:30 todavía es el de ayer.
-  const [todayRange, setTodayRange] = useState(() => getToday(venueTimezone, HORA_DE_CORTE))
-  useEffect(() => {
-    const revisar = () =>
-      setTodayRange(prev => {
-        const hoy = getToday(venueTimezone, HORA_DE_CORTE)
-        return hoy.from.getTime() === prev.from.getTime() && hoy.to.getTime() === prev.to.getTime() ? prev : hoy
-      })
-    revisar()
-    const id = window.setInterval(revisar, 60_000)
-    window.addEventListener('focus', revisar)
-    document.addEventListener('visibilitychange', revisar)
-    return () => {
-      window.clearInterval(id)
-      window.removeEventListener('focus', revisar)
-      document.removeEventListener('visibilitychange', revisar)
-    }
-  }, [venueTimezone])
-
-  // Date range state - Pro defaults to last 7 days; Free is locked to today.
-  const defaultDateRange = useMemo(
-    () => (hasAccess ? getLast7Days(venueTimezone, HORA_DE_CORTE) : todayRange),
-    [hasAccess, venueTimezone, todayRange],
-  )
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
-    from: defaultDateRange.from,
-    to: defaultDateRange.to,
-  })
-
-  // When tier access resolves (e.g. plan query lands after first render), keep a Free
-  // venue pinned to "today" — never leave it showing a stale multi-day range.
-  useEffect(() => {
-    if (!hasAccess) {
-      setDateRange(prev => {
-        if (prev.from.getTime() === todayRange.from.getTime() && prev.to.getTime() === todayRange.to.getTime()) {
-          return prev
-        }
-        return { from: todayRange.from, to: todayRange.to }
-      })
-    }
-  }, [hasAccess, todayRange])
-
 
   // State for collapsible sections
   const [summaryOpen, setSummaryOpen] = useState(true)
@@ -1133,8 +1090,8 @@ export default function SalesSummary() {
   // Free venues are hard-pinned to today's summary: ignore any saved range / report
   // type / filters so the query can only ever return today's basic numbers.
   const apiFilters = useMemo(() => {
-    const fromIso = hasAccess ? dateRange.from.toISOString() : todayRange.from.toISOString()
-    const toIso = hasAccess ? dateRange.to.toISOString() : todayRange.to.toISOString()
+    const fromIso = dateRange.from.toISOString()
+    const toIso = dateRange.to.toISOString()
     return {
       venueId,
       startDate: fromIso,
@@ -1147,14 +1104,14 @@ export default function SalesSummary() {
       // Always request the per-merchant card breakdown + settlement projection for
       // the reconciliation view (both additive / opt-in on the backend).
       includeMerchantBreakdown: true,
-      includeSettlementProjection: true,
+      includeSettlementProjection: veDepositos,
       // Carril G: «Ventas por canal» (todos los planes, decisión del founder del 22-nov) y lo cobrado por adelantado (D5).
       includeChannelBreakdown: true,
       includePrepaid: true,
       // Carril F2: el otro periodo viene en la MISMA respuesta (una sola petición, un solo instante para los dos lados).
       ...(hasAccess && compararCon !== 'none' ? { compareTo: compararCon } : {}),
     }
-  }, [venueId, hasAccess, dateRange.from, dateRange.to, todayRange.from, todayRange.to, effectiveReportType, merchantAccountId, filtroDePago, cardTypeFilter, compararCon])
+  }, [venueId, hasAccess, veDepositos, dateRange.from, dateRange.to, effectiveReportType, merchantAccountId, filtroDePago, cardTypeFilter, compararCon])
 
   // Fetch sales summary data from API
   const salesQuery = useQuery({
@@ -1165,6 +1122,7 @@ export default function SalesSummary() {
     staleTime: 1000 * 60 * 5, // 5 minutes
     retry: reintentarSalvoSinPermiso, // D3: un 403 (cajero por liga directa) avisa «sin permiso» de inmediato
   })
+  useLayoutEffect(() => alFallar(salesQuery.error), [salesQuery.error, alFallar])
   const { data: apiResponse } = salesQuery
 
   // Carril F2: la comparación que se pinta. Sólo si es la de la opción elegida (un SERVIDOR viejo ignora `compareTo` y no la manda).
@@ -1211,7 +1169,7 @@ export default function SalesSummary() {
   // Show the statement only when advanced reporting is unlocked, no payment-method
   // filter is active (it would collapse the by-method view to 100%), and the
   // backend returned the detailed buckets the hero bar needs.
-  const showStatement = hasAccess && !isFiltered && detailedBuckets.length > 0
+  const showStatement = hasAccess && veDepositos && !isFiltered && detailedBuckets.length > 0
 
   // Transform API response to component data format
   const data = useMemo(() => {
@@ -1782,7 +1740,12 @@ export default function SalesSummary() {
                               {t(`salesSummary.controls.metrics.options.${metric.key}`)}
                             </p>
                             <p className="text-xs text-muted-foreground leading-relaxed">
-                              {t(`salesSummary.controls.metrics.options.${metric.key}Desc`)}
+                              {/* Con forma de pago o comercio «Reembolsos» sí trae la propina. Por el filtro pedido: vale también mientras carga. */}
+                              {t(
+                                (isFiltered || !!apiFilters.merchantAccountId) && metric.key === 'refunds'
+                                  ? 'salesSummary.tooltips.refundsMovements'
+                                  : `salesSummary.controls.metrics.options.${metric.key}Desc`,
+                              )}
                             </p>
                           </div>
                           <div className="flex items-center gap-3 shrink-0">
@@ -1966,6 +1929,7 @@ export default function SalesSummary() {
             apiResponse?.summary ? apiResponse.summary.transactionCount + (apiResponse.summary.refundCount ?? 0) : undefined
           }
           reportType={effectiveReportType}
+          conDepositos={veDepositos}
         />
       )}
 
@@ -2018,18 +1982,7 @@ export default function SalesSummary() {
           )}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Disabled "Hoy" pill — looks like the picker but can't be opened. */}
-          <Button
-            type="button"
-            variant="outline"
-            disabled
-            aria-disabled
-            className="h-9 gap-2 rounded-lg opacity-100 disabled:opacity-100 cursor-not-allowed"
-          >
-            <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="font-medium">{t('salesSummary.basic.today')}</span>
-          </Button>
+        <SoloHoy>
           {/* Carril F2: comparar es de Pro (lee periodos pasados). */}
           <Button
             type="button"
@@ -2042,20 +1995,7 @@ export default function SalesSummary() {
             <Lock className="h-3.5 w-3.5 text-muted-foreground" />
             <span className="text-muted-foreground">{t('salesSummary.compare.label')}</span>
           </Button>
-          <LeyendaDelCorte />
-          <span className="text-xs text-muted-foreground">
-            {reportesEn ? t('salesSummary.basic.historyLocked', { plan: reportesEn.plan }) : t('salesSummary.basic.historyLockedFuera')}
-            {reportesEn && ' '}
-            {reportesEn && (
-            <Link
-              to={`${fullBasePath}/settings/billing/subscriptions`}
-              className="font-medium text-foreground underline underline-offset-2 hover:text-foreground/80"
-            >
-              {t('salesSummary.basic.historyCta')}
-            </Link>
-            )}
-          </span>
-        </div>
+        </SoloHoy>
       )}
 
       {/* Control Pills (click to open control panel) - Square order. Pro-only:
@@ -2398,7 +2338,7 @@ export default function SalesSummary() {
                   count={data.transactions.refunded > 0 && data.summary.refunds !== 0 ? data.transactions.refunded : undefined}
                   countLabel={t('salesSummary.refundsCountLabel', { count: data.transactions.refunded })}
                   type="negative"
-                  tooltip={t('salesSummary.tooltips.refunds')}
+                  tooltip={t(cobradoConFiltro ? 'salesSummary.tooltips.refundsMovements' : 'salesSummary.tooltips.refunds')}
                   antes={antesDe('refunds', 'subeMal', comoResta)}
                 />
               )}
@@ -2707,7 +2647,7 @@ export default function SalesSummary() {
           {venueId && !merchantAccountId && <SettlementWeekStrip venueId={venueId} venueTimezone={venueTimezone} />}
         </>
       )}
-      {hasAccess && isFiltered && (
+      {hasAccess && veDepositos && isFiltered && (
         <p className="px-1 text-xs text-muted-foreground" data-testid="statement-filtered-note">
           {t('salesSummary.statement.filteredNote')}
         </p>
@@ -2858,7 +2798,7 @@ export default function SalesSummary() {
               <li>• {t('salesSummary.basic.upsell.compare')}</li>
             </ul>
           </div>
-          <FeatureGate feature="ADVANCED_REPORTS" sinToque>
+          <FeatureGate feature="ADVANCED_REPORTS" sinToque cerrado>
             <div aria-hidden className="min-h-[12rem]" />
           </FeatureGate>
         </div>

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
+import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import type { WizardData } from './CreateCommissionWizard'
 import type { CommissionCalcType } from '@/types/commission'
@@ -21,10 +22,12 @@ interface StepAmountProps {
 	onNext: () => void
 	onPrevious?: () => void
 	hideNavigation?: boolean
+	deLaOrganizacion?: boolean
 }
 
-export default function StepAmount({ data, updateData, onNext, onPrevious, hideNavigation }: StepAmountProps) {
+export default function StepAmount({ data, updateData, onNext, onPrevious, hideNavigation, deLaOrganizacion }: StepAmountProps) {
 	const { t } = useTranslation('commissions')
+	const { toast } = useToast()
 	const [advancedOpen, setAdvancedOpen] = useState(
 		data.tiersEnabled || data.roleRatesEnabled || data.limitsEnabled
 	)
@@ -274,12 +277,17 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 						<Switch
 							checked={data.useGoalAsTier}
 							onCheckedChange={(checked) => {
-								updateData({ useGoalAsTier: checked })
-								// Disable manual tiers when goal-based is enabled
-								if (checked) updateData({ tiersEnabled: false })
+								if (checked && data.tiersEnabled) {
+									toast({
+										title: t('wizard.advanced.mutualExclusive.goalTierEnabled'),
+										description: t('wizard.advanced.mutualExclusive.tiersDisabled'),
+									})
+								}
+								updateData(checked ? { useGoalAsTier: true, tiersEnabled: false } : { useGoalAsTier: false })
 							}}
 						/>
 					</div>
+					{data.useGoalAsTier && <p className="text-xs text-muted-foreground">{t('wizard.step2.goalTierWhich')}</p>}
 					{data.useGoalAsTier && (
 						<div className="grid grid-cols-2 gap-3 pt-1">
 							<div>
@@ -329,6 +337,7 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 				updateData={updateData}
 				isOpen={advancedOpen}
 				onOpenChange={setAdvancedOpen}
+				deLaOrganizacion={deLaOrganizacion}
 			/>
 
 			{/* Navigation */}
@@ -339,7 +348,7 @@ export default function StepAmount({ data, updateData, onNext, onPrevious, hideN
 							← {t('wizard.buttons.previous')}
 						</Button>
 					)}
-					<Button onClick={onNext}>
+					<Button onClick={onNext} disabled={data.filterByCategories && data.categoryIds.length === 0}>
 						{t('wizard.buttons.next')} →
 					</Button>
 				</div>

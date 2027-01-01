@@ -65,6 +65,7 @@ vi.mock('@/context/AuthContext', () => ({
     checkFeatureAccess: () => true,
     checkModuleAccess: () => true,
     getVenueBySlug: () => red.venue,
+    getVenueBasePath: () => `/venues/${red.venue.slug}`,
   }),
 }))
 vi.mock('@/hooks/use-current-venue', async original => ({
@@ -100,6 +101,7 @@ vi.mock('@/hooks/use-image-uploader', () => ({
     crop: { x: 0, y: 0 },
     zoom: 1,
     setImageUrl: () => {},
+    resetImage: () => {},
     initializeWithExistingUrl: () => {},
   }),
 }))
@@ -117,6 +119,7 @@ vi.mock('recharts', async original => ({
   ResponsiveContainer: ({ children }: { children: ReactNode }) => <div data-testid="grafica">{children}</div>,
 }))
 
+import api from '@/api'
 import { PaymentActivationCard } from '@/components/onboarding/PaymentActivationCard'
 import { FeatureCatalogBrowser } from '@/components/billing/FeatureCatalogBrowser'
 import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
@@ -1241,6 +1244,26 @@ describe('r7 · Resumen del menú: cada fuente por su lado', () => {
     expect(buscador()).toBeInTheDocument()
   })
 
+  // hz:dffff673:D9 (Codex código r7 #5): pasar con Tab mandaba el precio que ya tenía, y si se cortaba la red salía «Seguimos guardando tu cambio».
+  it('🔴 pasar por un precio sin tocarlo no guarda nada; si lo cambia, sí', async () => {
+    const put = vi.spyOn(api, 'put')
+    const producto = { id: 'p1', name: 'Taco', price: 11, categoryId: 'c1', displayOrder: 0, category: { id: 'c1' } }
+    const categoria = { id: 'c1', name: 'Tacos', active: true, products: [producto] }
+    const carta = { id: 'm1', name: 'Carta', active: true, categories: [{ category: categoria, categoryId: 'c1', displayOrder: 0 }] }
+    pintar(<MenuOverview />, { rutas: [[MENUS, [carta]], [/venues\/v1\/products/, [producto]]] })
+    fireEvent.click((await screen.findAllByText('Carta'))[0])
+    fireEvent.click((await screen.findAllByText('Tacos'))[0])
+    const precio = await screen.findByDisplayValue('11.00')
+    fireEvent.focus(precio)
+    fireEvent.blur(precio)
+    await unaVueltaAlLazo()
+    expect(put).not.toHaveBeenCalled()
+    fireEvent.change(precio, { target: { value: '12' } })
+    fireEvent.blur(precio)
+    await waitFor(() => expect(put).toHaveBeenCalledWith(expect.stringMatching(/products\/p1$/), { price: 12 }))
+    put.mockRestore()
+  })
+
   it('productos caídos: los menús que sí llegaron se ven', async () => {
     red.caida = /venues\/v1\/products/
     pintar(<MenuOverview />, { rutas })
@@ -2287,6 +2310,6 @@ describe('Panel de organización · cifras y menú', () => {
       </SidebarProvider>,
     )
     await unaVueltaAlLazo()
-    expect(seVe(/venuesLabel|venuesCount/)).toBe(false)
+    expect(seVe(/venuesLabel|table\.venues/)).toBe(false)
   })
 })

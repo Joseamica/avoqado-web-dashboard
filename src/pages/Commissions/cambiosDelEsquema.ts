@@ -44,7 +44,6 @@ export function cambiosAGuardar(original: CommissionConfig, propuesta: Propuesta
   }
   if (p.categoryIds !== undefined && !mismoConjunto(p.categoryIds, original.categoryIds)) cambios.categoryIds = p.categoryIds
   if (p.roleRates !== undefined && tasasPorRol(p.roleRates) !== tasasPorRol(original.roleRates)) cambios.roleRates = p.roleRates
-  if (p.aggregationPeriod !== undefined && p.aggregationPeriod !== original.aggregationPeriod) cambios.aggregationPeriod = p.aggregationPeriod
   if (p.priority !== undefined && p.priority !== original.priority) cambios.priority = p.priority
 
   // A quién aplica: si cambia algo, viajan juntos (el servidor valida la lista contra la bandera).

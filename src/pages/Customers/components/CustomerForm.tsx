@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAccess } from '@/hooks/use-access'
 import { PermissionGate } from '@/components/PermissionGate'
 import {
 	Select,
@@ -24,6 +25,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import customerService from '@/services/customer.service'
 import marketingService from '@/services/marketing.service'
@@ -54,6 +56,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 	const queryClient = useQueryClient()
 
 	const isEditing = !!customer
+	const { canAny } = useAccess()
 	const [showCreateGroupDialog, setShowCreateGroupDialog] = useState(false)
 	const [newGroupName, setNewGroupName] = useState('')
 	const [newGroupDescription, setNewGroupDescription] = useState('')
@@ -219,10 +222,13 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 		}
 	}
 
+	// Lo que no se puede ver sale apagado y no viaja: vacío no se manda (hz:e255fb63:D1).
+	const oculto = customer?.contactoOculto
 	const isPending = createMutation.isPending || updateMutation.isPending
 
 	return (
 		<form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+			<NoCerrarMientras guarda={isPending} />
 			<div className="grid grid-cols-2 gap-4">
 				<div className="space-y-2">
 					<Label htmlFor="firstName">{t('form.fields.firstName')} *</Label>
@@ -254,9 +260,14 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				<Input
 					id="email"
 					type="email"
-					placeholder={t('form.placeholders.email')}
+					placeholder={oculto?.correo ? tCommon('contactoOculto.correo') : t('form.placeholders.email')}
 					{...register('email')}
+					disabled={oculto?.correo}
+					aria-describedby={oculto?.correo ? 'email-oculto' : undefined}
 				/>
+				{oculto?.correo && (
+					<p id="email-oculto" className="text-sm text-muted-foreground">{tCommon('contactoOculto.correoAyuda')}</p>
+				)}
 				{errors.email && (
 					<p className="text-sm text-destructive">{errors.email.message}</p>
 				)}
@@ -267,9 +278,14 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				<Input
 					id="phone"
 					type="tel"
-					placeholder={t('form.placeholders.phone')}
+					placeholder={oculto?.telefono ? tCommon('contactoOculto.telefono') : t('form.placeholders.phone')}
 					{...register('phone')}
+					disabled={oculto?.telefono}
+					aria-describedby={oculto?.telefono ? 'phone-oculto' : undefined}
 				/>
+				{oculto?.telefono && (
+					<p id="phone-oculto" className="text-sm text-muted-foreground">{tCommon('contactoOculto.telefonoAyuda')}</p>
+				)}
 				{errors.phone && (
 					<p className="text-sm text-destructive">{errors.phone.message}</p>
 				)}
@@ -285,47 +301,53 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 				)}
 			</div>
 
-			<div className="space-y-2">
-				<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
-				<Select
-					value={watchedGroupId || ''}
-					onValueChange={(value) => setValue('customerGroupId', value === 'none' ? '' : value)}
-				>
-					<SelectTrigger>
-						<SelectValue placeholder={t('form.placeholders.selectGroup')} />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value="none">{t('list.filters.noGroup')}</SelectItem>
-						{groups.map((group) => (
-							<SelectItem key={group.id} value={group.id}>
-								<div className="flex items-center gap-2">
-									<div
-										className="w-3 h-3 rounded-full"
-										style={{ backgroundColor: group.color }}
-									/>
-									{group.name}
+			{/* Al dar de alta, quien no puede ver ni crear grupos leería «Sin grupo» aunque existan. Al editar se queda: así se saca a alguien del suyo. */}
+			{(isEditing || canAny(['customer-groups:read', 'customer-groups:create'])) && (
+				<div className="space-y-2">
+					<Label htmlFor="customerGroupId">{t('form.fields.group')}</Label>
+					<Select
+						value={watchedGroupId || ''}
+						disabled={isPending}
+						onValueChange={(value) => setValue('customerGroupId', value === 'none' ? '' : value)}
+					>
+						<SelectTrigger>
+							<SelectValue placeholder={t('form.placeholders.selectGroup')} />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="none">{t('list.filters.noGroup')}</SelectItem>
+							{groups.map((group) => (
+								<SelectItem key={group.id} value={group.id}>
+									<div className="flex items-center gap-2">
+										<div
+											className="w-3 h-3 rounded-full"
+											style={{ backgroundColor: group.color }}
+										/>
+										{group.name}
+									</div>
+								</SelectItem>
+							))}
+							<PermissionGate permission="customer-groups:create">
+								<SelectSeparator />
+								<div className="p-1">
+									<Button
+										type="button"
+										variant="ghost"
+										className="w-full justify-start text-primary hover:text-primary hover:bg-primary/10"
+										onClick={(e) => {
+											e.preventDefault()
+											e.stopPropagation()
+											setShowCreateGroupDialog(true)
+										}}
+									>
+										<Plus className="h-4 w-4 mr-2" />
+										{t('groups.form.createTitle')}
+									</Button>
 								</div>
-							</SelectItem>
-						))}
-						<SelectSeparator />
-						<div className="p-1">
-							<Button
-								type="button"
-								variant="ghost"
-								className="w-full justify-start text-primary hover:text-primary hover:bg-primary/10"
-								onClick={(e) => {
-									e.preventDefault()
-									e.stopPropagation()
-									setShowCreateGroupDialog(true)
-								}}
-							>
-								<Plus className="h-4 w-4 mr-2" />
-								{t('groups.form.createTitle')}
-							</Button>
-						</div>
-					</SelectContent>
-				</Select>
-			</div>
+							</PermissionGate>
+						</SelectContent>
+					</Select>
+				</div>
+			)}
 
 			{/* Consentimiento de marketing (fase 0 de campañas de correo).
 			    🔴 Apagado se VE y se EXPLICA: sin aviso de privacidad, el checkbox va
@@ -372,6 +394,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 								<button
 									type="button"
 									className="text-primary underline hover:no-underline"
+									disabled={isPending}
 									onClick={() => setShowPrivacyNoticeModal(true)}
 								>
 									{t('form.consentNeedsNoticeLink')}
@@ -400,6 +423,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 			{/* Create Group Dialog */}
 			<Dialog open={showCreateGroupDialog} onOpenChange={setShowCreateGroupDialog}>
 				<DialogContent className="max-w-md">
+					<NoCerrarMientras guarda={createGroupMutation.isPending} />
 					<DialogHeader>
 						<DialogTitle>{t('groups.form.createTitle')}</DialogTitle>
 						<DialogDescription>{t('groups.subtitle')}</DialogDescription>
@@ -457,6 +481,7 @@ export default function CustomerForm({ venueId, customer, groups, onSuccess }: C
 								type="button"
 								variant="outline"
 								onClick={() => setShowCreateGroupDialog(false)}
+								disabled={createGroupMutation.isPending}
 							>
 								{tCommon('cancel')}
 							</Button>

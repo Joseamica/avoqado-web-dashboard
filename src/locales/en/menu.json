@@ -161,7 +161,6 @@
     },
     "buttons": {
       "delete": "Delete",
-      "duplicate": "Duplicate",
       "save": "Save",
       "saving": "Saving..."
     },
@@ -301,6 +300,8 @@
       "namePlaceholder": "E.g.: Large, Extra...",
       "nameDescription": "Name that identifies this modifier",
       "extraPrice": "Extra price",
+      "durationMin": "Extra time (min)",
+      "durationMinDescription": "If they choose it, the appointment lasts this many more minutes. Leave it empty if it does not change the duration.",
       "extraPriceDescription": "Additional cost for this modifier (0 if no extra cost)",
       "sku": "SKU",
       "skuPlaceholder": "P000672",
@@ -416,6 +417,8 @@
         "skuPlaceholder": "P000672",
         "skuHelp": "This extra's code in your other cashier system. Optional. It is printed on the external-cashier ticket.",
         "active": "Active",
+        "durationMin": "Extra time (min)",
+        "durationMinDescription": "If they choose it, the appointment lasts this many more minutes.",
         "activeDesc": "When active, this modifier will be available for selection"
       },
       "validation": {
@@ -505,8 +508,10 @@
       "upTo": "up to {{count}}"
     }
   },
+  "soloVer": "You can only view this information. To change it, ask an administrator for permission.",
   "products": {
     "title": "Products",
+    "soloVer": "You can only view this product. To change it, ask an administrator for permission.",
     "new": "New product",
     "imageAlt": "Product",
     "tabs": {
@@ -556,9 +561,7 @@
       "saved": "Changes have been saved successfully.",
       "statusError": "Couldn't update the product status.",
       "adjustStockPremiumTitle": "Adjusting stock is part of the {{plan}} plan",
-      "adjustStockPremium": "Nothing changed: the stock stays as it was.",
-      "adjustStockEnDudaTitle": "We couldn't confirm the adjustment was saved",
-      "adjustStockEnDuda": "We couldn't confirm it was saved. Tap Save again: it won't be added twice. If you close the window, check the stock before adjusting again."
+      "adjustStockPremium": "Nothing changed: the stock stays as it was."
     },
     "lowStock": {
       "alert": "{{count}} product is low on stock",
@@ -631,7 +634,6 @@
       "deleteTitle": "Delete product",
       "deleteMessage": "Are you sure you want to delete this product?",
       "deleteConfirm": "Delete",
-      "duplicate": "Duplicate",
       "configureInventory": "Configure Inventory",
       "configureInventoryDesc": "Set up inventory tracking and recipe management for this product.",
       "inventoryConfigured": "Inventory configuration has been updated successfully.",
@@ -653,8 +655,7 @@
         "trackByRecipe": "Track by recipe",
         "trackByRecipeDesc": "Calculate availability from ingredient stock",
         "currentStock": "Current Stock",
-        "currentStockPlaceholder": "0",
-        "currentStockHelp": "How many units you have right now",
+        "saveFirst": "Save the product first, then record how much you have.",
         "costPerUnit": "Cost Per Unit",
         "costPerUnitPlaceholder": "0.00",
         "costPerUnitHelp": "How much each unit costs you",
@@ -662,8 +663,7 @@
         "costPerKgHelp": "How much one kilogram costs you",
         "costChanged": "You changed how it is sold: the previous cost no longer applies. Enter it again.",
         "reorderPoint": "Reorder Point",
-        "reorderPointPlaceholder": "10",
-        "reorderPointHelp": "Get alerts when stock falls below this number",
+        "reorderPointHelp": "At this number, the product is marked as low stock in the Products list. Change it in “Configure Inventory”.",
         "unit": "Unit",
         "unitPlaceholder": "units, kg, L, etc.",
         "unitHelp": "How you measure this product (units, kg, liters, etc.)",
@@ -699,7 +699,8 @@
       },
       "soldByWeight": "Sold by weight",
       "soldByWeightDesc": "Price is per kilogram; the POS captures the weight from the scale at checkout.",
-      "pricePerKgHint": "Price per kilogram (kg)"
+      "pricePerKgHint": "Price per kilogram (kg)",
+      "tipoFijo": "The type of a service, class or event can no longer be changed. If it is wrong, create another product."
     },
     "brand": {
       "label": "Brand",
@@ -714,6 +715,19 @@
       "loading": "Loading brands…",
       "loadError": "We couldn't load this business's brands. You can type one: if it already exists, the existing one is used when saving.",
       "tooLong": "The brand can't be longer than {{max}} characters."
+    },
+    "allergens": {
+      "label": "Allergens",
+      "help": "For now they only show here and in the menu file: not at the register, on the receipt or in your online store.",
+      "placeholder": "Type one and press Enter"
+    },
+    "tags": {
+      "label": "Tags",
+      "help": "For your own records. Your customers do not see them.",
+      "placeholder": "Type one and press Enter"
+    },
+    "listas": {
+      "quitar": "Remove “{{valor}}”"
     }
   },
   "createMenu": {
@@ -864,6 +878,15 @@
     }
   },
   "services": {
+    "discard": {
+      "title": "Discard changes?",
+      "description": "What you entered will be lost.",
+      "createDoubtDescription": "We could not confirm whether it was created. Before entering it again, look for it in your list of services.",
+      "doubtDescription": "We could not confirm whether your changes were saved. Open it again to see how it ended up.",
+      "editDescription": "Your changes have not been saved. It will stay as it was.",
+      "confirm": "Discard",
+      "keepEditing": "Keep editing"
+    },
     "title": "Services",
     "new": "Create service",
     "info": "Your classes and bookable services: price, duration or spots, and whether they are available.",
@@ -912,6 +935,7 @@
       "photoLabel": "Photo",
       "activeLabel": "Available",
       "categoryLabel": "Category",
+      "categoryNotChosen": "Choose the category from the list or create it.",
       "categoryHelp": "Organize your services into categories.",
       "activeHelp": "Inactive services don't appear in bookings or the POS.",
       "durationHelp": "Used to calculate the end time when creating an appointment.",
@@ -930,7 +954,16 @@
       "bufferAfterMin": "Cleanup time cannot be negative",
       "bufferAfterMax": "Cleanup time cannot exceed 240 minutes",
       "bufferAfterInteger": "Cleanup time must be a whole number of minutes",
-      "bufferAfterHelp": "Optional. Blocks this much time after the appointment for cleanup or setup, and nobody can book it. The customer still sees when their service ends, not this."
+      "bufferAfterHelp": "Optional. Blocks this much time after the appointment for cleanup or setup, and nobody can book it. The customer still sees when their service ends, not this.",
+      "creditConfig": "Credit packs",
+      "upfrontPolicyLabel": "Upfront payment policy",
+      "upfrontPolicyHelp": "“Use the venue’s setting” follows the venue’s default (classes require payment, appointments are paid at the venue).",
+      "upfrontPolicy": {
+        "inherit": "Use the venue’s setting",
+        "required": "Payment required when booking",
+        "at_venue": "Pay at the venue",
+        "optional": "Optional (no longer available)"
+      }
     },
     "toasts": {
       "created": "Service created",
@@ -960,7 +993,7 @@
     "convert": {
       "title": "Convert to service",
       "description": "Choose the type of service to convert this product to.",
-      "warning": "Converting will disable inventory tracking. Sales data is preserved.",
+      "warning": "Converting will disable inventory tracking. Sales data is preserved. Its type can no longer be changed afterwards.",
       "confirm": "Convert",
       "converting": "Converting...",
       "success": "Product converted to service",
@@ -968,6 +1001,20 @@
     }
   },
   "layout": {
+    "reservedSpots": {
+      "title_one": "{{count}} booking uses spots you removed",
+      "title_other": "{{count}} bookings use spots you removed",
+      "description": "Nothing has been saved yet. If you save anyway, they stay in their class but lose the spots you removed, and Avoqado won't notify them.",
+      "changeFirst": "So they keep a spot, open their name, give them another one with “Change spot”, then save.",
+      "spot_one": "Spot {{spots}}",
+      "spot_other": "Spots {{spots}}",
+      "noName": "No name",
+      "noPermission": "Your role can't see bookings. Check with whoever manages them before saving.",
+      "more_one": "and {{count}} more booking",
+      "more_other": "and {{count}} more bookings",
+      "back": "Back to the map",
+      "saveAnyway": "Save anyway"
+    },
     "title": "Spot map",
     "description": "Configure the visual layout of your class spots",
     "iconType": "Icon type",
@@ -1108,7 +1155,7 @@
     },
     "step4": {
       "title": "Selling price",
-      "description": "Price for the customer. Later you'll see your <b>Food Cost %</b> (what % of the price is ingredients)."
+      "description": "Price for the customer. Later you'll see your <b>Cost %</b> (what % of the price is ingredients)."
     },
     "stepSku": {
       "title": "SKU (internal code)",
@@ -1144,7 +1191,7 @@
     },
     "step11": {
       "title": "Save the recipe",
-      "description": "When you're done adding ingredients, click <b>Finish</b>. The system computes <b>Total Cost</b> and <b>Food Cost %</b> automatically."
+      "description": "When you're done adding ingredients, click <b>Finish</b>. The system computes <b>Total Cost</b> and <b>Cost %</b> automatically."
     },
     "complete": {
       "title": "🎉 All set!",

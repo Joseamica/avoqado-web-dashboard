@@ -8,6 +8,7 @@
  */
 import api from '@/api'
 import { DateTime } from 'luxon'
+import { type ConContactoOculto, DatoOculto, useContacto } from '@/components/ContactoOculto'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
@@ -59,11 +60,16 @@ import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { getOrderTypeConfig } from '@/utils/orderStatus'
+import { useNombreDelTipo } from '@/pages/Order/tiposDeVenta'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { MapPin } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
+import { CorreoDelTicket } from './components/CorreoDelTicket'
+import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 import { ReceiptUrls } from '@/constants/receipt'
 import { useAccess } from '@/hooks/use-access'
 import { useCommissionByPayment } from '@/hooks/useCommissions'
@@ -101,6 +107,7 @@ interface TimelineEvent {
   rawTimestamp?: string // For sorting
   description: string
   email?: string
+  oculto?: ConContactoOculto
   icon: React.ComponentType<{ className?: string }>
   iconColor: string
   isPending?: boolean
@@ -140,42 +147,6 @@ const getPaymentStatusConfig = (status: string) => {
         color: 'text-muted-foreground',
         bg: 'bg-muted',
         border: 'border-border',
-      }
-  }
-}
-
-const getOrderTypeConfig = (type: string) => {
-  const t = type?.toUpperCase()
-  switch (t) {
-    case 'DINE_IN':
-      return {
-        label: 'Dine In',
-        bg: 'bg-blue-100 dark:bg-blue-900/30',
-        color: 'text-blue-800 dark:text-blue-400',
-      }
-    case 'TAKEOUT':
-      return {
-        label: 'Takeout',
-        bg: 'bg-purple-100 dark:bg-purple-900/30',
-        color: 'text-purple-800 dark:text-purple-400',
-      }
-    case 'DELIVERY':
-      return {
-        label: 'Delivery',
-        bg: 'bg-orange-100 dark:bg-orange-900/30',
-        color: 'text-orange-800 dark:text-orange-400',
-      }
-    case 'PICKUP':
-      return {
-        label: 'Pickup',
-        bg: 'bg-cyan-100 dark:bg-cyan-900/30',
-        color: 'text-cyan-800 dark:text-cyan-400',
-      }
-    default:
-      return {
-        label: type || 'Unknown',
-        bg: 'bg-muted',
-        color: 'text-muted-foreground',
       }
   }
 }
@@ -290,6 +261,7 @@ const TimelineEventComponent = ({ event, isLast }: { event: TimelineEvent; isLas
         <p className={`text-sm font-medium ${event.isPending ? 'text-muted-foreground' : 'text-foreground'}`}>{event.description}</p>
         <p className="text-xs text-muted-foreground mt-1">{event.timestamp}</p>
         {event.email && <p className="text-xs text-muted-foreground">to {event.email}</p>}
+        {event.oculto && <DatoOculto de={event.oculto} />}
       </div>
     </div>
   )
@@ -362,6 +334,7 @@ const PaymentTimeline = ({
           rawTimestamp: receipt.viewedAt,
           description: t('detail.timeline.receiptViewed'),
           email: receipt.recipientEmail,
+          oculto: receipt,
           icon: Eye,
           iconColor: 'text-success border-success/20',
         })
@@ -374,6 +347,7 @@ const PaymentTimeline = ({
           rawTimestamp: receipt.sentAt,
           description: t('detail.timeline.receiptSent'),
           email: receipt.recipientEmail,
+          oculto: receipt,
           icon: Mail,
           iconColor: 'text-primary border-primary/20',
         })
@@ -492,6 +466,7 @@ export default function PaymentId() {
   const canEdit = user?.role === StaffRole.SUPERADMIN
 
   const { t, i18n } = useTranslation(['payment', 'common'])
+  const nombreDelTipo = useNombreDelTipo()
   const paymentQuery = useQuery({
     queryKey: ['payment', paymentId],
     queryFn: async () => {
@@ -529,13 +504,16 @@ export default function PaymentId() {
   // Fetch commission info for this payment
   const { data: commission, isLoading: _isLoadingCommission } = useCommissionByPayment(paymentId)
 
+  // Sin ver su correo se manda la ficha y el SERVIDOR pone el correo; uno escrito a mano gana (hz:e255fb63:D1).
+  const { nombre } = useContacto()
+  const cliente = (payment?.order as any)?.customer
+  const deCorreoOculto = cliente?.contactoOculto?.correo ? cliente : null
+
   const from = (location.state as any)?.from || `${fullBasePath}/payments`
 
   const sendReceiptMutation = useMutation({
-    mutationFn: async ({ email }: { email: string }) => {
-      const response = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, {
-        recipientEmail: email,
-      })
+    mutationFn: async (destino: { recipientEmail: string } | { recipientCustomerId: string }) => {
+      const response = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, destino)
       return response.data
     },
     onSuccess: _data => {
@@ -773,7 +751,7 @@ export default function PaymentId() {
                   )}
                   {orderTypeConfig && (
                     <Badge variant="outline" className={`${orderTypeConfig.bg} ${orderTypeConfig.color} border-transparent`}>
-                      {orderTypeConfig.label}
+                      {nombreDelTipo(payment?.order?.type, payment?.order?.orderNumber)}
                     </Badge>
                   )}
                   {/* Source Badge */}
@@ -815,7 +793,7 @@ export default function PaymentId() {
                         ? t('methods.cash')
                         : payment?.method === 'DIGITAL_WALLET'
                         ? t('methods.digitalWallet')
-                        : payment?.method || 'N/A'}
+                        : payment?.method ? etiquetaDeMetodo(payment.method, t) : 'N/A'}
                     </span>
                   </span>
                 </div>
@@ -940,7 +918,7 @@ export default function PaymentId() {
                     ? t('methods.cash')
                     : payment?.method === 'DIGITAL_WALLET'
                     ? t('methods.digitalWallet')
-                    : payment?.method || 'N/A'}
+                    : payment?.method ? etiquetaDeMetodo(payment.method, t) : 'N/A'}
                 </span>
               </div>
               {getTableInfo(payment) && (
@@ -1037,7 +1015,7 @@ export default function PaymentId() {
                         <div className="flex items-center gap-2 mt-1">
                           {payment?.cardBrand && getIcon(payment.cardBrand)}
                           <span className="text-sm font-mono">
-                            {payment?.cardBrand || ''} {payment?.maskedPan ? `•••• ${payment.maskedPan.slice(-4)}` : ''}
+                            {nombreDeMarca(payment?.cardBrand, t)} {payment?.maskedPan ? `•••• ${payment.maskedPan.slice(-4)}` : ''}
                           </span>
                         </div>
                       </div>
@@ -1213,7 +1191,9 @@ export default function PaymentId() {
                                   {receipt.status}
                                 </Badge>
                                 <span className="font-medium text-foreground">
-                                  {receipt.recipientEmail || t('detail.receipts.noRecipient', { defaultValue: 'Sin destinatario' })}
+                                  {receipt.recipientEmail ||
+                                    (receipt.contactoOculto && <DatoOculto de={receipt} />) ||
+                                    t('detail.receipts.noRecipient', { defaultValue: 'Sin destinatario' })}
                                 </span>
                               </div>
                               <div className="flex items-center space-x-4 text-xs text-muted-foreground">
@@ -1350,7 +1330,7 @@ export default function PaymentId() {
               )}
 
               {/* Send Receipt Dialog */}
-              {can('payments:refund') && (
+              {can('payments:read') && (
                 <Dialog open={emailDialogOpen} onOpenChange={setEmailDialogOpen}>
                   <DialogTrigger asChild>
                     <Button variant="outline" className="w-full">
@@ -1370,9 +1350,10 @@ export default function PaymentId() {
                         <Label htmlFor="email">
                           {t('detail.email.recipientLabel', { defaultValue: 'Correo electrónico del destinatario' })}
                         </Label>
-                        <Input
+                        <CorreoDelTicket
                           id="email"
-                          type="email"
+                          malo={false}
+                          aSuCorreo={deCorreoOculto && nombre(deCorreoOculto)}
                           placeholder={t('detail.email.placeholder', { defaultValue: 'correo@ejemplo.com' })}
                           value={recipientEmail}
                           onChange={e => setRecipientEmail(e.target.value)}
@@ -1383,8 +1364,10 @@ export default function PaymentId() {
                           {t('common:cancel')}
                         </Button>
                         <Button
-                          disabled={!recipientEmail || sendReceiptMutation.isPending}
-                          onClick={() => sendReceiptMutation.mutate({ email: recipientEmail })}
+                          disabled={!(recipientEmail || deCorreoOculto) || sendReceiptMutation.isPending}
+                          onClick={() =>
+                            sendReceiptMutation.mutate(recipientEmail ? { recipientEmail } : { recipientCustomerId: deCorreoOculto.id })
+                          }
                           className="flex-1"
                         >
                           {t('detail.email.send')}
@@ -1795,7 +1778,9 @@ export default function PaymentId() {
                 <div>
                   <Label className="text-sm font-medium text-muted-foreground">{t('detail.receiptsDialog.recipient')}</Label>
                   <p className="text-sm p-2 bg-muted rounded">
-                    {selectedReceiptForDetail.recipientEmail || t('detail.receipts.noRecipient')}
+                    {selectedReceiptForDetail.recipientEmail ||
+                      (selectedReceiptForDetail.contactoOculto && <DatoOculto de={selectedReceiptForDetail} />) ||
+                      t('detail.receipts.noRecipient')}
                   </p>
                 </div>
                 <div>

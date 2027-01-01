@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useRef } from 'react'
+import { useContacto } from '@/components/ContactoOculto'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -33,7 +34,6 @@ import { getIntlLocale } from '@/utils/i18n-locale'
 import { ReceiptUrls } from '@/constants/receipt'
 import type { UnifiedReceiptData, DigitalReceipt } from '@/types/receipt'
 import { useToast } from '@/hooks/use-toast'
-import { nombreCompleto } from '@/lib/nombreCompleto'
 import { Currency } from '@/utils/currency'
 import { totalesDelRecibo } from '@/components/receipts/totalesDelRecibo'
 import { productosDelRecibo } from '@/components/receipts/productosDelRecibo'
@@ -60,7 +60,7 @@ interface ModernReceiptDesignProps {
    */
   autofacturaSlot?: React.ReactNode
   /**
-   * Optional slot rendered right after autofacturaSlot (public view only).
+   * Optional slot rendered right below the business header (public view only).
    * Used by the public page to mount the receipt review widget without
    * coupling this presentational component to that feature.
    */
@@ -181,6 +181,7 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
   const receiptRef = useRef<HTMLDivElement>(null)
   const { toast } = useToast()
   const { t, i18n } = useTranslation('payment')
+  const { correo, nombre } = useContacto()
 
   // Extract data
   const data = receipt?.dataSnapshot || receiptData
@@ -388,6 +389,9 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
             </div>
           </Card>
 
+          {/* La pregunta va arriba (founder, 25-dic-2026): al final del ticket casi nadie la veía. */}
+          {!esDevolucion && reviewSlot}
+
           {/* Receipt Details Card */}
           <Card className="border-0 shadow-lg">
             <CardContent className="p-6 space-y-6">
@@ -451,7 +455,7 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                   <Star className="w-5 h-5 text-green-600" />
                   <div>
                     <p className="text-xs text-muted-foreground">{t('receipt.labels.customer')}</p>
-                    <p className="font-medium text-sm">{customer.name || nombreCompleto(customer as any) || customer.email || 'N/A'}</p>
+                    <p className="font-medium text-sm">{customer.name || nombre(customer) || 'N/A'}</p>
                   </div>
                 </div>
               )}
@@ -744,7 +748,6 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
               decidida con la MISMA regla del visor (tipo congelado; si no hay, `?refund=true` o el importe negativo): la liga del
               correo y de WhatsApp no trae `?refund=true`, y «Facturar» timbraría un INGRESO de la venta original. */}
           {!esDevolucion && autofacturaSlot}
-          {!esDevolucion && reviewSlot}
 
           {/* Footer */}
           <Card
@@ -783,7 +786,7 @@ export const ModernReceiptDesign: React.FC<ModernReceiptDesignProps> = ({
                 <div className="pt-3 space-y-1 text-xs text-muted-foreground">
                   <p>{t('receipt.footer.generatedBy')}</p>
                   <p>{datetime ? `${datetime.date} • ${datetime.time}` : 'N/A'}</p>
-                  {customer?.email && <p>{t('receipt.footer.sentTo', { email: customer.email })}</p>}
+                  {customer && correo(customer) && <p>{t('receipt.footer.sentTo', { email: correo(customer) })}</p>}
                 </div>
               </div>
             </CardContent>

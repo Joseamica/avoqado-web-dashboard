@@ -18,7 +18,8 @@ import { teamService } from '@/services/team.service'
 import type { TierPeriod, CreateCommissionTierInput } from '@/types/commission'
 import type { WizardData, WizardOverride } from './CreateCommissionWizard'
 import { TieredExample } from './LiveExample'
-import { ofreceNiveles, ofreceTasaPorPersona, ofreceTasasPorRol } from '../../tasaDelEsquema'
+import { enPorcentaje, ofreceNiveles, ofreceTasaPorPersona, ofreceTasasPorRol } from '../../tasaDelEsquema'
+import CampoPorcentaje from '../CampoPorcentaje'
 
 interface AdvancedConfigProps {
 	data: WizardData
@@ -31,12 +32,16 @@ interface AdvancedConfigProps {
 	 * editors on the config detail page), so they render as a read-only note instead of broken inputs.
 	 */
 	mode?: 'create' | 'edit'
+	/** Un esquema de la organización no lleva excepciones: el SERVIDOR sólo las guarda en los de una sucursal. */
+	deLaOrganizacion?: boolean
+	/** La regla guardada paga por niveles: al apagar «Tasas por rol» vuelve a ellos. */
+	conservaNiveles?: boolean
 }
 
 const tierPeriodOptions: TierPeriod[] = ['WEEKLY', 'BIWEEKLY', 'MONTHLY']
 const tierEmojis = ['🥉', '🥈', '🥇', '💎', '👑']
 
-export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange, mode = 'create' }: AdvancedConfigProps) {
+export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange, mode = 'create', deLaOrganizacion, conservaNiveles = false }: AdvancedConfigProps) {
 	const isEditMode = mode === 'edit'
 	const { t, i18n } = useTranslation('commissions')
 	const { toast } = useToast()
@@ -86,7 +91,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 
 	const removeTier = (index: number) => {
 		if (data.tiers.length <= 1) return
-		const newTiers = data.tiers.filter((_, i) => i !== index)
+		const newTiers = data.tiers.filter((_, i) => i !== index).map((nivel, i) => ({ ...nivel, tierLevel: i + 1 }))
 		updateData({ tiers: newTiers })
 	}
 
@@ -131,7 +136,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 	const addOverride = (staffId: string, staffName: string) => {
 		// En un fijo la única excepción que cuenta es excluir: se agrega excluida y sin tasa propia.
 		const newOverride: WizardOverride = tasaPorPersonaDisponible
-			? { staffId, staffName, customRate: data.defaultRate, excludeFromCommissions: false } // Default to current rate
+			? { staffId, staffName, customRate: null, excludeFromCommissions: false } // vacío = lo normal de la comisión
 			: { staffId, staffName, customRate: null, excludeFromCommissions: true }
 		updateData({ overrides: [...data.overrides, newOverride] })
 		setStaffComboboxOpen(false)
@@ -209,7 +214,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 							<span className="font-medium text-sm">{t('wizard.advanced.tiers.title')}</span>
 							<p className="text-xs text-muted-foreground mt-0.5 flex items-start gap-1.5">
 								<Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-								<span>{t('config.tiersManagedSeparately')}</span>
+								<span>{t(deLaOrganizacion ? 'orgConfig.ficha.niveles' : 'config.tiersManagedSeparately')}</span>
 							</p>
 						</div>
 					</div>
@@ -241,15 +246,16 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 						<Switch
 							checked={data.tiersEnabled}
 							onCheckedChange={(checked) => {
-								// Mutually exclusive: if enabling tiers, disable role rates
+								// Una sola forma de cambiar la tasa: ni las tasas por rol ni «Meta como escalón» siguen prendidas, y se dice cuál se apagó.
 								if (checked) {
-									if (data.roleRatesEnabled) {
+									const apagadas = [data.roleRatesEnabled && 'roleRatesDisabled', data.useGoalAsTier && 'goalTierDisabled'].filter(Boolean)
+									if (apagadas.length > 0) {
 										toast({
 											title: t('wizard.advanced.mutualExclusive.tiersEnabled'),
-											description: t('wizard.advanced.mutualExclusive.roleRatesDisabled'),
+											description: apagadas.map(cual => t(`wizard.advanced.mutualExclusive.${cual}`)).join(' '),
 										})
 									}
-									updateData({ tiersEnabled: true, roleRatesEnabled: false })
+									updateData({ tiersEnabled: true, roleRatesEnabled: false, useGoalAsTier: false })
 								} else {
 									updateData({ tiersEnabled: false })
 								}
@@ -370,13 +376,9 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										<div className="pt-2 border-t border-border/50">
 											<label className="text-xs text-muted-foreground">{t('wizard.advanced.tiers.commissionHeader')}</label>
 											<div className="relative mt-1">
-												<Input
-													type="number"
-													step="0.1"
-													min={0}
-													max={100}
-													value={(tier.rate * 100).toFixed(1)}
-													onChange={(e) => updateTier(index, { rate: parseFloat(e.target.value) / 100 || 0 })}
+												<CampoPorcentaje
+													valor={tier.rate}
+													onCambio={(rate) => updateTier(index, { rate: rate ?? 0 })}
 													className="h-10 text-lg font-semibold pr-8"
 												/>
 												<span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">
@@ -442,7 +444,9 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										// Initialize with 3 default roles (user can add more)
 										const DEFAULT_ROLES = ['WAITER', 'CASHIER', 'MANAGER']
 										const initialRates: Record<string, number> = {}
-										for (const key of DEFAULT_ROLES) {
+										// Las que ya tenía regresan tal cual, sin perder ni agregar roles (hz:523de63d:D2).
+										const conTasa = Object.keys(data.roleRates)
+										for (const key of conTasa.length ? conTasa : DEFAULT_ROLES) {
 											if (roleOptions.some(r => r.key === key)) {
 												initialRates[key] = data.roleRates[key] ?? data.defaultRate
 											}
@@ -455,7 +459,8 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										}
 										updateData({ roleRatesEnabled: true, tiersEnabled: false, roleRates: initialRates })
 									} else {
-										updateData({ roleRatesEnabled: false })
+										// Al editar no hay interruptor de niveles: si no regresan aquí, la regla se guardaría pareja (hz:523de63d:D2).
+										updateData({ roleRatesEnabled: false, ...(conservaNiveles && !data.useGoalAsTier ? { tiersEnabled: true } : {}) })
 									}
 								}}
 							/>
@@ -502,13 +507,9 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 										<div className="mt-3">
 											<label className="text-xs text-muted-foreground">{t('wizard.advanced.roleRates.commissionHeader')}</label>
 											<div className="relative mt-1">
-												<Input
-													type="number"
-													step="0.1"
-													min={0}
-													max={100}
-													value={((data.roleRates[role.key] || 0) * 100).toFixed(1)}
-													onChange={(e) => updateRoleRate(role.key, parseFloat(e.target.value) || 0)}
+												<CampoPorcentaje
+													valor={data.roleRates[role.key] || 0}
+													onCambio={(tasa) => updateRoleRate(role.key, (tasa ?? 0) * 100)}
 													className="h-10 text-lg font-semibold pr-8"
 												/>
 												<span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">
@@ -636,7 +637,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 									<br />
 									{t('wizard.advanced.limits.exampleText', {
 										sale: formatCurrency(20000),
-										rate: (data.defaultRate * 100).toFixed(0),
+										rate: enPorcentaje(data.defaultRate),
 										calculated: formatCurrency(20000 * data.defaultRate),
 										actual: formatCurrency(Math.min(20000 * data.defaultRate, data.maxAmount)),
 									})}
@@ -648,7 +649,7 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 				</div>
 
 				{/* Overrides Section — edit mode: managed on detail page, not saved here */}
-				{isEditMode ? (
+				{deLaOrganizacion ? null : isEditMode ? (
 					<div className="p-4 rounded-xl border border-border/50 bg-muted/30 flex items-start gap-3">
 						<div className="p-2 rounded-lg bg-muted shrink-0">
 							<UserX className="w-4 h-4 text-muted-foreground" />
@@ -764,17 +765,9 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 														{t('wizard.advanced.overrides.customRate')}
 													</label>
 													<div className="relative mt-1">
-														<Input
-															type="number"
-															step="0.1"
-															min={0}
-															max={100}
-															value={((override.customRate || 0) * 100).toFixed(1)}
-															onChange={(e) =>
-																updateOverride(override.staffId, {
-																	customRate: parseFloat(e.target.value) / 100 || 0,
-																})
-															}
+														<CampoPorcentaje
+															valor={override.customRate}
+															onCambio={(customRate) => updateOverride(override.staffId, { customRate })}
 															className="h-10 text-lg font-semibold pr-8"
 														/>
 														<span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">
@@ -864,6 +857,10 @@ export default function AdvancedConfig({ data, updateData, isOpen, onOpenChange,
 									</PopoverContent>
 								</Popover>
 							</div>
+
+							{tasaPorPersonaDisponible && data.overrides.some((o) => !o.excludeFromCommissions && o.customRate === null) && (
+								<p className="text-xs text-muted-foreground">{t('setup.staff.emptyRateHint')}</p>
+							)}
 
 							{data.overrides.length === 0 && (
 								<div className="text-center py-2 text-sm text-muted-foreground">

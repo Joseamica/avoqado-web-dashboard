@@ -8,7 +8,6 @@ import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, Minus } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import type { TierId } from '@/config/plan-catalog'
 import {
   TIERS_COMPARADOS,
   comparacionConNombres,
@@ -22,8 +21,8 @@ import {
 import { listasDelEditor, useNombresDelPlan, usePlanDeFuncion, usePlanOffer } from '@/hooks/usePlanOffer'
 
 interface PlanComparisonProps {
-  /** Plan elegido en este momento: su columna se resalta. */
-  selectedTier?: TierId
+  /** Plan elegido en este momento (con `planes`, el id del suyo): su columna se resalta. */
+  selectedTier?: string
   defaultOpen?: boolean
   /** El alta nunca enseña Gratis: sin su columna, y «común a todos» se calcula sólo entre Pro y Premium. */
   ocultarGratis?: boolean

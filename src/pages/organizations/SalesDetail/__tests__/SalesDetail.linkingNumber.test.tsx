@@ -228,6 +228,7 @@ describe('Ventas — Detalle: columna, alertas y filtro (prendido)', () => {
               date: '2026-10-12T18:00:00.000Z',
               staffName: 'Pilar Guzmán',
               venueName: 'BAE Puerta del Sol',
+              iccid: '8952140064659819677F',
             },
           ],
         },
@@ -245,7 +246,7 @@ describe('Ventas — Detalle: columna, alertas y filtro (prendido)', () => {
           code: 'PORTED_DUPLICATE',
           total: 5,
           matches: [
-            { kind: 'HISTORICAL', date: '2026-03-02T18:00:00.000Z' },
+            { kind: 'HISTORICAL', date: '2026-03-02T18:00:00.000Z', iccid: '8952140061234567890F' },
             {
               kind: 'SALE',
               verificationId: 'a',
@@ -284,11 +285,14 @@ describe('Ventas — Detalle: columna, alertas y filtro (prendido)', () => {
     await screen.findByText('ICCID-REP')
 
     expect(
-      within(fila('ICCID-REP')).getByText('# de vinculación repetido · choca con Pilar Guzmán, BAE Puerta del Sol, 12-oct (Aprobada)'),
+      within(fila('ICCID-REP')).getByText(
+        '# de vinculación repetido · choca con SIM 8952140064659819677F, Pilar Guzmán, BAE Puerta del Sol, 12-oct (Aprobada)',
+      ),
     ).toBeInTheDocument()
     const m = within(fila('ICCID-MUCHAS')).getByText(/# portado repetido · choca con/)
-    expect(m.textContent).toContain('Histórico (Excel), 2-mar')
-    expect(m.textContent).toContain('Ana Ruiz, BAE Centro, 1-sep (Rechazada)')
+    expect(m.textContent).toContain('SIM 8952140061234567890F, Histórico (Excel), 2-mar')
+    // Un SERVIDOR viejo no manda la SIM: el texto queda como antes.
+    expect(m.textContent).toContain('; Ana Ruiz, BAE Centro, 1-sep (Rechazada)')
     expect(m.textContent).toMatch(/y 2 más$/)
     expect(within(fila('ICCID-NUEVE')).getByText('Tiene 9 dígitos')).toBeInTheDocument()
     expect(within(fila('ICCID-NUEVE')).queryByText(/confirmado por el back-office/)).not.toBeInTheDocument()
@@ -477,6 +481,76 @@ describe('Ventas — Detalle: Excel (prendido)', () => {
     expect(rows[0]['Número de vinculación']).toBe('5522223333')
     expect(rows[0]['Número portado']).toBe('5598765432')
     expect(rows[0]['Alertas de número']).toBe('Tiene 9 dígitos | Falta número portado')
+  })
+})
+
+describe('Ventas — Detalle: una venta regresada que el promotor volvió a subir', () => {
+  const quieta = venta({ id: 'sv-20', serial: 'ICCID-QUIETA', createdAt: '2026-11-30T20:00:00.000Z' })
+  // Se registró antes que la otra, y se volvió a subir dos días después.
+  const reenviada = venta({
+    id: 'sv-21',
+    serial: 'ICCID-REENVIADA',
+    createdAt: '2026-12-02T15:00:00.000Z',
+    originalCreatedAt: '2026-11-30T16:15:00.000Z',
+  })
+
+  it('Excel: «Fecha» y «Hora» son las de la última subida, la original va al final, y sale ordenado por la fecha de la venta', async () => {
+    renderCon([quieta, reenviada]) // el servidor las manda por la fecha del cobro
+    await screen.findByText('ICCID-QUIETA')
+
+    const rows = await exportarExcel()
+    expect(rows.map(r => [r['#'], r['ID Venta'], r.Fecha, r.Hora, r.Mes, r['Fecha original']])).toEqual([
+      [1, 'sv-21', '2026-12-02', '09:00:00', 'Diciembre 2026', '2026-11-30 10:15:00'],
+      [2, 'sv-20', '2026-11-30', '14:00:00', 'Noviembre 2026', '2026-11-30 14:00:00'],
+    ])
+    expect(Object.keys(rows[0]).pop()).toBe('Fecha original') // al final: no recorre las columnas que ya usan
+  })
+
+  describe('si una venta sale del periodo mientras se descarga (se volvió a subir)', () => {
+    const v = (n: number) => venta({ id: `sv-3${n}`, serial: `ICCID-${n}`, createdAt: `2026-11-1${9 - n}T18:00:00.000Z` })
+    const pagina = (data: unknown[], pageNumber: number, totalCount: number) => ({
+      data,
+      pagination: { pageSize: 2, pageNumber, totalCount, totalPages: Math.ceil(totalCount / 2) },
+    })
+
+    it('empieza otra vez: a ninguna otra venta le toca faltar', async () => {
+      renderCon([v(1)])
+      await screen.findByText('ICCID-1')
+      let quedan = [v(1), v(2), v(3), v(4)]
+      listMock.mockImplementation(async (_org: string, { pageNumber }: { pageNumber: number }) => {
+        const r = pagina(quedan.slice((pageNumber - 1) * 2, pageNumber * 2), pageNumber, quedan.length)
+        quedan = quedan.filter(x => x.id !== 'sv-31') // tras la primera página, sv-31 se vuelve a subir y sale del periodo
+        return r
+      })
+      expect((await exportarExcel()).map(r => r['ID Venta'])).toEqual(['sv-32', 'sv-33', 'sv-34'])
+    })
+
+    it('si no deja de cambiar, lo dice y no descarga un archivo incompleto', async () => {
+      renderCon([v(1)])
+      await screen.findByText('ICCID-1')
+      let total = 400
+      listMock.mockImplementation(async (_org: string, { pageNumber }: { pageNumber: number }) => pagina([v(1), v(2)], pageNumber, total--))
+      await userEvent.setup().click(screen.getByRole('button', { name: /Exportar/ }))
+      await userEvent.setup().click(await screen.findByRole('menuitem', { name: /Excel/ }))
+      await waitFor(() =>
+        expect(toastMock).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Error al exportar', description: expect.stringMatching(/cambiaron mientras se descargaban/) }),
+        ),
+      )
+    })
+  })
+
+  it('con un servidor que todavía no manda la fecha original, la columna trae la de la venta', async () => {
+    renderCon([linea])
+    await screen.findByText('ICCID-LINEA')
+    expect((await exportarExcel())[0]['Fecha original']).toBe('2026-10-20 12:00:00')
+  })
+
+  it('en pantalla dice la fecha original sólo en la que se volvió a subir', async () => {
+    renderCon([quieta, reenviada])
+    await screen.findByText('ICCID-QUIETA')
+    expect(within(fila('ICCID-REENVIADA')).getByText(/^Original: .*10:15/)).toBeInTheDocument()
+    expect(within(fila('ICCID-QUIETA')).queryByText(/Original/)).toBeNull()
   })
 })
 

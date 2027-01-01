@@ -52,6 +52,10 @@
   "settingsDesc": "Configure your notification preferences here.",
   "settingsSoon": "Notification preferences will be available in the next update.",
   "types": {
+    "CALENDAR_EVENT_EDITED": "Appointment moved in Google Calendar",
+    "SUBSCRIPTION_TRIAL_ENDING": "Your trial is ending soon",
+    "SUBSCRIPTION_ACTIVATED": "Your plan is active",
+    "SUBSCRIPTION_PAYMENT_FAILED": "Your plan could not be charged",
     "NEW_ORDER": "New Order",
     "ORDER_UPDATED": "Order Updated",
     "ORDER_READY": "Order Ready",
@@ -82,6 +86,7 @@
     "ATTENDANCE_LATE": "Late clock-in",
     "RESERVATION_NO_SHOW_SUMMARY": "No Show summary per class",
     "RESERVATION_NEEDS_REVIEW": "Arrivals that need review",
+    "RESERVATION_ONLINE_TABLE": "Online table reservations",
     "SUBSCRIPTION_CANCELLED": "Notices about the end of your trial and your plan"
   },
   "priorities": {
@@ -137,7 +142,7 @@
     "admin": "Administrative alerts for managers and owners only",
     "reports": "Daily and periodic sales reports delivered by email",
     "general": "General announcements, reminders, and alerts",
-    "reservations": "No-show summaries per class and arrivals that need review"
+    "reservations": "Online table bookings, no-show summaries per class and arrivals that need review"
   },
   "typeDescriptions": {
     "NEW_ORDER": "Notified immediately when a new order is received",
@@ -162,7 +167,7 @@
     "VENUE_SUSPENDED": "Critical alerts when venue is suspended",
     "HIGH_COMMISSION_ALERT": "Alerts for unusually high commission charges",
     "REVENUE_MILESTONE": "Celebrate when revenue milestones are reached",
-    "DAILY_SALES_SUMMARY": "Morning email with a summary of the previous day's sales",
+    "DAILY_SALES_SUMMARY": "One email every morning with yesterday's sales. If you have several locations, they arrive together. This switch is only for this location.",
     "EXPORT_READY": "Bell notice when a file you exported is ready. The email always arrives, because you asked for it.",
     "ANNOUNCEMENT": "Platform-wide announcements and news",
     "REMINDER": "Custom reminders and scheduled notifications",
@@ -170,6 +175,7 @@
     "ATTENDANCE_LATE": "Alert when someone hasn't clocked in past their start time",
     "RESERVATION_NO_SHOW_SUMMARY": "One email per class once it ends, listing who was marked as No Show with a link to correct it. If you turn it off, you stop receiving the email.",
     "RESERVATION_NEEDS_REVIEW": "When an arrival is corrected and something is left to check (unpaid class, fee already charged, kiosk arrival). If you turn it off, you stop receiving the email.",
+    "RESERVATION_ONLINE_TABLE": "When someone books a table on your page, changes the time or cancels it. It shows in the bell, and also by email if it is within the next 24 hours.",
     "SUBSCRIPTION_CANCELLED": "We let you know before your trial ends and when your plan ends, so you can choose Básico. If you turn it off, you stop receiving the email."
   },
   "channelNames": {

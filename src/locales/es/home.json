@@ -1,4 +1,23 @@
 {
+  "trialChat": {
+    "title": "Avoqado con ChatGPT o Claude",
+    "question": "¿A qué hora vendí más ayer?",
+    "watch": "Ver ejemplo · 18 s",
+    "hide": "Minimizar invitación",
+    "transcript": "Ejemplo de una cafetería. Ayer vendió más de 10 a 11 de la mañana. El latte fue el más vendido y conviene reponer leche y café.",
+    "loading": "Cargando video…",
+    "error": "No se pudo cargar el video. Puedes ver los pasos para conectarte o volver a intentarlo.",
+    "retry": "Reintentar",
+    "connect": "Conectarme",
+    "connectTitle": "Conecta tu negocio",
+    "choose": "Elige dónde quieres consultar tus datos.",
+    "chatgpt": "Abre las apps de ChatGPT, busca Avoqado y toca «Conectar».",
+    "claude": "Abre Avoqado en Claude y toca «Conectar». También puedes buscarlo en Personalizar → Conectores.",
+    "authorize": "Revisa la cuenta y los permisos en Avoqado. Si estás de acuerdo, confirma la conexión.",
+    "ask": "Vuelve al chat y pregunta «¿Qué sucursales tengo en Avoqado?». Funciona aunque todavía no tengas ventas.",
+    "open": "Abrir {{provider}}",
+    "help": "Si no aparece tu cuenta, entra al panel de Avoqado en el mismo navegador y vuelve a intentarlo."
+  },
   "mcpAnnouncement": {
     "title": "Novedad: conecta Avoqado a tu IA",
     "body": "Usa Claude, ChatGPT u otra IA para preguntarle a tu negocio en lenguaje natural — «¿cómo van mis ventas?», «cancela la reserva de las 8».",
@@ -169,10 +188,11 @@
     "sun": "Domingo"
   },
   "channels": {
-    "DINE_IN": "En sitio",
+    "DINE_IN": "En el local",
     "TAKEOUT": "Para llevar",
-    "DELIVERY": "Delivery",
-    "PICKUP": "Recoger"
+    "DELIVERY": "Entrega",
+    "PICKUP": "Recoger",
+    "MANUAL_ENTRY": "Registro directo"
   },
   "reservationStatus": {
     "PENDING": "Pendiente",
@@ -297,7 +317,7 @@
           "steps": {
             "overview": {
               "title": "Reservaciones",
-              "description": "Calendario, lista de espera y widget de reservas en línea para tu sitio web. Gestiona el flujo de comensales."
+              "description": "Calendario, lista de espera y widget de reservas en línea para tu sitio web. Gestiona el flujo de clientes."
             }
           }
         },
@@ -305,7 +325,7 @@
           "steps": {
             "overview": {
               "title": "Equipo",
-              "description": "Invita meseros, cocineros o gerentes. Asigna roles, controla turnos y comisiones por persona."
+              "description": "Invita a tu equipo. Asigna roles, controla turnos y comisiones por persona."
             }
           }
         },
@@ -362,7 +382,7 @@
         },
         "team": {
           "title": "Invita a tu equipo",
-          "description": "Agrega meseros, cocineros o gerentes y asigna permisos por rol."
+          "description": "Agrega a las personas de tu equipo y asigna permisos por rol."
         },
         "tpv": {
           "title": "Registra tus terminales (TPV)",
@@ -436,6 +456,16 @@
         "reintentar": "Reintentar",
         "demasiadosDias": "Elige 366 días o menos para ver las ventas por hora laboral"
       }
+    },
+    "ventasDeHoy": {
+      "title": "Ventas de hoy",
+      "leido": "{{dia}} · leído a las {{hora}}",
+      "actualizar": "Actualizar",
+      "actualizando": "Actualizando…",
+      "cobrado": "Cobrado",
+      "cobradoNota": "Con propinas y ya sin reembolsos.",
+      "cobros": "Cobros",
+      "reembolsos": "Reembolsos"
     },
     "datePicker": {
       "label": "Fecha",

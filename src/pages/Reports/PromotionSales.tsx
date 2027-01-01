@@ -12,7 +12,7 @@
  * promoción no reescribe un período ya cerrado.
  */
 
-import { useState, useMemo } from 'react'
+import { useLayoutEffect, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 
@@ -24,11 +24,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
-import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
+import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { useAuth } from '@/context/AuthContext'
 import { Currency } from '@/utils/currency'
 import { getLast7Days } from '@/utils/datetime'
@@ -44,7 +46,13 @@ import { AlertTriangle, Download, Tags } from 'lucide-react'
 // GlassCard (mismo patrón que Reembolsos / Ventas por artículo)
 // ============================================
 const GlassCard: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className }) => (
-  <div className={cn('relative rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm', 'shadow-sm transition-all duration-300', className)}>
+  <div
+    className={cn(
+      'relative rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm',
+      'shadow-sm transition-all duration-300',
+      className,
+    )}
+  >
     {children}
   </div>
 )
@@ -73,6 +81,9 @@ export default function PromotionSales() {
     to: defaultDateRange.to,
   })
   const [reportType, setReportType] = useState<PromotionReportType>('summary')
+  // Con el candado puesto no se pide nada (hz:4830814c:D1). `listo`: se espera la primera lectura del plan, salvo que ya esté resuelto
+  // (superadmin y demo, aunque otra pieza lo esté leyendo).
+  const { abierto, alFallar, listo } = useReportesAvanzados('PROMOTIONS')
 
   const apiFilters = useMemo(
     () => ({
@@ -88,7 +99,10 @@ export default function PromotionSales() {
     queryKey: promotionSalesKeys.report(apiFilters),
     queryFn: () => fetchPromotionSales(apiFilters),
     staleTime: 1000 * 60 * 5,
+    enabled: abierto && listo,
+    retry: reintentarSalvoSinPermiso,
   })
+  useLayoutEffect(() => alFallar(reportQuery.error), [reportQuery.error, alFallar])
   const { data: apiResponse } = reportQuery
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
@@ -139,7 +153,7 @@ export default function PromotionSales() {
     const blob = new Blob(['﻿' + csvContent], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `promociones-${dateRange.from.toISOString().split('T')[0]}-${dateRange.to.toISOString().split('T')[0]}.csv`
+    link.download = `promociones-${rangoParaArchivo(dateRange, venueTimezone)}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   }
@@ -176,7 +190,7 @@ export default function PromotionSales() {
   )
 
   return (
-    <FeatureGate feature="PROMOTIONS">
+    <FeatureGate feature="PROMOTIONS" cerrado={!abierto}>
       <div className="p-4 md:p-6 space-y-6">
         {header}
 
@@ -208,7 +222,7 @@ export default function PromotionSales() {
         </div>
 
         {/* Debajo de los filtros: sin red son la salida a un periodo ya leído. */}
-        <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+        {abierto && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
         {isLoading && <PromotionSalesSkeleton />}
 
         {/* Resumen */}
@@ -241,7 +255,7 @@ export default function PromotionSales() {
                   </div>
                 </div>
 
-                {/* Se muestra, no se esconde: la venta entró a precio de lista. */}
+                {/* Se muestra, no se esconde: el dueño revisa con qué precio entró. */}
                 {apiResponse.totals.needsReview > 0 && (
                   <div className="mt-4 flex items-start gap-2 rounded-lg border border-input bg-muted/40 px-3 py-2">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -306,7 +320,10 @@ export default function PromotionSales() {
                 </thead>
                 <tbody>
                   {apiResponse.promotions.map((p, index) => (
-                    <tr key={`${p.promotionId}-${p.name}-${index}`} className="border-b border-border/30 hover:bg-muted/20 transition-colors">
+                    <tr
+                      key={`${p.promotionId}-${p.name}-${index}`}
+                      className="border-b border-border/30 hover:bg-muted/20 transition-colors"
+                    >
                       <td className="px-4 py-3">
                         <div className="flex flex-col">
                           <span className="text-sm font-medium">{p.name}</span>

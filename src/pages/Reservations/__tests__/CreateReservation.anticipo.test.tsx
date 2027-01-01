@@ -16,6 +16,7 @@ const red = vi.hoisted(() => ({
   permisos: [] as string[],
   ajustes: {} as Record<string, unknown>,
   abierto: true,
+  sinServicios: false,
 }))
 const toast = vi.hoisted(() => vi.fn())
 const svc = vi.hoisted(() => ({
@@ -34,11 +35,14 @@ vi.mock('../pedirAnticipo', () => ({
 }))
 vi.mock('@/services/menu.service', async original => ({
   ...(await original<typeof import('@/services/menu.service')>()),
-  getProducts: async () => [
-    { id: 'p1', name: 'Servicio con precio', active: true, type: 'APPOINTMENTS_SERVICE', duration: 60, price: '400.00' },
-    { id: 'p2', name: 'Valoración gratis', active: true, type: 'APPOINTMENTS_SERVICE', duration: 60, price: '0.00' },
-    { id: 'p3', name: 'Servicio de menos de diez pesos', active: true, type: 'APPOINTMENTS_SERVICE', duration: 60, price: '9.99' },
-  ],
+  getProducts: async () =>
+    red.sinServicios
+      ? []
+      : [
+          { id: 'p1', name: 'Servicio con precio', active: true, type: 'APPOINTMENTS_SERVICE', duration: 60, price: '400.00' },
+          { id: 'p2', name: 'Valoración gratis', active: true, type: 'APPOINTMENTS_SERVICE', duration: 60, price: '0.00' },
+          { id: 'p3', name: 'Servicio de menos de diez pesos', active: true, type: 'APPOINTMENTS_SERVICE', duration: 60, price: '9.99' },
+        ],
 }))
 vi.mock('@/services/team.service', () => ({ teamService: { getTeamMembers: async () => ({ data: [] }) } }))
 vi.mock('@/services/customer.service', () => ({
@@ -127,6 +131,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   red.permisos = ['reservations:create', 'reservations:update']
   red.abierto = true
+  red.sinServicios = false
   red.ajustes = { scheduling: { capacityMode: 'pacing' }, publicBooking: { showStaffPicker: false }, canChargeOnline: true }
   svc.getSettings.mockImplementation(async () => red.ajustes)
   svc.getAvailability.mockResolvedValue({
@@ -138,6 +143,23 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+})
+
+describe('Crear cita — dar de alta un servicio (hz:0e9fdf20:D25)', () => {
+  it.each([[[], false] as const, [['menu:create'], true] as const, [['inventory:update'], false] as const])('🔴 con %j, el buscador lo ofrece: %s', async (extra, sale) => {
+    red.permisos.push(...extra)
+    await abrir()
+    fireEvent.click(await screen.findByPlaceholderText('Buscar servicio por nombre...'))
+    await screen.findByRole('option', { name: /Servicio con precio/ })
+    expect(screen.queryByText('Crear servicio') !== null).toBe(sale)
+  })
+
+  it('🔴 sin servicios y sin permiso para crearlos: dice a quién pedírselo, sin botón', async () => {
+    red.sinServicios = true
+    await abrir()
+    expect(await screen.findByText('No hay servicios creados. Pídele a tu gerente que dé de alta el primero.')).toBeTruthy()
+    expect(screen.queryByText('Crear servicio')).toBeNull()
+  })
 })
 
 describe('Crear cita — cuándo se ofrece pedir anticipo', () => {

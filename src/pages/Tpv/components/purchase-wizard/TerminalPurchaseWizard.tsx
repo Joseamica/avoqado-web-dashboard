@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Progress } from '@/components/ui/progress'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { CartLine } from '@/config/tpvCatalog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -332,6 +333,7 @@ export function TerminalPurchaseWizard({
         </div>
       }
     >
+      <NoCerrarMientras guarda={createOrderMutation.isPending} />
       <div className="mx-auto w-full max-w-3xl px-6 py-8 space-y-6">
         {/* Progress Bar */}
         <div className="space-y-2">

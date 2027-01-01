@@ -424,7 +424,7 @@
     "alreadyClosed": "This period was already closed (total {{total}}).",
     "uncertainChecking": "We don’t know whether it closed; checking…",
     "uncertainOffline": "We don’t know whether it closed. When the connection is back, check again: if it already closed, it won’t close twice.",
-    "uncertainNotClosed": "It didn’t close: you can try again.",
+    "uncertainNotClosed": "It doesn’t show as closed yet. Try again: if it was already closing, it won’t close twice.",
     "uncertainClosed": "It did close: the period is now closed."
   },
   "closed": {

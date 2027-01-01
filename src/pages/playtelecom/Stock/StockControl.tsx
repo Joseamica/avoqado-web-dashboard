@@ -24,6 +24,7 @@ import { useAuth } from '@/context/AuthContext'
 import { DateTime } from 'luxon'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { getCategoryStock, getStockMetrics, getStockMovements, getStockResponsibles, type Responsible, type StockMovement } from '@/services/stockDashboard.service'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Box, CheckCircle2, Download, FileSpreadsheet, FileText, Loader2, Package, Plus, Search, Settings2, Upload } from 'lucide-react'
@@ -321,8 +322,8 @@ export function StockControl() {
   const handleExportCSV = useCallback(() => {
     const { headers, rows } = buildExportRows()
     const lines = [headers.map(escapeCSV).join(','), ...rows.map(r => r.map(escapeCSV).join(','))]
-    downloadFile(lines.join('\n'), `movimientos_stock_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv')
-  }, [buildExportRows])
+    downloadFile(lines.join('\n'), `movimientos_stock_${hoyParaArchivo(venueTimezone)}.csv`, 'text/csv')
+  }, [buildExportRows, venueTimezone])
 
   const handleExportExcel = useCallback(() => {
     // Generate a simple XML-based Excel file (compatible with Excel, LibreOffice, Numbers)
@@ -342,8 +343,8 @@ export function StockControl() {
 <Row>${headerCells}</Row>
 ${dataRows}
 </Table></Worksheet></Workbook>`
-    downloadFile(xml, `movimientos_stock_${new Date().toISOString().slice(0, 10)}.xls`, 'application/vnd.ms-excel')
-  }, [buildExportRows])
+    downloadFile(xml, `movimientos_stock_${hoyParaArchivo(venueTimezone)}.xls`, 'application/vnd.ms-excel')
+  }, [buildExportRows, venueTimezone])
 
   // ─── Stock request handler ───
   const handleRequestStock = (productId: string) => {

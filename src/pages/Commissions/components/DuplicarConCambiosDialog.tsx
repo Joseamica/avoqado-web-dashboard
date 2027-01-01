@@ -7,6 +7,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { commissionKeys } from '@/hooks/useCommissions'
@@ -97,6 +98,7 @@ export default function DuplicarConCambiosDialog({ open, onOpenChange, original,
         </Button>
       }
     >
+      <NoCerrarMientras guarda={envio.enviando} />
       <div className="mx-auto max-w-xl space-y-5 rounded-2xl border border-border/50 bg-card p-6">
         <p className="text-sm text-muted-foreground">{t('config.replace.intro')}</p>
 

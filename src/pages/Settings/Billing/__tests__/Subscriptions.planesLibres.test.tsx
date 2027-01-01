@@ -1,5 +1,5 @@
 // Planes libres D3a: «Tu plan» que se ve, sin mover dinero (plan B2-B4, «D3a»; Codex d3 plan r1 #6–#10, r2 H5–H7, r3 H5 y H7).
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -258,6 +258,9 @@ const renderPage = (antes?: (client: QueryClient) => void, url = '/') => {
   )
 }
 const columna = (id: string) => document.getElementById(`tu-plan-${id}`) as HTMLElement
+/** El precio de una tarjeta, como se lee de arriba a abajo: número y periodo, IVA y usuarios (y antes, «Tu versión» o «Hoy»). */
+const precioEn = (tarjeta: Element) => [...tarjeta.querySelectorAll(':scope > div:first-child > p')].map(p => p.textContent).join(' · ')
+const precioDe = (id: string) => precioEn(within(columna(id)).getByTestId('tu-plan-version'))
 const aviso = 'No pudimos cargar tus planes.'
 
 beforeEach(() => {
@@ -306,8 +309,9 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
       .map(h => h.textContent)
     expect(titulos).toEqual(['Gratis', 'Básico', 'Clásico 2025', 'Pro'])
     const gratis = columna('gratis')
-    expect(within(gratis).getByText('Sin costo')).toBeInTheDocument()
-    expect(within(gratis).getByText('2 usuarios')).toBeInTheDocument()
+    expect(precioEn(within(gratis).getByTestId('tu-plan-gratis'))).toBe('$0 · Para siempre · 2 usuarios')
+    // Lo que traen todos los planes (no está en el editor), y lo que además traiga el suyo.
+    expect(within(gratis).getByText('Menú y órdenes')).toBeInTheDocument()
     expect(within(gratis).getByText('Reservas')).toBeInTheDocument()
     // Gratis no es una compra, y con la renovación vigente no anuncia ninguna bajada (Codex d3a r1 H6).
     expect(within(gratis).queryByText(/Pasas a Gratis/)).toBeNull()
@@ -342,15 +346,14 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
   })
 
   // Quien entró con la liga de un plan oculto ve cinco: Premium caía a otra fila y su «Elegir» quedaba dos pantallas abajo.
-  it('con cinco planes, los cinco en una fila y con columnas más apretadas; con cuatro, la tabla de siempre', async () => {
+  // La rejilla mide SU caja y no la pantalla: en Ajustes hay dos menús a la izquierda.
+  it('con cinco planes, los cinco en una fila donde caben; con cuatro, los cuatro', async () => {
     const tabla = () => columna('pro').parentElement as HTMLElement
     const { unmount } = renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
     expect(tabla().children).toHaveLength(4)
-    expect(tabla().className).toBe('grid gap-4 sm:grid-cols-2 xl:grid-cols-4')
-    expect(columna('pro').className).toBe('flex flex-col gap-3 rounded-2xl border border-input bg-card p-5')
-    // Una función de varios renglones no deja el texto pegado a la orilla del óvalo.
-    expect(within(columna('pro')).getByText('Lealtad').closest('li')).toHaveClass('rounded-2xl')
+    expect(document.querySelector('[data-tour="tu-plan-tabla"]')).toHaveClass('@container')
+    expect(tabla()).toHaveClass('@md:grid-cols-2', '@2xl:grid-cols-4')
     unmount()
 
     const planLadder = [...ESCALERA, { id: 'premium', nombre: 'Premium', rango: 4 }]
@@ -362,9 +365,8 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
     expect(tabla().children).toHaveLength(5)
-    expect(tabla()).toHaveClass('xl:grid-cols-5', 'xl:gap-2')
-    expect(tabla()).not.toHaveClass('xl:grid-cols-4')
-    expect(columna('premium')).toHaveClass('xl:p-3')
+    expect(tabla()).toHaveClass('@5xl:grid-cols-5')
+    expect(tabla()).not.toHaveClass('@2xl:grid-cols-4')
   })
 
   it('su versión distinta: dos renglones con otro tope y otras funciones, y las que cambian marcadas; el actual dice «Tu plan»', async () => {
@@ -374,8 +376,8 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     expect(within(basico).getByText('Tu plan')).toBeInTheDocument()
     const suya = within(basico).getByTestId('tu-plan-version-suya')
     const hoy = within(basico).getByTestId('tu-plan-version-hoy')
-    expect(within(suya).getByText(/^Tu versión: \$499\.00\/mes/)).toHaveTextContent('3 usuarios')
-    expect(within(hoy).getByText(/^Hoy: \$599\.00\/mes/)).toHaveTextContent('5 usuarios')
+    expect(precioEn(suya)).toBe('Tu versión · $499/mes · IVA incluido · 3 usuarios')
+    expect(precioEn(hoy)).toBe('Hoy · $599/mes · IVA incluido · 5 usuarios')
     expect(within(within(suya).getByText('Lealtad').closest('li') as HTMLElement).getByText('cambia')).toBeInTheDocument()
     expect(within(within(hoy).getByText('Reservas').closest('li') as HTMLElement).getByText('cambia')).toBeInTheDocument()
     expect(within(within(hoy).getByText('Facturación').closest('li') as HTMLElement).queryByText('cambia')).toBeNull()
@@ -389,15 +391,15 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     vi.mocked(hybridBilling.featureGrid).mockResolvedValue(conLista as never)
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
-    expect(within(columna('pro')).getByText('$861.21/mes · Usuarios sin tope · + IVA')).toBeInTheDocument()
-    expect(within(columna('basico')).getByText(/^Hoy: \$599\.00\/mes · 5 usuarios · IVA incluido$/)).toBeInTheDocument()
+    expect(precioDe('pro')).toBe('$861.21/mes · + IVA · Usuarios sin tope')
+    expect(precioEn(within(columna('basico')).getByTestId('tu-plan-version-hoy'))).toBe('Hoy · $599/mes · IVA incluido · 5 usuarios')
   })
 
   it('al año: los precios de la llave :YEARLY, y «No disponible por ahora» si el plan no la trae', async () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
-    await userEvent.click(screen.getByRole('button', { name: 'Anual' }))
-    expect(within(columna('basico')).getByText(/\$5,990\.00\/año/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^Anual/ }))
+    expect(precioDe('basico')).toMatch(/^\$5,990\/año/)
     expect(within(columna('pro')).getByText('No disponible por ahora')).toBeInTheDocument()
   })
 
@@ -420,7 +422,7 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     vi.mocked(getVenuePlan).mockResolvedValue(plan({}, { ...LIBRES, planId: 'viejo', planName: 'Clásico 2025' }) as never)
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Clásico 2025' })
-    expect(within(columna('viejo')).getByText('$775.00/mes · Usuarios sin tope · + IVA')).toBeInTheDocument()
+    expect(precioDe('viejo')).toBe('$775/mes · + IVA · Usuarios sin tope')
     expect(screen.queryByText('Ya no se vende')).toBeNull()
     expect(screen.queryByText('Se renueva igual')).toBeNull()
     expect(within(columna('viejo')).queryByText('Elegir')).toBeNull()
@@ -470,8 +472,8 @@ describe('«Tu plan» con planes libres (LIBRES)', () => {
     ])('🔴 %s: en cada columna que se puede elegir, después del precio y antes de la primera función', async (_, extra) => {
       await abre(extra)
       for (const [id, precio] of [
-        ['basico', /\$499\.00\/mes/],
-        ['pro', /\$999\.00\/mes/],
+        ['basico', '$499'],
+        ['pro', '$999'],
       ] as const) {
         const [elegir, ...otros] = columna(id).querySelectorAll('[data-tour="tu-plan-elegir"]')
         expect(elegir).toHaveTextContent('Elegir')
@@ -990,7 +992,7 @@ describe('Codex d3a r1: lo que no se ve ni se compra con planes libres', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
     const columnaBasico = columna('basico')
-    expect(within(columnaBasico).getByTestId('tu-plan-version')).toHaveTextContent('$599.00/mes')
+    expect(within(columnaBasico).getByTestId('tu-plan-version')).toHaveTextContent('$599/mes')
     expect(within(columnaBasico).queryByTestId('tu-plan-version-suya')).toBeNull()
     expect(within(columnaBasico).queryByTestId('tu-plan-version-hoy')).toBeNull()
   })
@@ -1012,7 +1014,7 @@ describe('Codex d3a r1: lo que no se ve ni se compra con planes libres', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Tu plan: Clásico 2025' })
     const columnaViejo = columna('viejo')
-    expect(within(columnaViejo).queryByText(/^Hoy:/)).toBeNull()
+    expect(within(columnaViejo).queryByText('Hoy')).toBeNull()
     expect(within(columnaViejo).getByTestId('tu-plan-version')).toBeInTheDocument()
     expect(within(columnaViejo).getByText('Ya no se vende')).toBeInTheDocument()
   })
@@ -1192,7 +1194,7 @@ describe('Codex d3a r3: «Tu plan» con lo que llegó al entrar, y una baja desc
       }),
     )
     await screen.findByRole('heading', { name: 'Tu plan: Básico' })
-    expect(within(columna('nuevo')).getByTestId('tu-plan-version')).toHaveTextContent('$1,299.00/mes')
+    expect(within(columna('nuevo')).getByTestId('tu-plan-version')).toHaveTextContent('$1,299/mes')
     expect(screen.queryByText('No disponible por ahora')).toBeNull()
   })
 
@@ -1561,26 +1563,92 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
         },
       } as never)
     })
-    const precioDe = (id: string) => within(columna(id)).getByTestId('tu-plan-version')
-
     it('un precio de antes: el suyo, también con «Anual» elegido; los demás planes, el de hoy', async () => {
       await deHoy(CLASSIC_PRO, { planId: 'PRO' })
-      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
-      expect(precioDe('PREMIUM')).toHaveTextContent('$1,269.00/mes · Usuarios sin tope · + IVA')
+      expect(precioDe('PRO')).toBe('$999/mes · + IVA · Usuarios sin tope')
+      expect(precioDe('PREMIUM')).toBe('$1,269/mes · + IVA · Usuarios sin tope')
       await userEvent.click(screen.getByRole('button', { name: 'Anual' }))
-      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
-      expect(precioDe('PREMIUM')).toHaveTextContent('$12,690.00/año · Usuarios sin tope · + IVA')
+      expect(precioDe('PRO')).toBe('$999/mes · + IVA · Usuarios sin tope')
+      expect(precioDe('PREMIUM')).toBe('$12,690/año · + IVA · Usuarios sin tope')
+    })
+
+    // Founder, 26-dic: con las 25 funciones de Pro y las 37 de Premium como etiquetas, «se ve horrible».
+    describe('las tarjetas dicen lo que cambia de un plan a otro', () => {
+      const PRO = [
+        'LOYALTY_PROGRAM',
+        'RESERVATIONS',
+        'ADVANCED_REPORTS',
+        'AI_ASSISTANT',
+        'PROMOTIONS',
+        'REFERRAL_PROGRAM',
+        'ONLINE_ORDERING',
+      ]
+      const conFunciones = async (planId: string) => {
+        vi.mocked(getVenuePlanTierInfo).mockResolvedValue({
+          tier: 'FREE',
+          exempt: false,
+          planLadder: [
+            { id: 'gratis', nombre: 'Gratis', rango: 0 },
+            { id: 'BASICO_2', nombre: 'Básico', rango: 1 },
+            { id: 'PRO', nombre: 'Pro', rango: 2 },
+            { id: 'PREMIUM', nombre: 'Premium', rango: 3 },
+          ],
+        } as never)
+        const con = (features: string[], oferta: object) => ({ ...oferta, includedFeatureCodes: features })
+        vi.mocked(hybridBilling.featureGrid).mockResolvedValue({
+          ...GRID_LIBRES,
+          planesDeLaOferta: {
+            BASICO_2: con(PRO.slice(0, 2), lista('Básico', 578.84)),
+            PRO: con(PRO, lista('Pro', 926.84)),
+            PREMIUM: con([...PRO, 'CFDI'], lista('Premium', 1472.04)),
+          },
+        } as never)
+        vi.mocked(getVenuePlan).mockResolvedValue(
+          plan({}, { ...LIBRES, planId, planName: 'x', planLocal: null, obligacion: null, puedeElegirOtroPlan: true }) as never,
+        )
+        renderPage()
+        await screen.findByRole('heading', { name: /^Tu plan: / })
+      }
+      const renglones = (id: string) => [...columna(id).querySelectorAll('li')].map(li => li.textContent)
+
+      it('«Todo lo de Básico, más:» y sólo lo nuevo; con más de seis, cinco y cuántas quedan', async () => {
+        await conFunciones('gratis')
+        expect(within(columna('BASICO_2')).getByText('Todo lo de Gratis, más:')).toBeInTheDocument()
+        expect(within(columna('PRO')).getByText('Todo lo de Básico, más:')).toBeInTheDocument()
+        expect(renglones('PRO')).toHaveLength(5)
+        expect(within(columna('PRO')).queryByText(/función(es)? más/)).toBeNull()
+        expect(within(columna('PREMIUM')).getByText('Todo lo de Pro, más:')).toBeInTheDocument()
+        expect(renglones('PREMIUM')).toHaveLength(1)
+      })
+
+      it('«Más popular» sólo si puede subir a Pro; en el suyo dice «Tu plan»', async () => {
+        await conFunciones('gratis')
+        expect(within(columna('PRO')).getByText('Más popular')).toBeInTheDocument()
+        expect(screen.getAllByText('Más popular')).toHaveLength(1)
+        cleanup()
+        await conFunciones('PREMIUM')
+        expect(screen.queryByText('Más popular')).toBeNull()
+        expect(within(columna('PREMIUM')).getByText('Tu plan')).toBeInTheDocument()
+      })
+
+      it('la lista completa de cada plan está abajo, plegada, con las columnas de la escalera', async () => {
+        await conFunciones('gratis')
+        expect(screen.queryByRole('columnheader')).toBeNull()
+        await userEvent.click(screen.getByRole('button', { name: 'Ver todo lo que incluye cada plan' }))
+        const columnas = screen.getAllByRole('columnheader').map(th => th.textContent)
+        expect(columnas.filter(Boolean)).toEqual(['Gratis', 'Básico', 'Pro', 'Premium'])
+      })
     })
 
     it('paga al año: su precio del año, aunque la tabla esté en «Mensual»', async () => {
       await deHoy({ ...CLASSIC_PRO, interval: 'year', price: { base: 9990, gross: 11588.4, currency: 'MXN' } }, { planId: 'PRO' })
-      expect(precioDe('PRO')).toHaveTextContent('$9,990.00/año · Usuarios sin tope · + IVA')
+      expect(precioDe('PRO')).toBe('$9,990/año · + IVA · Usuarios sin tope')
     })
 
     it('con cupón: lo que paga con el descuento, con IVA incluido como su renglón de arriba', async () => {
       const discount = { gross: 694.84, percentOff: null, duration: 'repeating', endsAt: '2026-12-27T00:00:00.000Z' }
       await deHoy({ ...CLASSIC_PRO, discount }, { planId: 'PRO' })
-      expect(precioDe('PRO')).toHaveTextContent('$694.84/mes · Usuarios sin tope · IVA incluido')
+      expect(precioDe('PRO')).toBe('$694.84/mes · IVA incluido · Usuarios sin tope')
     })
 
     it('una campaña de antes: lo que cobra su contrato, con IVA incluido', async () => {
@@ -1595,7 +1663,7 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
         },
         { planId: 'PRO' },
       )
-      expect(precioDe('PRO')).toHaveTextContent('$580.00/mes · Usuarios sin tope · IVA incluido')
+      expect(precioDe('PRO')).toBe('$580/mes · IVA incluido · Usuarios sin tope')
     })
 
     it('una cortesía de otro plan encima: lo que paga sale en la columna de SU suscripción', async () => {
@@ -1603,8 +1671,8 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
         planId: 'PREMIUM',
         planLocal: { tipo: 'CORTESIA', planId: 'PREMIUM', planName: 'Premium', hasta: '2027-03-31T00:00:00.000Z' },
       })
-      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
-      expect(precioDe('PREMIUM')).toHaveTextContent('$1,269.00/mes · Usuarios sin tope · + IVA')
+      expect(precioDe('PRO')).toBe('$999/mes · + IVA · Usuarios sin tope')
+      expect(precioDe('PREMIUM')).toBe('$1,269/mes · + IVA · Usuarios sin tope')
     })
 
     it('su plan ya no se vende: lo que paga, nunca «No disponible por ahora»', async () => {
@@ -1613,7 +1681,7 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
         planesDeLaOferta: { PREMIUM: lista('Premium', 1472.04) },
       } as never)
       await deHoy(CLASSIC_PRO, { planId: 'PRO' })
-      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · + IVA')
+      expect(precioDe('PRO')).toBe('$999/mes · + IVA')
       expect(within(columna('PRO')).queryByText('No disponible por ahora')).toBeNull()
     })
 
@@ -1649,13 +1717,13 @@ describe('«Tu plan» de quien trae un plan de hoy', () => {
 
     it('suspendida pero con su columna: el precio sale ahí y no se repite en el encabezado', async () => {
       await deHoy(CLASSIC_PRO, { planId: 'PRO', state: 'suspended' })
-      expect(precioDe('PRO')).toHaveTextContent('$999.00/mes · Usuarios sin tope · + IVA')
-      expect(encabezado().queryByText(/\$999\.00/)).toBeNull()
+      expect(precioDe('PRO')).toBe('$999/mes · + IVA · Usuarios sin tope')
+      expect(encabezado().queryByText(/\$999/)).toBeNull()
     })
 
     it('cortesía de hoy, sin nada que pagar: el precio de la oferta, sin «Elegir» en el suyo', async () => {
       await deHoy(CORTESIA, { planId: 'PRO', ...PARA_PAGAR })
-      expect(precioDe('PRO')).toHaveTextContent('$799.00/mes · Usuarios sin tope · + IVA')
+      expect(precioDe('PRO')).toBe('$799/mes · + IVA · Usuarios sin tope')
       expect(within(columna('PRO')).queryByText('Elegir')).toBeNull()
       expect(within(columna('PREMIUM')).getByRole('button', { name: 'Elegir' })).toBeEnabled()
     })

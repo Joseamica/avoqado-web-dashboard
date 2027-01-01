@@ -23,7 +23,7 @@ import {
 import { PermissionGate } from '@/components/PermissionGate'
 import { useDeleteCommissionTier } from '@/hooks/useCommissions'
 import { useToast } from '@/hooks/use-toast'
-import type { CommissionTier } from '@/types/commission'
+import type { CommissionTier, ThresholdType } from '@/types/commission'
 import { cn } from '@/lib/utils'
 import CreateTierDialog from './CreateTierDialog'
 
@@ -47,12 +47,15 @@ interface CommissionTierListProps {
 	configId: string
 	tiers: CommissionTier[]
 	isLoading: boolean
+	/** Es de todo el negocio: aquí sólo se lee (sus rutas de escritura son las de la sucursal). */
+	soloLectura?: boolean
 }
 
 export default function CommissionTierList({
 	configId,
 	tiers,
 	isLoading,
+	soloLectura = false,
 }: CommissionTierListProps) {
 	const { t, i18n } = useTranslation('commissions')
 	const { t: tCommon } = useTranslation()
@@ -79,17 +82,18 @@ export default function CommissionTierList({
 
 	// Format threshold display
 	const formatThreshold = (tier: CommissionTier) => {
-		const isAmount = tier.tierType === 'BY_AMOUNT'
-		const min = isAmount ? formatCurrency(tier.minThreshold) : tier.minThreshold
-		const max = tier.maxThreshold === null
-			? '+'
-			: isAmount
-				? formatCurrency(tier.maxThreshold)
-				: tier.maxThreshold
+		// Con «Meta del empleado» el número guardado (0) no es el tope: manda la meta de cada persona.
+		const limite = (valor: number | null, tipo?: ThresholdType) =>
+			tipo === 'STAFF_GOAL'
+				? t('wizard.advanced.tiers.boundaryGoal')
+				: tier.tierType === 'BY_AMOUNT'
+					? formatCurrency(valor)
+					: valor
+		const min = limite(tier.minThreshold, tier.minThresholdType)
 
-		return tier.maxThreshold === null
+		return tier.maxThreshold === null && tier.maxThresholdType !== 'STAFF_GOAL'
 			? `${min}+`
-			: `${min} - ${max}`
+			: `${min} - ${limite(tier.maxThreshold, tier.maxThresholdType)}`
 	}
 
 	const handleDelete = async () => {
@@ -138,18 +142,20 @@ export default function CommissionTierList({
 						</div>
 					</div>
 
-					<PermissionGate permission="commissions:create">
-						<Button
-							size="sm"
-							onClick={() => {
-								setEditingTier(null)
-								setShowCreateDialog(true)
-							}}
-						>
-							<Plus className="h-4 w-4 mr-2" />
-							{t('tiers.create')}
-						</Button>
-					</PermissionGate>
+					{!soloLectura && (
+						<PermissionGate permission="commissions:create">
+							<Button
+								size="sm"
+								onClick={() => {
+									setEditingTier(null)
+									setShowCreateDialog(true)
+								}}
+							>
+								<Plus className="h-4 w-4 mr-2" />
+								{t('tiers.create')}
+							</Button>
+						</PermissionGate>
+					)}
 				</div>
 
 				{sortedTiers.length === 0 ? (
@@ -199,44 +205,48 @@ export default function CommissionTierList({
 									</div>
 
 									<div className="flex items-center gap-1">
-										<PermissionGate permission="commissions:update">
-											<TooltipProvider>
-												<Tooltip>
-													<TooltipTrigger asChild>
-														<Button
-															variant="ghost"
-															size="icon"
-															className="h-8 w-8 cursor-pointer"
-															onClick={() => {
-																setEditingTier(tier)
-																setShowCreateDialog(true)
-															}}
-														>
-															<Pencil className="h-4 w-4" />
-														</Button>
-													</TooltipTrigger>
-													<TooltipContent>{t('tiers.edit')}</TooltipContent>
-												</Tooltip>
-											</TooltipProvider>
-										</PermissionGate>
+										{!soloLectura && (
+											<PermissionGate permission="commissions:update">
+												<TooltipProvider>
+													<Tooltip>
+														<TooltipTrigger asChild>
+															<Button
+																variant="ghost"
+																size="icon"
+																className="h-8 w-8 cursor-pointer"
+																onClick={() => {
+																	setEditingTier(tier)
+																	setShowCreateDialog(true)
+																}}
+															>
+																<Pencil className="h-4 w-4" />
+															</Button>
+														</TooltipTrigger>
+														<TooltipContent>{t('tiers.edit')}</TooltipContent>
+													</Tooltip>
+												</TooltipProvider>
+											</PermissionGate>
+										)}
 
-										<PermissionGate permission="commissions:delete">
-											<TooltipProvider>
-												<Tooltip>
-													<TooltipTrigger asChild>
-														<Button
-															variant="ghost"
-															size="icon"
-															className="h-8 w-8 text-destructive hover:text-destructive cursor-pointer"
-															onClick={() => setDeletingTier(tier)}
-														>
-															<Trash2 className="h-4 w-4" />
-														</Button>
-													</TooltipTrigger>
-													<TooltipContent>{t('tiers.delete')}</TooltipContent>
-												</Tooltip>
-											</TooltipProvider>
-										</PermissionGate>
+										{!soloLectura && (
+											<PermissionGate permission="commissions:delete">
+												<TooltipProvider>
+													<Tooltip>
+														<TooltipTrigger asChild>
+															<Button
+																variant="ghost"
+																size="icon"
+																className="h-8 w-8 text-destructive hover:text-destructive cursor-pointer"
+																onClick={() => setDeletingTier(tier)}
+															>
+																<Trash2 className="h-4 w-4" />
+															</Button>
+														</TooltipTrigger>
+														<TooltipContent>{t('tiers.delete')}</TooltipContent>
+													</Tooltip>
+												</TooltipProvider>
+											</PermissionGate>
+										)}
 									</div>
 								</div>
 							</div>
@@ -251,7 +261,8 @@ export default function CommissionTierList({
 				onOpenChange={setShowCreateDialog}
 				configId={configId}
 				tier={editingTier}
-				nextLevel={sortedTiers.length + 1}
+				otro={sortedTiers.find(nivel => nivel.id !== editingTier?.id)}
+				nextLevel={Math.max(0, ...sortedTiers.map(t => t.tierLevel)) + 1}
 			/>
 
 			{/* Delete Confirmation Dialog */}

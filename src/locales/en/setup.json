@@ -10,9 +10,70 @@
     "progressSavedDesc": "You can continue the setup next time you log in",
     "saveError": "We could not save. Check your connection and try again."
   },
+  "signupAds": {
+    "explain": {
+      "imageAlt": "Avoqado screens with sample data",
+      "equipment": "Runs on the compatible devices you already have: computer, tablet or phone.",
+      "sales": "Check today’s sales from your phone.",
+      "price": "After the 30 days, Pro costs {{net}} + VAT if you pay monthly ({{gross}} total). You can also pay yearly.",
+      "noCharge": "If you don’t continue, you won’t be charged."
+    },
+    "trial": "30 days of Pro free · No card required",
+    "start": "Start for free",
+    "cafe": {
+      "title": "Charge for every extra shot",
+      "what": "The point of sale for your café: orders, payments and cash closeout.",
+      "body": "Add an extra at the register and see the updated total on your café’s payment terminal."
+    },
+    "restaurant": {
+      "title": "One check per table",
+      "what": "The point of sale for your restaurant: tables, kitchen, payments and cash closeout.",
+      "body": "Take orders and payments at the register or on the terminal. Both update the same restaurant check."
+    },
+    "cycling": {
+      "title": "Let riders pick their bikes",
+      "what": "The system for your cycling studio: bookings, class packs and payments.",
+      "body": "Riders reserve a bike from their phones. You see which spots are available in each class."
+    },
+    "pilates": {
+      "title": "Bookings for your Pilates studio",
+      "what": "The system for your pilates studio: bookings, class packs and payments.",
+      "body": "Clients can reserve a reformer from their phones while you teach."
+    },
+    "salon": {
+      "title": "Online booking for your salon",
+      "what": "The system for your salon: online appointments, a calendar per stylist and payments.",
+      "body": "Clients pick a service, stylist and time on their phones. Each booking appears in your calendar."
+    },
+    "boutique": {
+      "title": "Which sizes need restocking?",
+      "what": "The point of sale for your boutique: sizes, stock and payments.",
+      "body": "Connect Avoqado to ChatGPT or Claude to check your boutique’s stock in the chat."
+    },
+    "events": {
+      "title": "How much did your event bring in?",
+      "what": "The point of sale for your event: products, payments and cash closeout.",
+      "body": "Connect Avoqado to ChatGPT or Claude and check your sales by payment method."
+    },
+    "equipment": {
+      "title": "Download your point of sale",
+      "what": "A point of sale for your products, payments and cash closeout.",
+      "body": "Use your existing compatible devices. Buying certified hardware from Avoqado is optional."
+    }
+  },
   "step1": {
+    "emailOnlySubtitle": "We’ll send a code to confirm your email.",
+    "creating": "Creating your account…",
+    "openingGoogle": "Opening Google…",
+    "useEmail": "or use your email",
+    "googleStorage": "Allow browser storage to use Google, or continue here with your email.",
+    "checkEmail": "We couldn’t confirm your registration. Check your email for a code before trying again.",
+    "browserHelp": "For Google, open this page in Chrome or Safari from the app’s ⋯ menu. You can also use email here.",
+    "browserButton": "How to sign up with Google",
+    "emailInvalid": "Check your email address.",
+    "backToSignup": "Back to sign up",
     "title": "Create your account",
-    "subtitle": "Enter your email and password to get started",
+    "subtitle": "Choose how to sign up.",
     "emailLabel": "Email",
     "emailPlaceholder": "youremail@example.com",
     "emailRequired": "Email is required",
@@ -287,6 +348,7 @@
     "optionPayNowSave": "Pay today and save"
   },
   "consent": {
+    "readOnly": "You can close this document without accepting the terms.",
     "title": "Before we start",
     "subtitle": "We need your confirmation to create your business on Avoqado.",
     "continue": "Continue",
@@ -387,7 +449,7 @@
     "offerRenewal": "VAT included. Then {{price}} per month.",
     "enterprisePrice": "Custom",
     "enterpriseSub": "Volume pricing",
-    "enterpriseLink": "Chain or several locations? Talk to sales",
+    "enterpriseLink": "Chain or franchise? Talk to sales",
     "proTagline": "To sell and balance your register",
     "premiumTagline": "To invoice and control your inventory",
     "enterpriseTagline": "For chains and franchises",
@@ -488,6 +550,19 @@
     "trialPriceDays_one": "{{count}} day free",
     "trialNoCardPrice": "{{count}} days free, no card",
     "trialNoCardPrice_one": "{{count}} day free, no card",
+    "directTitle": "Try Avoqado {{plan}} free for 30 days",
+    "directSubtitle": "No card or new equipment needed. Use what you already have.",
+    "directTerms": "On {{fecha}} you’ll switch to {{gratis}} at no charge. If you add a card in “Your plan” before then, you’ll keep {{plan}} for {{monto}} a month, including VAT.",
+    "directAnnualTerms": "On {{fecha}} you’ll switch to {{gratis}} at no charge. If you add a card in “Your plan” before then, you’ll pay {{monto}} for a full year of {{plan}}, including VAT.",
+    "activationPending": "Activation is still in progress. Check its status before continuing.",
+    "checkStatus": "Check status",
+    "resumeActivation": "Resume activation",
+    "directBusy": "Starting your trial…",
+    "directPending": "We’re checking whether your trial has started. You pay nothing today.",
+    "directRecheck": "Check my trial",
+    "directHelp": "Get help on WhatsApp",
+    "directPrices": "See all plans and prices",
+    "directBack": "Back to the free trial",
     "noCardTitle": "Start your {{plan}} trial",
     "noCardSubtitle": "{{count}} days free, no card needed.",
     "noCardSubtitle_one": "{{count}} day free, no card needed.",

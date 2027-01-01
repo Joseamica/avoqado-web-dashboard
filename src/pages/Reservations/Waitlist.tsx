@@ -25,6 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -321,6 +322,7 @@ export default function Waitlist() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={addMutation.isPending} />
         <div className="max-w-2xl mx-auto p-6 space-y-6">
           <div className="space-y-2">
             <Label>{t('waitlist.addForm.fields.guestName')}</Label>

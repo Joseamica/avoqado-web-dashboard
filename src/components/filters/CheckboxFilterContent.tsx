@@ -26,6 +26,8 @@ interface CheckboxFilterContentProps {
   emptyLabel?: string
   /** La lectura de donde salen las opciones, si no es la de la lista. */
   fuente?: FuenteDeOpciones
+  /** Donde «ninguna» no es una respuesta: sin nada marcado no se puede aplicar y se dice esto. */
+  alMenosUna?: string
 }
 
 /**
@@ -44,6 +46,7 @@ export function CheckboxFilterContent({
   clearLabel,
   emptyLabel,
   fuente,
+  alMenosUna,
 }: CheckboxFilterContentProps) {
   const { t } = useTranslation('common')
   const [localSelected, setLocalSelected] = useState<string[]>(selectedValues)
@@ -66,6 +69,8 @@ export function CheckboxFilterContent({
   const handleClear = () => {
     setLocalSelected([])
   }
+
+  const faltaElegir = !!alMenosUna && localSelected.length === 0
 
   return (
     <div className="flex flex-col">
@@ -149,8 +154,10 @@ export function CheckboxFilterContent({
         )}
       </div>
 
+      {faltaElegir && <p className="px-3 pb-2 text-sm text-muted-foreground">{alMenosUna}</p>}
       <FilterPopoverFooter
         onApply={handleApply}
+        applyDisabled={faltaElegir}
         onClear={handleClear}
         applyLabel={applyLabel}
         clearLabel={clearLabel}

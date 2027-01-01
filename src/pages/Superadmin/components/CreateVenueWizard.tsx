@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getOrganizationsList, type OrganizationSimple } from '@/services/superadmin-organizations.service'
 import { superadminAPI } from '@/services/superadmin.service'
 import { paymentProviderAPI, type MccLookupResult, type FullSetupRequest } from '@/services/paymentProvider.service'
-import { DEFAULT_SETTLEMENT_DAYS, type SettlementDayType } from '@/services/settlementConfiguration.service'
+import { DEFAULT_SETTLEMENT_DAYS, getSettlementConfigurations, type SettlementDayType } from '@/services/settlementConfiguration.service'
 import {
   ArrowLeft,
   ArrowRight,
@@ -247,6 +247,21 @@ const EMPTY_RATES: RateData = {
   monthlyFee: 0,
 }
 
+/** Una tarifa o un costo guardado (fracciones) como lo edita esta pantalla (porcentaje), con su IVA. */
+const aPorcentajes = (g: any, fixedCost: unknown, monthlyFee: unknown): RateData => {
+  const pct = (v: unknown) => Math.round(Number(v) * 100 * 10000) / 10000
+  return {
+    debitRate: pct(g.debitRate),
+    creditRate: pct(g.creditRate),
+    amexRate: pct(g.amexRate),
+    internationalRate: pct(g.internationalRate),
+    includesTax: g.includesTax ?? null,
+    taxRate: g.taxRate != null ? Number(g.taxRate) : undefined,
+    fixedCost: Number(fixedCost || 0),
+    monthlyFee: Number(monthlyFee || 0),
+  }
+}
+
 const DEFAULT_SETTLEMENT: SettlementData = {
   dayType: 'BUSINESS_DAYS',
   cutoffTime: '23:00',
@@ -343,6 +358,12 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
   const [config, setConfig] = useState<ConfigData>(INITIAL_CONFIG)
   const [autofetchLoading, setAutofetchLoading] = useState(false)
   const [copyLoading, setCopyLoading] = useState(false)
+  // La última sucursal elegida en «Copiar de otro venue»: si se cambia mientras llega la anterior, la anterior ya no escribe.
+  const copiaRef = useRef('')
+  // La terminal que está en pantalla: un Auto-Fetch que contesta después de cambiarla (o de cerrar) ya no es de ésta.
+  const terminal = [merchant.serialNumber, merchant.brand, merchant.model, merchant.environment].join('|')
+  const terminalRef = useRef(terminal)
+  terminalRef.current = terminal
   const [copiedFromVenueName, setCopiedFromVenueName] = useState('')
   const [orgSearch, setOrgSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
@@ -458,7 +479,7 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
           }
         },
         setupPayments: async venueId => {
-          if (data.merchant.enabled && data.merchant.mode === 'new' && data.merchant.autofetchResult) {
+          if (data.merchant.enabled && data.merchant.autofetchResult) {
             const setupPayload: FullSetupRequest = {
               serialNumber: data.merchant.serialNumber,
               brand: data.merchant.brand,
@@ -507,7 +528,16 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
             // Candado de posiciones: el venue es nuevo (hereda las cuentas de su organización), así que la pantalla no afirma
             // ninguna cuenta; si el SERVIDOR pide confirmar, el diálogo muestra lo que hay y reintenta SÓLO esta llamada.
             try {
-              await runPositionConfirm(pc => paymentProviderAPI.fullSetupBlumonMerchant({ ...setupPayload, positionConfirmations: pc }))
+              const alta = await runPositionConfirm(pc =>
+                paymentProviderAPI.fullSetupBlumonMerchant({ ...setupPayload, positionConfirmations: pc }),
+              )
+              // El costo es de la terminal: si ya tenía uno, el SERVIDOR conserva el suyo y sólo contesta `null`.
+              if (!alta.costStructure) {
+                toast({
+                  title: 'La terminal ya tenía su costo',
+                  description: 'Se conservó ése, no el de la pantalla. Revísalo en «Estructuras de costos».',
+                })
+              }
             } catch (err) {
               // El venue YA existe: cancelar sólo deja la cuenta de cobro sin configurar (no se vuelve a crear el venue).
               if (isPositionConfirmCancel(err)) return { paymentSkipped: true }
@@ -517,12 +547,13 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
           return { paymentSkipped: false }
         },
       }),
-    onSuccess: ({ venueName, paymentSkipped }) => {
+    // Lo que se mandó, no lo que haya ahora en la pantalla: con «Anterior» se puede editar mientras guarda.
+    onSuccess: ({ venueName, paymentSkipped }, { merchant: enviado }) => {
       toast({
         title: 'Venue creado',
         description: paymentSkipped
           ? `${venueName} se creó sin cuenta de cobro: cancelaste la confirmación. Configúrala desde Pagos del venue.`
-          : `${venueName} ha sido creado exitosamente${merchant.enabled && merchant.mode === 'new' ? ' con cuenta de cobro configurada' : ''}.`,
+          : `${venueName} ha sido creado exitosamente${enviado.enabled ? ' con cuenta de cobro configurada' : ''}.`,
       })
       queryClient.invalidateQueries({ queryKey: ['superadmin-venues'] })
       queryClient.invalidateQueries({ queryKey: ['superadmin-organizations-list'] })
@@ -550,6 +581,8 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
     setOrgSearch('')
     setSelectedCategory(null)
     setCopiedFromVenueName('')
+    copiaRef.current = ''
+    setCopyLoading(false)
     createdVenueRef.current = null
     setCreatedVenue(null)
     onOpenChange(false)
@@ -597,6 +630,7 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
         businessCategory: form.type,
         skipCostStructure: true,
       })
+      if (terminalRef.current !== terminal) return
 
       setMerchant(prev => ({
         ...prev,
@@ -611,24 +645,24 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
 
       if (result.mccLookup?.found && result.mccLookup.rates) {
         const r = result.mccLookup.rates
+        // Lo copiado de otra sucursal se respeta: el cálculo por giro sólo llena lo que esa sucursal no traía.
+        const calcula = (prev: MerchantData, campo: 'providerCosts' | 'venuePricing') => !prev.copyFromVenueId || !prev[campo].debitRate
+        const tasas = (factor: number) => ({
+          debitRate: Math.round(r.debito * factor * 10000) / 10000,
+          creditRate: Math.round(r.credito * factor * 10000) / 10000,
+          amexRate: Math.round(r.amex * factor * 10000) / 10000,
+          internationalRate: Math.round(r.internacional * factor * 10000) / 10000,
+        })
         setMerchant(prev => ({
           ...prev,
-          providerCosts: {
-            ...prev.providerCosts,
-            debitRate: Math.round(r.debito * 10000) / 10000,
-            creditRate: Math.round(r.credito * 10000) / 10000,
-            amexRate: Math.round(r.amex * 10000) / 10000,
-            internationalRate: Math.round(r.internacional * 10000) / 10000,
-          },
-          providerCostsAutoCalculated: true,
-          venuePricing: {
-            ...prev.venuePricing,
-            debitRate: Math.round(r.debito * 1.2 * 10000) / 10000,
-            creditRate: Math.round(r.credito * 1.2 * 10000) / 10000,
-            amexRate: Math.round(r.amex * 1.2 * 10000) / 10000,
-            internationalRate: Math.round(r.internacional * 1.2 * 10000) / 10000,
-          },
-          venuePricingAutoCalculated: true,
+          ...(calcula(prev, 'providerCosts') && {
+            providerCosts: { ...prev.providerCosts, ...tasas(1) },
+            providerCostsAutoCalculated: true,
+          }),
+          ...(calcula(prev, 'venuePricing') && {
+            venuePricing: { ...prev.venuePricing, ...tasas(1.2) },
+            venuePricingAutoCalculated: true,
+          }),
         }))
       }
 
@@ -649,91 +683,85 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
     } finally {
       setAutofetchLoading(false)
     }
-  }, [merchant, form.name, form.type, form.timezone, toast])
+  }, [merchant, terminal, form.name, form.type, form.timezone, toast])
 
   const handleCopyFromVenue = useCallback(
     async (venueId: string, venueName: string) => {
-      setCopyLoading(true)
+      copiaRef.current = venueId
+      setCopyLoading(!!venueId)
       setCopiedFromVenueName(venueName)
+      // Se empieza en blanco: lo que la elegida no traiga no se queda con lo de la anterior.
+      setMerchant(prev => ({
+        ...prev,
+        copyFromVenueId: venueId,
+        providerCosts: EMPTY_RATES,
+        providerCostsAutoCalculated: false,
+        venuePricing: EMPTY_RATES,
+        venuePricingAutoCalculated: false,
+        settlement: { ...DEFAULT_SETTLEMENT, cutoffTimezone: form.timezone || DEFAULT_SETTLEMENT.cutoffTimezone },
+      }))
+      if (!venueId) return
       try {
-        const config = await paymentProviderAPI.getVenuePaymentConfig(venueId)
-        if (config?.primaryAccountId) {
-          const costs = await paymentProviderAPI.getProviderCostStructures({
-            merchantAccountId: config.primaryAccountId,
-            active: true,
+        const cuenta = (await paymentProviderAPI.getVenuePaymentConfig(venueId))?.primaryAccount
+        // Aquí se da de alta una cuenta de Blumon: el costo y los plazos de otro procesador no le tocan.
+        const blumonId = cuenta?.provider?.code === 'BLUMON' ? cuenta.id : null
+        const [costs, pricing, settlements] = await Promise.all([
+          blumonId ? paymentProviderAPI.getProviderCostStructures({ merchantAccountId: blumonId, active: true }) : [],
+          paymentProviderAPI.getVenuePricingStructures({ venueId, accountType: 'PRIMARY', active: true }),
+          blumonId ? getSettlementConfigurations({ merchantAccountId: blumonId }) : [],
+        ])
+        if (copiaRef.current !== venueId) return
+        const [costo] = costs
+        const [tarifa] = pricing
+        const [base] = settlements
+        if (!costo && !tarifa && !base) {
+          setMerchant(prev => ({ ...prev, copyFromVenueId: '' }))
+          setCopiedFromVenueName('')
+          toast({
+            title: 'No había nada que copiar',
+            description: `${venueName} no tiene costos ni plazos de Blumon, ni tarifa propia. Elige otra o usa «Nueva cuenta».`,
           })
-          if (costs.length > 0) {
-            const c = costs[0]
-            setMerchant(prev => ({
-              ...prev,
-              providerCosts: {
-                debitRate: Math.round(Number(c.debitRate) * 100 * 10000) / 10000,
-                creditRate: Math.round(Number(c.creditRate) * 100 * 10000) / 10000,
-                amexRate: Math.round(Number(c.amexRate) * 100 * 10000) / 10000,
-                internationalRate: Math.round(Number(c.internationalRate) * 100 * 10000) / 10000,
-                fixedCost: Number(c.fixedCostPerTransaction || 0),
-                monthlyFee: Number(c.monthlyFee || 0),
-              },
-              providerCostsAutoCalculated: false,
-            }))
-          }
-          const pricing = await paymentProviderAPI.getVenuePricingStructures({
-            venueId,
-            accountType: 'PRIMARY',
-            active: true,
-          })
-          if (pricing.length > 0) {
-            const p = pricing[0]
-            setMerchant(prev => ({
-              ...prev,
-              venuePricing: {
-                debitRate: Math.round(Number(p.debitRate) * 100 * 10000) / 10000,
-                creditRate: Math.round(Number(p.creditRate) * 100 * 10000) / 10000,
-                amexRate: Math.round(Number(p.amexRate) * 100 * 10000) / 10000,
-                internationalRate: Math.round(Number(p.internationalRate) * 100 * 10000) / 10000,
-                fixedCost: Number(p.fixedFeePerTransaction || 0),
-                monthlyFee: Number(p.monthlyServiceFee || 0),
-              },
-              venuePricingAutoCalculated: false,
-            }))
-          }
-          try {
-            const { getSettlementConfigurations } = await import('@/services/settlementConfiguration.service')
-            const settlements = await getSettlementConfigurations({ merchantAccountId: config.primaryAccountId })
-            if (settlements.length > 0) {
-              const base = settlements[0]
-              const byType: Partial<Record<string, number>> = {}
-              settlements.forEach(s => {
-                byType[s.cardType] = s.settlementDays
-              })
-              setMerchant(prev => ({
-                ...prev,
-                settlement: {
-                  ...prev.settlement,
-                  dayType: base.settlementDayType,
-                  cutoffTime: base.cutoffTime,
-                  cutoffTimezone: base.cutoffTimezone,
-                  debitDays: byType.DEBIT ?? prev.settlement.debitDays,
-                  creditDays: byType.CREDIT ?? prev.settlement.creditDays,
-                  amexDays: byType.AMEX ?? prev.settlement.amexDays,
-                  internationalDays: byType.INTERNATIONAL ?? prev.settlement.internationalDays,
-                  otherDays: byType.OTHER ?? prev.settlement.otherDays,
-                },
-              }))
-            }
-          } catch {
-            /* settlement copy optional */
-          }
+          return
         }
-        toast({ title: 'Configuración copiada', description: 'Costos, tarifas y plazos pre-llenados.' })
+        const dias = (tipo: string, inicial: number) => settlements.find(x => x.cardType === tipo)?.settlementDays ?? inicial
+        setMerchant(prev => ({
+          ...prev,
+          ...(costo && {
+            providerCosts: aPorcentajes(costo, costo.fixedCostPerTransaction, costo.monthlyFee),
+            providerCostsAutoCalculated: false,
+          }),
+          ...(tarifa && {
+            venuePricing: aPorcentajes(tarifa, tarifa.fixedFeePerTransaction, tarifa.monthlyServiceFee),
+            venuePricingAutoCalculated: false,
+          }),
+          ...(base && {
+            settlement: {
+              dayType: base.settlementDayType,
+              cutoffTime: base.cutoffTime,
+              cutoffTimezone: base.cutoffTimezone,
+              debitDays: dias('DEBIT', DEFAULT_SETTLEMENT.debitDays),
+              creditDays: dias('CREDIT', DEFAULT_SETTLEMENT.creditDays),
+              amexDays: dias('AMEX', DEFAULT_SETTLEMENT.amexDays),
+              internationalDays: dias('INTERNATIONAL', DEFAULT_SETTLEMENT.internationalDays),
+              otherDays: dias('OTHER', DEFAULT_SETTLEMENT.otherDays),
+            },
+          }),
+        }))
+        const faltan = [!costo && 'costos de Blumon', !tarifa && 'tarifa propia', !base && 'plazos de Blumon'].filter(Boolean).join(', ')
+        toast({
+          title: faltan ? 'Se copió una parte' : 'Tarifas copiadas',
+          description: faltan ? `${venueName} no tiene: ${faltan}. Captúralo a mano.` : 'Costos, tarifas y plazos pre-llenados.',
+        })
       } catch {
+        if (copiaRef.current !== venueId) return
+        setMerchant(prev => ({ ...prev, copyFromVenueId: '' }))
         setCopiedFromVenueName('')
         toast({ title: 'Error', description: 'No se pudo obtener la configuración.', variant: 'destructive' })
       } finally {
-        setCopyLoading(false)
+        if (copiaRef.current === venueId) setCopyLoading(false)
       }
     },
-    [toast],
+    [toast, form.timezone],
   )
 
   const handleRateChange = useCallback((target: 'providerCosts' | 'venuePricing', field: keyof RateData, value: string) => {
@@ -775,11 +803,9 @@ const CreateVenueWizard: React.FC<CreateVenueWizardProps> = ({ open, onOpenChang
       case 3:
         return true // Configuración step is always optional/valid
       case 4: {
+        // Copiar sólo llena tarifas: sin Auto-Fetch no hay cuenta que crear, y el alta terminaba sin ella y sin decirlo.
         if (!merchant.enabled) return true
-        if (merchant.mode === 'new')
-          return merchant.autofetchDone && merchant.providerCosts.debitRate > 0 && merchant.venuePricing.debitRate > 0
-        if (merchant.mode === 'copy') return merchant.copyFromVenueId !== '' && merchant.providerCosts.debitRate > 0
-        return false
+        return merchant.autofetchDone && merchant.providerCosts.debitRate > 0 && merchant.venuePricing.debitRate > 0
       }
       case 5:
         return true
@@ -1356,6 +1382,10 @@ function StepPayments({
   getMargin: (field: keyof Pick<RateData, 'debitRate' | 'creditRate' | 'amexRate' | 'internationalRate'>) => number
   getMarginColor: (margin: number) => string
 }) {
+  // Otra terminal ya no es la del Auto-Fetch: se vuelve a pedir. Las tasas de la pantalla se quedan.
+  const cambiaTerminal = (cambio: Partial<MerchantData>) =>
+    setMerchant(prev => ({ ...prev, ...cambio, autofetchDone: false, autofetchResult: null, mccResult: null }))
+
   return (
     <div className="space-y-6">
       <div>
@@ -1412,10 +1442,7 @@ function StepPayments({
                 <VenuePicker
                   venues={allVenues}
                   value={merchant.copyFromVenueId}
-                  onSelect={(id, name) => {
-                    setMerchant(prev => ({ ...prev, copyFromVenueId: id }))
-                    handleCopyFromVenue(id, name)
-                  }}
+                  onSelect={handleCopyFromVenue}
                   placeholder="Selecciona un venue..."
                 />
               </div>
@@ -1436,6 +1463,15 @@ function StepPayments({
                       <p className="text-xs text-muted-foreground mt-0.5">Puedes modificar cualquier valor.</p>
                     </div>
                   </div>
+                  {!merchant.autofetchDone && (
+                    <div className="flex items-start gap-3 p-3 rounded-xl border border-amber-500/30 bg-amber-500/5">
+                      <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <p className="text-xs text-amber-600">
+                        Falta la terminal: haz el Auto-Fetch en «Nueva cuenta» (conserva lo copiado), o apaga «Configurar cuenta de pagos» y
+                        hazlo después.
+                      </p>
+                    </div>
+                  )}
 
                   <RatesSection
                     title="Costos del procesador"
@@ -1477,7 +1513,7 @@ function StepPayments({
                   <Input
                     placeholder="Ej: 0821142850"
                     value={merchant.serialNumber}
-                    onChange={e => setMerchant(prev => ({ ...prev, serialNumber: e.target.value }))}
+                    onChange={e => cambiaTerminal({ serialNumber: e.target.value })}
                     className="h-12 text-base font-mono"
                   />
                 </div>
@@ -1485,7 +1521,7 @@ function StepPayments({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <Label className="text-sm">Marca</Label>
-                    <Select value={merchant.brand} onValueChange={v => setMerchant(prev => ({ ...prev, brand: v }))}>
+                    <Select value={merchant.brand} onValueChange={brand => cambiaTerminal({ brand })}>
                       <SelectTrigger className="h-12 cursor-pointer">
                         <SelectValue />
                       </SelectTrigger>
@@ -1504,7 +1540,7 @@ function StepPayments({
                   </div>
                   <div className="space-y-2">
                     <Label className="text-sm">Modelo</Label>
-                    <Select value={merchant.model} onValueChange={v => setMerchant(prev => ({ ...prev, model: v }))}>
+                    <Select value={merchant.model} onValueChange={model => cambiaTerminal({ model })}>
                       <SelectTrigger className="h-12 cursor-pointer">
                         <SelectValue />
                       </SelectTrigger>
@@ -1540,7 +1576,7 @@ function StepPayments({
                     <Label className="text-sm">Ambiente</Label>
                     <Select
                       value={merchant.environment}
-                      onValueChange={(v: 'SANDBOX' | 'PRODUCTION') => setMerchant(prev => ({ ...prev, environment: v }))}
+                      onValueChange={(environment: 'SANDBOX' | 'PRODUCTION') => cambiaTerminal({ environment })}
                     >
                       <SelectTrigger className="h-12 cursor-pointer">
                         <SelectValue />
@@ -2232,26 +2268,12 @@ function StepReview({
                   <span className="text-sm font-semibold">Cuenta de cobro</span>
                 </div>
 
-                {merchant.mode === 'copy' && merchant.copyFromVenueId && copiedFromVenueName ? (
-                  <div className="space-y-1.5 pl-6">
-                    <ReviewCheck text={`Copiado de: ${copiedFromVenueName}`} color="text-blue-600" />
-                    {merchant.providerCosts.debitRate > 0 && (
-                      <ReviewCheck text={`Costos: ${merchant.providerCosts.debitRate.toFixed(2)}% débito`} />
-                    )}
-                    {merchant.venuePricing.debitRate > 0 && (
-                      <ReviewCheck text={`Tarifas: ${merchant.venuePricing.debitRate.toFixed(2)}% débito`} />
-                    )}
-                    <ReviewCheck text="Falta Auto-Fetch de terminal" color="text-amber-600" icon={<Info className="w-3.5 h-3.5" />} />
-                  </div>
-                ) : merchant.mode === 'new' && merchant.autofetchDone ? (
-                  <div className="space-y-1.5 pl-6">
-                    <ReviewCheck text={`Blumon · ${merchant.autofetchResult?.posId}`} />
-                    {merchant.providerCosts.debitRate > 0 && <ReviewCheck text="Costos configurados" />}
-                    {merchant.venuePricing.debitRate > 0 && <ReviewCheck text="Tarifas configuradas" />}
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground pl-6">Pendiente de configuración</p>
-                )}
+                <div className="space-y-1.5 pl-6">
+                  <ReviewCheck text={`Blumon · ${merchant.autofetchResult?.posId}`} />
+                  {copiedFromVenueName && <ReviewCheck text={`Copiado de: ${copiedFromVenueName}`} color="text-blue-600" />}
+                  <ReviewCheck text={`Costos: ${merchant.providerCosts.debitRate.toFixed(2)}% débito`} />
+                  <ReviewCheck text={`Tarifas: ${merchant.venuePricing.debitRate.toFixed(2)}% débito`} />
+                </div>
               </div>
             </>
           )}
@@ -2314,10 +2336,10 @@ function ReviewRow({ icon, iconBg, label, value }: { icon: React.ReactNode; icon
   )
 }
 
-function ReviewCheck({ text, color = 'text-green-600', icon }: { text: string; color?: string; icon?: React.ReactNode }) {
+function ReviewCheck({ text, color = 'text-green-600' }: { text: string; color?: string }) {
   return (
     <div className={cn('flex items-center gap-1.5 text-xs', color)}>
-      {icon || <CheckCircle2 className="w-3.5 h-3.5" />}
+      <CheckCircle2 className="w-3.5 h-3.5" />
       {text}
     </div>
   )

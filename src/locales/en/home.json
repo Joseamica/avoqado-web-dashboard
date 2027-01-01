@@ -1,4 +1,23 @@
 {
+  "trialChat": {
+    "title": "Avoqado with ChatGPT or Claude",
+    "question": "When did I sell the most yesterday?",
+    "watch": "Watch in Spanish · 18 s",
+    "hide": "Minimize invitation",
+    "transcript": "Café example. Yesterday sales peaked from 10 to 11 am. Lattes were the best seller. Milk and coffee beans need restocking.",
+    "loading": "Loading video…",
+    "error": "The video couldn’t load. See how to connect or try again.",
+    "retry": "Try again",
+    "connect": "Connect",
+    "connectTitle": "Connect your business",
+    "choose": "Choose where to ask about your business.",
+    "chatgpt": "Open ChatGPT apps, search for Avoqado and select “Connect”.",
+    "claude": "Open Avoqado in Claude and select “Connect”. You can also find it under Customize → Connectors.",
+    "authorize": "Review your account and permissions in Avoqado. Confirm if you agree.",
+    "ask": "Return to the chat and ask “Which locations do I have in Avoqado?” You can try it before your first sale.",
+    "open": "Open {{provider}}",
+    "help": "If you don’t see your account, sign in to the Avoqado dashboard in the same browser and try again."
+  },
   "mcpAnnouncement": {
     "title": "New: connect Avoqado to your AI",
     "body": "Use Claude, ChatGPT or another AI to ask your business in plain language — \"how are my sales?\", \"cancel the 8pm booking\".",
@@ -169,10 +188,11 @@
     "sun": "Sunday"
   },
   "channels": {
-    "DINE_IN": "Dine-in",
+    "DINE_IN": "In the venue",
     "TAKEOUT": "Takeout",
     "DELIVERY": "Delivery",
-    "PICKUP": "Pickup"
+    "PICKUP": "Pickup",
+    "MANUAL_ENTRY": "Direct record"
   },
   "reservationStatus": {
     "PENDING": "Pending",
@@ -305,7 +325,7 @@
           "steps": {
             "overview": {
               "title": "Team",
-              "description": "Invite servers, cooks, or managers. Assign roles, manage shifts and commissions."
+              "description": "Invite your team. Assign roles, manage shifts and commissions."
             }
           }
         },
@@ -362,7 +382,7 @@
         },
         "team": {
           "title": "Invite your team",
-          "description": "Add waiters, cooks, or managers and assign role-based permissions."
+          "description": "Add your team members and assign role-based permissions."
         },
         "tpv": {
           "title": "Register your terminals (POS)",
@@ -436,6 +456,16 @@
         "reintentar": "Retry",
         "demasiadosDias": "Pick 366 days or fewer to see sales per labor hour"
       }
+    },
+    "ventasDeHoy": {
+      "title": "Today's sales",
+      "leido": "{{dia}} · as of {{hora}}",
+      "actualizar": "Refresh",
+      "actualizando": "Refreshing…",
+      "cobrado": "Collected",
+      "cobradoNota": "Tips included, refunds already subtracted.",
+      "cobros": "Payments",
+      "reembolsos": "Refunds"
     },
     "datePicker": {
       "label": "Date",

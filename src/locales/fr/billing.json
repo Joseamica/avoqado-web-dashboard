@@ -18,8 +18,7 @@
       "proTablesSeats": "Service à table et utilisateurs illimités",
       "premiumInventory": "Inventaire FIFO, recettes, coûts et réapprovisionnement auto",
       "premiumTeam": "Votre équipe : commissions et pointage",
-      "premiumOffline": "Vos appareils se coordonnent sans internet",
-      "premiumMultiSupport": "Vue multi-établissements et support prioritaire"
+      "premiumOffline": "Vos appareils se coordonnent sans internet"
     },
     "checkoutSuccess": "Bienvenue sur Pro ! Votre plan est actif.",
     "checkoutReceived": "Paiement reçu. Nous activons votre plan…",
@@ -70,7 +69,6 @@
         "auditLog": "Journal d'activité",
         "commissions": "Commissions",
         "attendance": "Pointage",
-        "chatbot": "Chatbot",
         "aiAssistant": "Assistant IA et MCP",
         "offline": "Appareils synchronisés sans internet"
       },
@@ -153,7 +151,7 @@
       "current": "Votre forfait actuel",
       "features_one": "{{count}} fonction",
       "features_other": "{{count}} fonctions",
-      "enterprise": "Plusieurs établissements ? Parlez à notre équipe commerciale",
+      "enterprise": "Chaîne ou franchise ? Parlez à notre équipe commerciale",
       "endsClassic": "Votre forfait {{tier}} reste actif jusqu'au {{date}} ; ensuite, vous passez au forfait Gratuit.",
       "endsContract": "Votre forfait {{tier}} ne sera plus renouvelé à partir du {{date}}.",
       "comp": "Votre forfait {{tier}} est offert jusqu'au {{date}}.",

@@ -48,7 +48,7 @@ export default function EntrarConBoleto() {
     // Solo si ya hay uno en vuelo; si no, no se inicia nada (iniciarlo provocaría una carga en AuthProvider).
     const esperarEnVuelo = () =>
       queryClient.isFetching({ queryKey: AUTH_STATUS_QUERY_KEY }) > 0
-        ? queryClient.fetchQuery({ queryKey: AUTH_STATUS_QUERY_KEY, queryFn: getAuthStatus }).then(() => undefined, () => undefined)
+        ? queryClient.fetchQuery({ queryKey: AUTH_STATUS_QUERY_KEY, queryFn: () => getAuthStatus() }).then(() => undefined, () => undefined)
         : Promise.resolve()
     ;(canjeado.current
       ? Promise.resolve()

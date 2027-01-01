@@ -33,6 +33,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -40,10 +41,11 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
 import { useVenueDateTime } from '@/utils/datetime'
 import reservationService from '@/services/reservation.service'
+import { useContacto } from '@/components/ContactoOculto'
 import { customerService } from '@/services/customer.service'
 import { getProducts } from '@/services/menu.service'
 import { teamService } from '@/services/team.service'
-import { ProductType } from '@/types'
+import { ProductType, VenueType } from '@/types'
 import type { AvailableSlot } from '@/types/reservation'
 import CustomerForm from '@/pages/Customers/components/CustomerForm'
 import { ServiceTypeSelectorDialog } from '@/pages/Menu/Services/ServiceTypeSelectorDialog'
@@ -195,6 +197,9 @@ export function CreateReservationForm({
   const { llave } = useLlaveDeLaVentana(true)
   const conCandado = useCandado()
   const { can } = useAccess()
+  // El permiso con que el SERVIDOR deja dar de alta un servicio: quien sólo agenda no llena un formulario que le van a negar (hz:0e9fdf20:D25). El
+  // mismo que «Crear servicio» en Servicios: un servicio no lleva inventario (hz:nube0000:na678329).
+  const puedeCrearServicio = can('menu:create')
   /** `null`: el interruptor «Pedir anticipo» está apagado. */
   const [anticipo, setAnticipo] = useState<AnticipoCapturado | null>(null)
   const importeDelAnticipo = useRef<HTMLInputElement>(null)
@@ -274,7 +279,7 @@ export function CreateReservationForm({
   const { data: customerGroupsData } = useQuery({
     queryKey: ['customer-groups', venueId],
     queryFn: () => customerService.getCustomerGroups(venueId!, {}),
-    enabled: !!venueId,
+    enabled: !!venueId && can('customer-groups:read'),
     staleTime: 60_000,
   })
 
@@ -353,14 +358,16 @@ export function CreateReservationForm({
     staleTime: 30_000,
   })
 
+  const { ambosOcultos, correo, telefono, nombre, nombreRepetido } = useContacto()
   const customerItems = useMemo<SearchComboboxItem[]>(() => {
     const allCustomers = customersPages?.pages.flatMap(p => p.data) ?? []
     return allCustomers.map(c => ({
       id: c.id,
-      label: [c.firstName, c.lastName].filter(Boolean).join(' ') || c.email || c.phone || 'Sin nombre',
-      description: [c.phone, c.email].filter(Boolean).join(' · ') || undefined,
+      label: nombre(c) || 'Sin nombre',
+      description: ambosOcultos(c) || [telefono(c), correo(c)].filter(Boolean).join(' · ') || undefined,
+      note: nombreRepetido(c),
     }))
-  }, [customersPages])
+  }, [customersPages, ambosOcultos, correo, telefono, nombre, nombreRepetido])
 
   // Fetch availability for selected date
   const horaDe = (slot: AvailableSlot) => DateTime.fromISO(slot.startsAt, { zone: 'utc' }).setZone(venueTimezone).toFormat('HH:mm')
@@ -408,12 +415,15 @@ export function CreateReservationForm({
   // Se ofrecen las que faltan; una que ya pasó se elige en «Hora» (quien llegó sin cita).
   const horariosPorTocar = availableSlots.filter(slot => slot === selectedSlot || DateTime.fromISO(slot.startsAt) > DateTime.now())
   const mesasDeLaHora = (selectedSlot?.availableTables ?? []).filter(table => table.capacity >= Number(watchPartySize || 1))
+  // hz:49549896:D1: el masaje o la clase de un hotel no necesita una mesa de su restaurante. En un restaurante sí la trae puesta: ahí la
+  // «Reservación» se vende como cita.
+  const empiezaSinMesa = venue?.type === VenueType.HOTEL_RESTAURANT && (isAppointmentProduct || selectedProduct?.type === ProductType.CLASS)
   // Sin escoger, la primera libre. La escogida que ya no está libre no se cambia por otra: se dice.
   const mesaElegida = enDuda
     ? enDuda.mesa
     : mesaPedida === 'ninguna'
       ? null
-      : ((mesaPedida ? mesasDeLaHora.find(table => table.id === mesaPedida.id) : mesasDeLaHora[0]) ?? null)
+      : ((mesaPedida ? mesasDeLaHora.find(table => table.id === mesaPedida.id) : empiezaSinMesa ? null : mesasDeLaHora[0]) ?? null)
   // La mandada se enseña aunque la lista ya no la traiga.
   const mesasAElegir =
     mesaElegida && !mesasDeLaHora.some(table => table.id === mesaElegida.id) ? [mesaElegida, ...mesasDeLaHora] : mesasDeLaHora
@@ -426,11 +436,12 @@ export function CreateReservationForm({
     await queryClient.invalidateQueries({ queryKey: ['reservation-availability', venueId] })
   }
   const mesaPerdida = mesaPedida && mesaPedida !== 'ninguna' && !mesaElegida ? mesaPedida : null
-  const sinMesa = mesaElegida
-    ? ''
-    : mesaPerdida || (availableSlots.length === 0 ? mesa.esComida : availableSlots.some(slot => slot.availableTables.length > 0))
-      ? ` ${t('form.savedWithoutTable', { table: mesa.palabra.toLowerCase() })}`
-      : ''
+  const sinMesa =
+    mesaElegida || (empiezaSinMesa && !mesaPedida)
+      ? ''
+      : mesaPerdida || (availableSlots.length === 0 ? mesa.esComida : availableSlots.some(slot => slot.availableTables.length > 0))
+        ? ` ${t('form.savedWithoutTable', { table: mesa.palabra.toLowerCase() })}`
+        : ''
   const avisoDeMesa =
     selectedSlot && listaAlDia && mesaPerdida ? t('form.tableNotFree', { table: mesa.nombre(mesaPerdida.number) }) + sinMesa : ''
   const avisoDeHora =
@@ -479,8 +490,8 @@ export function CreateReservationForm({
       const dudosa = esRespuestaDudosa(error)
       if (dudosa) queryClient.setQueryData(claveDeDuda(venueId, id), true)
       const title = dudosa
-        ? t('form.prepaymentUnknown')
-        : t('form.prepaymentFailed', { reason: error.response.data?.message || t('toasts.error') })
+        ? t('form.prepaymentUnknown', { context: mesa.contexto })
+        : t('form.prepaymentFailed', { context: mesa.contexto, reason: error.response.data?.message || t('toasts.error') })
       return { aviso: { title, variant: 'destructive' as const }, faltaVerlo: true }
     }
   }
@@ -661,6 +672,7 @@ export function CreateReservationForm({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8">
+      <NoCerrarMientras guarda={guardando} />
       {/* ─── LEFT COLUMN: Main form ─── */}
       <div className="space-y-8">
         {/* Cliente */}
@@ -722,12 +734,14 @@ export function CreateReservationForm({
           ) : bookableProducts.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border p-4 text-center space-y-2">
               <p className="text-sm text-muted-foreground">
-                {t('form.noServicesAvailable', { defaultValue: 'No hay servicios creados. Puedes crear uno en MenuMaker.' })}
+                {t(puedeCrearServicio ? 'form.noServicesAvailable' : 'form.noServicesAskManager')}
               </p>
-              <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setShowServiceTypeSelector(true)}>
-                <Plus className="h-3.5 w-3.5" />
-                {t('form.createService', { defaultValue: 'Crear servicio' })}
-              </Button>
+              {puedeCrearServicio && (
+                <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setShowServiceTypeSelector(true)}>
+                  <Plus className="h-3.5 w-3.5" />
+                  {t('form.createService', { defaultValue: 'Crear servicio' })}
+                </Button>
+              )}
             </div>
           ) : selectedProduct ? (
             <div className="flex items-center gap-3 h-12 px-4 rounded-lg border border-input">
@@ -759,7 +773,7 @@ export function CreateReservationForm({
                 if (elegido?.duration ?? elegido?.durationMinutes) setDuracionAMano(false)
                 setProductSearch('')
               }}
-              onCreateNew={() => setShowServiceTypeSelector(true)}
+              onCreateNew={puedeCrearServicio ? () => setShowServiceTypeSelector(true) : undefined}
               createNewLabel={() => t('form.createService', { defaultValue: 'Crear servicio' })}
             />
           )}
@@ -1186,6 +1200,7 @@ export function CreateReservationForm({
 
 export default function CreateReservation() {
   const { t } = useTranslation('reservations')
+  const { contexto } = useMesaDelGiro()
   const { fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
   const submitRef = useMemo<MutableRefObject<(() => void) | null>>(() => ({ current: null }), [])
@@ -1198,7 +1213,7 @@ export default function CreateReservation() {
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold">{t('form.createTitle', { defaultValue: 'Crear cita' })}</h1>
+          <h1 className="text-2xl font-bold">{t('form.createTitle', { context: contexto })}</h1>
         </div>
         <BotonGuardarReserva submitRef={submitRef} />
       </div>

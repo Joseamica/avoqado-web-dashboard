@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { useCallback, useRef, useState } from 'react'
 
 /**
@@ -28,6 +29,12 @@ export const quedoEnDuda = (err: unknown): boolean => {
   const status = (err as { response?: { status?: unknown } } | null)?.response?.status
   return typeof status !== 'number' || status >= 500 || sigueEnCurso(err)
 }
+
+/** Se venció el plazo o se cortó: la pantalla no dice que falló (hz:fefe1a4f:D4). Un `Error` nuestro, con su propio texto, no entra. */
+export const noSeSupo = (err: unknown) => isAxiosError(err) && quedoEnDuda(err)
+
+/** 409: otra persona lo cambió, o reemplazó la regla, mientras estaba abierto. No se guardó nada. */
+export const yaCambio = (err: unknown) => ['CAMBIO_MIENTRAS_EDITABAS', 'ESQUEMA_YA_INACTIVO'].includes(codigoDelError(err) as string)
 
 const REINTENTOS_EN_CURSO = 3
 const ESPERA_EN_CURSO_MS = 1500

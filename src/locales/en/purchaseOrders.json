@@ -167,6 +167,31 @@
     "checkLine": "Check the quantity and price on line {{n}}",
     "invalidFees": "Check the tax and commission: between 0 and 100%, no commas, with a decimal point"
   },
+  "correo": {
+    "mandarPorCorreo": "Send by email",
+    "pregunta": "Email this order to {{proveedor}}?",
+    "detalle": "We'll send it to {{correo}} with this order's items and prices.",
+    "mandar": "Send",
+    "ahoraNo": "Not now",
+    "enviado": "Email sent to {{correo}}",
+    "noSalio": "The email to {{correo}} did not go out",
+    "enDuda": "We don't know if the email to {{correo}} went out",
+    "yaMandado": "It had already been sent to {{correo}}",
+    "ninguno": "No email on record for this order.",
+    "enCamino": "Sending the email to {{correo}}…",
+    "tituloEnDuda": "The email was not confirmed",
+    "tituloNoSalio": "The email could not be sent",
+    "tituloYaEstaba": "No other email was sent",
+    "yaEstaba": "See how the last one ended, next to the supplier.",
+    "sinConfirmar": "We couldn't confirm whether the email went out. Tap “Retry”: if it already arrived, we won't send another.",
+    "primeroEnDuda": "We couldn't confirm whether the email from your first attempt went out.",
+    "sinInternet": "No internet: the email was not sent. Tap “Retry” when you're back online.",
+    "sinInternetEnDuda": "No internet to confirm it. The email may have gone out: tap “Retry” when you’re back online and, if they already got it, no second one is sent.",
+    "noSePudo": "The email could not be sent. Try again in a moment.",
+    "cambio": "The order or the supplier's email changed. Review it and tap “Send by email” again.",
+    "SIN_CORREO": "The supplier has no email. Add one under Suppliers to send the order.",
+    "PROVEEDOR_INACTIVO": "The supplier is inactive: the order can't be sent."
+  },
   "details": {
     "title": "Order Details",
     "orderInfo": "Order Information",
@@ -216,7 +241,6 @@
     "generatingPDF": "Generating PDF…",
     "saveAsCSV": "Save as CSV file",
     "csvDownloaded": "CSV downloaded",
-    "sendEmail": "Send as email",
     "cancelOrder": "Cancel order",
     "printLabels": "Print labels",
     "printLabelsComingSoon": "Label printing functionality coming soon",
@@ -289,9 +313,11 @@
     "cancelSuccess": "Order cancelled successfully",
     "cancelError": "Error cancelling order",
     "approveError": "Error approving order",
-    "sendSuccess": "Order sent to supplier successfully",
+    "sendSuccess": "Order sent. Next to the supplier you’ll see whether the email went out.",
+    "sendWithoutEmail": "Order marked as sent. No email went out: the supplier has no email on file or is inactive. Let them know yourself.",
     "sendError": "Error sending order",
     "confirmSuccess": "Order confirmed successfully",
+    "statusUnconfirmed": "We couldn’t confirm the change. Check your connection: you’ll see here how the order ended up.",
     "confirmError": "Error confirming order",
     "shipSuccess": "Order marked as shipped successfully",
     "shipError": "Error marking order as shipped",
@@ -375,6 +401,7 @@
     "labelDetails": "Label Details",
     "details": {
       "itemName": "Item Name",
+      "variantName": "Variant Name",
       "price": "Price",
       "unitAbbr": "Unit Abbreviation"
     },
@@ -410,7 +437,7 @@
     "createDuplicateAnyway": "Yes, create another",
     "savedOrderDeleted": "The order you saved was later deleted. Check the list.",
     "operationConflict": "This form was already saved with different data. Open it again.",
-    "detailReloadFailed": "We couldn’t refresh the order. Retry to enable Edit and Edit fees.",
+    "detailReloadFailed": "We couldn’t refresh the order. Retry so you can change it.",
     "loadingOrderForEdit": "Loading the current order…",
     "couldNotReadCurrentOrder": "We couldn’t load the current order.",
     "orderCanNoLongerBeEdited": "This order can no longer be edited",
@@ -470,7 +497,7 @@
     },
     "step6": {
       "title": "Save or submit",
-      "description": "<b>Save as draft</b>: the order is ready but not yet approved.<br/><b>Create order</b>: sends it to the approval flow (if applicable) or makes it ready to send to the supplier.<br/><br/>⚠️ <b>Inventory updates on receive</b>, not on creation."
+      "description": "<b>Save as Draft</b>: you keep it for later and your supplier gets nothing.<br/><b>Create Order</b>: it is confirmed and, if your supplier has an email, it is emailed to them.<br/><br/>⚠️ <b>Inventory updates on receive</b>, not on creation."
     },
     "complete": {
       "title": "🎉 You know how to order stock!",
@@ -607,7 +634,8 @@
     "cancelHelp": "This order will be removed from reminders and the supplier will not receive this email.",
     "cancelReason": "Automatic draft cancelled before sending",
     "page_one": "Page {{page}} of {{pages}} · {{count}} order",
-    "page_other": "Page {{page}} of {{pages}} · {{count}} orders"
+    "page_other": "Page {{page}} of {{pages}} · {{count}} orders",
+    "needsCosts": "Sending it to the supplier needs to see costs. Ask a manager."
   },
   "closeRemaining": {
     "title": "Close what is missing",
@@ -629,6 +657,7 @@
     "done": "Done: the order now totals {{total}}.",
     "closedColumn": "Closed quantity",
     "discardedNote": "Anything marked Damaged or Won't be processed is closed too and stops counting in the total.",
-    "offline": "No connection: the closing wasn't sent. Try again."
+    "offline": "No connection: the closing wasn't sent. Try again.",
+    "doneNoAmount": "Done: the order now has only what arrived."
   }
 }

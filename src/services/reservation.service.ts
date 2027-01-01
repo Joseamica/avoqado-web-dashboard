@@ -1,7 +1,9 @@
 import api from '@/api'
-import { llaveNueva } from '@/lib/llaveDeEnvio'
+import { conLlave } from '@/lib/llaveDeEnvio'
+import type { ConfigDeLectura } from '@/lib/reintentoSinPermiso'
 import { PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type {
+  DepositAnswer,
   EnvioPorWhatsApp,
   PaginatedReservationsResponse,
   Reservation,
@@ -18,7 +20,16 @@ import type {
   UndoCheckInResult,
   UndoNoShowPlan,
   UndoNoShowResult,
+  DaySchedule,
+  SpecialDate,
+  SpecialDatesResult,
 } from '@/types/reservation'
+
+/** De una fecha a otra, el mismo horario. */
+export interface DateRangeOfHours extends Partial<DaySchedule> {
+  from: string
+  to?: string
+}
 
 // Query parameters
 export interface ReservationQueryParams {
@@ -49,9 +60,6 @@ export interface AvailabilityQueryParams {
   windowSemantics?: 'base'
   reservationId?: string
 }
-
-/** hz:0e9fdf20:D1: cada toque sobre el anticipo lleva su propia llave: con la misma, un envío fallido se repetiría 24 h. */
-const conLlave = () => ({ ...PLAZO_DE_UN_CAMBIO, headers: { 'Idempotency-Key': llaveNueva() } })
 
 export const reservationService = {
   // ==================== RESERVATIONS ====================
@@ -98,16 +106,24 @@ export const reservationService = {
   },
 
   async updateReservation(venueId: string, id: string, data: UpdateReservationRequest): Promise<Reservation> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, data)
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, data, PLAZO_DE_UN_CAMBIO)
     return response.data
   },
 
   // hz:ea4f509b:D2 (r13): con plazo y sin el reenvío automático de `api.ts`. Una respuesta dudosa la enseña la ficha
   // (`esRespuestaDudosa`); si RECEPCIÓN la repite, el SERVIDOR contesta «ya estaba cancelada».
-  async cancelReservation(venueId: string, id: string, reason?: string): Promise<Reservation> {
+  // hz:0e9fdf20:D4: con `deposit` (qué se hace con lo que ya pagó) lleva además su llave y la hora que enseñaba la pantalla
+  // (`expectedStartsAt`): si a la cita la reagendaron, 409 APPOINTMENT_TIME_CHANGED y no cambia nada.
+  async cancelReservation(
+    venueId: string,
+    id: string,
+    reason?: string,
+    deposit?: DepositAnswer,
+    expectedStartsAt?: string,
+  ): Promise<Reservation> {
     const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/reservations/${id}`, {
-      data: reason ? { reason } : undefined,
-      ...PLAZO_DE_UN_CAMBIO,
+      data: reason || deposit ? { reason, deposit, expectedStartsAt } : undefined,
+      ...(deposit ? conLlave() : PLAZO_DE_UN_CAMBIO),
     })
     return response.data
   },
@@ -145,10 +161,18 @@ export const reservationService = {
     return response.data
   },
 
-  async markNoShow(venueId: string, id: string, answersDepositQuestion?: true): Promise<Reservation> {
+  /** `deposit`: qué se hace con lo que ya pagó (hz:0e9fdf20:D4). Sobre una que ya está en «No se presentó», contesta sólo eso; esa ya no
+   * cambia de hora. Al marcarla lleva `expectedStartsAt`, como al cancelar. */
+  async markNoShow(
+    venueId: string,
+    id: string,
+    answersDepositQuestion?: true,
+    deposit?: 'REFUND' | 'KEEP',
+    expectedStartsAt?: string,
+  ): Promise<Reservation> {
     const url = `/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show`
-    const response = await (answersDepositQuestion
-      ? api.post(url, { answersDepositQuestion }, conLlave())
+    const response = await (answersDepositQuestion || deposit
+      ? api.post(url, { answersDepositQuestion, deposit, expectedStartsAt }, conLlave())
       : api.post(url, undefined, PLAZO_DE_UN_CAMBIO))
     return response.data
   },
@@ -194,6 +218,12 @@ export const reservationService = {
     return response.data
   },
 
+  /** hz:0e9fdf20:D4: el negocio se queda con lo que pagó quien no vino o canceló. */
+  async keepDeposit(venueId: string, id: string): Promise<{ reservation: Reservation }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/deposit-request/keep`, undefined, conLlave())
+    return response.data
+  },
+
   // D4 «Sí llegó»: vista previa (no escribe), deshacer y «Marcar resuelto». Permiso `reservations:update`.
   async previewUndoNoShow(venueId: string, id: string): Promise<{ plan: UndoNoShowPlan }> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/no-show/undo`, {
@@ -227,6 +257,12 @@ export const reservationService = {
     // hz:ea4f509b:D2: cancela la vieja y reserva la nueva en un paso; responde la reserva NUEVA. Plazo y sin reenvío: como en
     // cancelReservation (si RECEPCIÓN lo repite y ya había quedado, el SERVIDOR contesta RESERVATION_CHANGED).
     const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/reschedule-class`, data, PLAZO_DE_UN_CAMBIO)
+    return response.data
+  },
+
+  /** hz:02940462:D1: otro lugar en la MISMA clase. Pedir el que ya tiene contesta igual que la primera vez: repetirlo no hace daño. */
+  async changeSpots(venueId: string, id: string, data: { spotIds: string[]; previousSpotIds: string[] }): Promise<{ spotIds: string[] }> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/${id}/spots`, data, PLAZO_DE_UN_CAMBIO)
     return response.data
   },
 
@@ -324,6 +360,35 @@ export const reservationService = {
     return response.data
   },
 
+  // El horario de un solo día (o de `from` a `to`). Repetir el mismo guardado deja lo mismo.
+  async getSpecialDates(venueId: string): Promise<{ specialDates: SpecialDate[] }> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates`, { timeout: 15_000 })
+    return response.data
+  },
+
+  /** Lo que contestaría al guardar (o al quitar, con `remove`), sin guardar nada. */
+  async previewSpecialDates(
+    venueId: string,
+    data: DateRangeOfHours & { remove?: boolean },
+    signal?: AbortSignal,
+  ): Promise<SpecialDatesResult> {
+    const response = await api.post(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates/preview`, data, {
+      timeout: 15_000,
+      signal,
+    })
+    return response.data
+  },
+
+  async setSpecialDates(venueId: string, data: DateRangeOfHours & { version: string }): Promise<SpecialDatesResult> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates`, data)
+    return response.data
+  },
+
+  async removeSpecialDates(venueId: string, params: { from: string; to?: string; version: string }): Promise<SpecialDatesResult> {
+    const response = await api.delete(`/api/v1/dashboard/venues/${venueId}/reservations/special-dates`, { params })
+    return response.data
+  },
+
   async getStaffSchedule(venueId: string, staffVenueId: string): Promise<StaffScheduleResult> {
     const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/staff/${staffVenueId}/schedule`)
     return response.data
@@ -334,13 +399,20 @@ export const reservationService = {
     return response.data
   },
 
-  async getProductStaff(venueId: string, productId: string): Promise<ProductStaffResult> {
-    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, { timeout: 15_000 })
+  async getProductStaff(venueId: string, productId: string, config?: Partial<ConfigDeLectura>): Promise<ProductStaffResult> {
+    const response = await api.get(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, {
+      timeout: 15_000,
+      ...config,
+    })
     return response.data
   },
 
-  async replaceProductStaff(venueId: string, productId: string, staffVenueIds: string[]): Promise<ProductStaffResult> {
-    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, { staffVenueIds })
+  /** `vistos`: la lista que se veía al guardar; si ya cambió, el SERVIDOR no la pisa y contesta 409. */
+  async replaceProductStaff(venueId: string, productId: string, staffVenueIds: string[], vistos: string[]): Promise<ProductStaffResult> {
+    const response = await api.put(`/api/v1/dashboard/venues/${venueId}/reservations/products/${productId}/staff`, {
+      staffVenueIds,
+      expectedStaffVenueIds: vistos,
+    })
     return response.data
   },
 }

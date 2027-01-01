@@ -16,8 +16,8 @@
  *    excluyendo los reembolsos, que ya tienen su pestaña.
  *  - «Pendientes»: antes PENDING|PARTIAL (PARTIAL no existe); ahora PENDING|PROCESSING.
  *    El listado excluye PENDING, así que en la práctica es PROCESSING.
- * `paymentTabOfRow` aplica la MISMA regla a las filas cargadas en la tabla, para que la
- * pestaña y la tabla nunca se contradigan.
+ * La tabla y su archivo piden la pestaña al SERVIDOR (`statusTab`), que tiene la misma regla
+ * (`paymentsClientSqlScope`, hz:fe08a09c:D1): si cambias una, cambia la otra.
  */
 
 export interface PaymentSummaryGroup {
@@ -31,7 +31,7 @@ export interface PaymentSummaryGroup {
 export interface PaymentsSummaryData {
   /** Sólo con los filtros del servidor (fechas, cuentas, métodos, orígenes, personal, búsqueda). */
   groups: PaymentSummaryGroup[]
-  /** Además con los filtros del navegador (subtotal, propina, total, internacional, marca). */
+  /** Además con `PaymentClientFilters` (subtotal, propina, total, internacional, marca). */
   filteredGroups: PaymentSummaryGroup[]
   total: number
   filteredTotal: number
@@ -48,6 +48,12 @@ export function paymentTabOfRow(row: { status?: string | null; type?: string | n
   if (row.status === 'PENDING' || row.status === 'PROCESSING') return 'pending'
   return 'other'
 }
+
+/**
+ * hz:2949dded:D4 · Un cobro o un reembolso que falló se ve y se cuenta, pero no suma ni resta en ninguna parte: no se completó. Las tarjetas,
+ * el renglón, la barra de abajo y el detalle preguntan aquí; el SERVIDOR hace lo mismo en `payments_by_device`.
+ */
+export const fallo = (row: { status?: string | null }): boolean => row.status === 'FAILED'
 
 export function paymentRowMatchesTab(row: { status?: string | null; type?: string | null }, tab: string): boolean {
   if (tab === 'all') return true
@@ -79,6 +85,7 @@ export function paymentCardsForTab(groups: PaymentSummaryGroup[] | undefined, ta
   for (const g of groups ?? []) {
     if (!paymentRowMatchesTab(g, tab)) continue
     count += g.count
+    if (fallo(g)) continue
     totalCollected += g.amount + g.tipAmount
     netSales += g.amount
   }

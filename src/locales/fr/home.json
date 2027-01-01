@@ -336,7 +336,7 @@
         },
         "team": {
           "title": "Invitez votre équipe",
-          "description": "Ajoutez serveurs, cuisiniers ou gérants et attribuez des autorisations par rôle."
+          "description": "Ajoutez les membres de votre équipe et attribuez des autorisations par rôle."
         },
         "tpv": {
           "title": "Enregistrez vos terminaux (TPV)",
@@ -389,6 +389,16 @@
         "discounts": "Articles offerts et remises",
         "tips": "Pourboires"
       }
+    },
+    "ventasDeHoy": {
+      "title": "Ventes du jour",
+      "leido": "{{dia}} · lu à {{hora}}",
+      "actualizar": "Actualiser",
+      "actualizando": "Actualisation…",
+      "cobrado": "Encaissé",
+      "cobradoNota": "Pourboires inclus, remboursements déduits.",
+      "cobros": "Encaissements",
+      "reembolsos": "Remboursements"
     },
     "datePicker": {
       "label": "Date",

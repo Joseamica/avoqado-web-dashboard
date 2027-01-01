@@ -14,6 +14,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { CerrarVentana, ContenidoDeVentana, RaizDeVentana } from './no-cerrar-mientras'
 import { cn } from '@/lib/utils'
 
 interface FullScreenModalProps {
@@ -63,10 +64,10 @@ export function FullScreenModal({
 }: FullScreenModalProps) {
   const { t } = useTranslation()
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+    <RaizDeVentana open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-card" />
-        <DialogPrimitive.Content
+        <ContenidoDeVentana
           className={cn(
             'fixed inset-0 z-50 flex flex-col bg-card',
             // Animation: slide up from bottom on open, slide down on close
@@ -88,19 +89,18 @@ export function FullScreenModal({
           {/* Header */}
           <header className="sticky top-0 z-10 flex h-16 items-center justify-between bg-card px-4 border-b border-border/30">
             {/* Left - Close button */}
-            <DialogPrimitive.Close asChild>
+            <CerrarVentana asChild disabled={closeDisabled}>
               <Button
                 variant="secondary"
                 size="icon"
                 className="h-12 w-12 shrink-0 rounded-full"
                 data-tour="bundle-editor-close"
                 data-testid={closeButtonTestId}
-                disabled={closeDisabled}
               >
                 <X className="h-6 w-6" />
                 <span className="sr-only">{t('common:close')}</span>
               </Button>
-            </DialogPrimitive.Close>
+            </CerrarVentana>
 
             {/* Center - Title. En un celular (< sm) va junto a la X, en el flujo y recortado con «…»: centrado encima del header se
                 encimaba con las acciones (a 375 px, «Exportar historial» quedaba debajo del botón «Exportar», 12-nov). Desde sm, centrado. */}
@@ -134,9 +134,9 @@ export function FullScreenModal({
           <main data-fsm-content="" className={cn('flex-1 overflow-y-auto', contentClassName)}>
             {children}
           </main>
-        </DialogPrimitive.Content>
+        </ContenidoDeVentana>
       </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    </RaizDeVentana>
   )
 }
 

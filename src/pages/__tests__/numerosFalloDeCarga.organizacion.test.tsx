@@ -5,10 +5,9 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import OrganizationDashboard from '../Organization/OrganizationDashboard'
 import OrgManagersDashboard from '../organizations/ManagersDashboard/ManagersDashboard'
 import SalesDetail from '../organizations/SalesDetail/SalesDetail'
 import SalesExecutive from '../organizations/SalesExecutive/SalesExecutive'
@@ -67,9 +66,6 @@ vi.mock('recharts', async importOriginal => ({
   ...(await importOriginal<typeof import('recharts')>()),
   ResponsiveContainer: ({ children }: { children: ReactNode }) => <div data-testid="grafica">{children}</div>,
 }))
-vi.mock('../Organization/components/OrgRevenueTrendsChart', () => ({ OrgRevenueTrendsChart: ({ isLoading }: { isLoading: boolean }) => (isLoading ? null : <div>grafica de tendencia</div>) }))
-vi.mock('../Organization/components/TopVenuesRanking', () => ({ TopVenuesRanking: () => null }))
-vi.mock('../Organization/components/TopItemsTable', () => ({ TopItemsTable: ({ isLoading }: { isLoading: boolean }) => (isLoading ? null : <div>tabla de productos</div>) }))
 
 Element.prototype.hasPointerCapture = () => false
 Element.prototype.setPointerCapture = () => {}
@@ -79,22 +75,7 @@ Element.prototype.scrollIntoView = () => {}
 vi.setConfig({ testTimeout: 30_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
-const enRuta = (ruta: string, patron: string, elemento: ReactElement) => (
-  <MemoryRouter initialEntries={[ruta]}>
-    <Routes>
-      <Route path={patron} element={elemento} />
-    </Routes>
-  </MemoryRouter>
-)
-const raiz = (elemento: ReactElement) => enRuta('/', '/', elemento)
-
-const PESOS_EN_CERO = /\$\s?0(\.00)?(?![\d,])/
-
-const OVERVIEW = [
-  /analytics\/enhanced-overview/,
-  { name: 'Mi organización', totalRevenue: 0, totalOrders: 0, averageTicketSize: 0, totalPayments: 0, venueCount: 0, changes: {}, venues: [], topVenues: [] },
-] as [RegExp, unknown]
-const ORG: [RegExp, unknown][] = [OVERVIEW, [/analytics\/revenue-trends/, { series: [] }], [/analytics\/top-items/, []]]
+const raiz = (elemento: ReactElement) => <MemoryRouter>{elemento}</MemoryRouter>
 
 const RESUMEN = [/sale-verifications\/summary/, { data: { totalCount: 0, completedCount: 0, pendingCount: 0, failedCount: 0, rejectedCount: 0, totalRevenue: 0, confirmedRevenue: 0 } }] as [RegExp, unknown]
 const DETALLE: [RegExp, unknown][] = [RESUMEN, [/sale-verifications(\?|$)/, { success: true, data: [], pagination: { totalPages: 1, totalCount: 0 } }]]
@@ -150,9 +131,6 @@ type Caso = {
 }
 
 const CASOS: Caso[] = [
-  { nombre: 'organización: resumen', pantalla: () => enRuta('/o/o1', '/o/:orgId', <OrganizationDashboard />), lecturas: ORG, caida: /enhanced-overview/, cero: PESOS_EN_CERO, sigue: /tabla de productos/ },
-  { nombre: 'organización: tendencia', pantalla: () => enRuta('/o/o1', '/o/:orgId', <OrganizationDashboard />), lecturas: ORG, caida: /revenue-trends/, cero: /grafica de tendencia/, sigue: /\$0\.00/ },
-  { nombre: 'organización: productos', pantalla: () => enRuta('/o/o1', '/o/:orgId', <OrganizationDashboard />), lecturas: ORG, caida: /top-items/, cero: /tabla de productos/, sigue: /\$0\.00/ },
   { nombre: 'detalle de ventas: resumen', pantalla: () => raiz(<SalesDetail />), lecturas: DETALLE, caida: /sale-verifications\/summary/, cero: /Total ventas0/, sigue: /No hay ventas que coincidan/ },
   { nombre: 'detalle de ventas: lista', pantalla: () => raiz(<SalesDetail />), lecturas: DETALLE, caida: /sale-verifications(\?|$)/, cero: /No hay ventas que coincidan/, sigue: /Total ventas/ },
   { nombre: 'ventas ejecutivo: resumen', pantalla: () => raiz(<SalesExecutive />), lecturas: EJECUTIVO, caida: /sale-verifications\/summary/, cero: /Total aprobadas0/, sigue: /Ventas Totales por Mes/ },
@@ -183,7 +161,6 @@ beforeEach(() => {
   m.caida = null
   m.colgada = null
   m.movil = false
-  m.auth.user.role = 'SUPERADMIN'
 })
 afterEach(() => {
   cleanup()
@@ -233,15 +210,6 @@ describe.each(CASOS)('$nombre', ({ pantalla, lecturas, caida, cero, sigue }) => 
 })
 
 describe('casos sueltos', () => {
-  it('organización sin permiso: la consulta nunca corre y no hay un $0 eterno ni un esqueleto eterno', async () => {
-    m.lecturas = ORG
-    m.auth.user.role = 'MANAGER'
-    pintar(enRuta('/o/o1', '/o/:orgId', <OrganizationDashboard />))
-    await screen.findByText('dashboard.selectPeriod', {}, { timeout: 2000 }).catch(() => undefined)
-    expect(seVe(PESOS_EN_CERO)).toBe(false)
-    expect(document.querySelector('.animate-pulse')).toBeNull()
-  })
-
   it('detalle de ventas en el celular: la lista caída avisa, no dice «no hay ventas»', async () => {
     m.movil = true
     m.lecturas = DETALLE

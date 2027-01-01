@@ -73,18 +73,34 @@ const RECURSOS_EXCLUIDOS = new Set([
   // sigue conociendo los nombres (nunca se quitan) y lo que un puesto ya tenga guardado se conserva.
   'platform-billing', // la facturación de Avoqado: sus rutas exigen SUPERADMIN
   'tpv-customers', // ninguna ruta lo pide: los clientes de la terminal van con `customers:*`
+  'products', // crear, ver, editar y borrar productos es `menu:*`, también para la IA conectada (hz:828283a6:D8 y hz:125405d5:D1)
+  'tpv-devices', // ninguna ruta ni app pide `tpv-devices:manage` (hz:828283a6:D8)
 ])
 const PERMISOS_EXCLUIDOS = new Set([
   'serialized-inventory:change-category',
   // Tokens del asistente viejo del panel (legacy): sus rutas piden dueño o administrador, no este permiso (hz:1e91f553:D1).
   'billing:tokens:read',
   'billing:tokens:purchase',
+  // Nadie lo revisa: apagarlo no quitaba los tickets. Los manda quien puede ver el pago, `payments:read` (founder, 25-dic, hz:828283a6:D2 y D3).
+  'tpv-payments:send-receipt',
+  // Ninguna ruta ni app los revisa: apagarlos no quitaba nada (hz:828283a6:D8). Entre paréntesis, la casilla que sí manda.
+  'features:update', // contratar o quitar funciones (`billing:subscriptions:manage`)
+  'loyalty:create', // (`loyalty:update`)
+  'loyalty:delete', // (`loyalty:update`)
+  'settlements:simulate', // (`settlements:read`)
+  'teams:create', // (`teams:invite`)
+  'tpv-floor-elements:read', // el plano lo ve quien entra a la terminal
+  'tpv-orders:void', // (`orders:void`); sólo la miraba «Órdenes» de las terminales viejas, legacy
+  'tpv-products:read', // (`menu:read`)
+  'tpv-reports:export', // la terminal no exporta reportes
+  'tpv-tables:assign', // (`tables:update`)
 ])
 
 /**
  * Curación: cómo se agrupa el catálogo para que la pantalla se lea.
  *
- * Cada entrada es `[CLAVE_DE_CATEGORIA, [recursos del servidor], 'etiqueta de respaldo']`.
+ * Cada entrada es `[CLAVE_DE_CATEGORIA, [recursos del servidor], 'etiqueta de respaldo']`. En vez de un recurso puede ir UN permiso
+ * (`'inventory:org-manage'`): sale de la categoría de su recurso y va en ésta.
  * La etiqueta de respaldo sólo se usa si falta la traducción
  * (`rolePermissions.categories.<clave en minúsculas>`); el texto que ve el usuario
  * sale de i18n.
@@ -99,12 +115,12 @@ const CURACION = {
     ['REPORTS', ['reports'], 'Reports'],
     ['SETTLEMENTS', ['settlements'], 'Settlements'],
     ['ACCOUNTING', ['accounting'], 'Contabilidad'],
-    ['CASH_OUT', ['cash-out'], 'Retiros de efectivo'],
+    // Retiro de comisiones de promotores (función de un módulo); sacar dinero de la caja es `cash-drawer:pay-out` (hz:99e19f75:D27).
+    ['CASH_OUT', ['cash-out'], 'Retiros de comisiones'],
     ['ACTIVITY', ['activity'], 'Activity Log'],
   ],
   'sales-orders': [
     ['MENU', ['menu'], 'Menu Management'],
-    ['PRODUCTS', ['products'], 'Products'],
     ['ORDERS', ['orders'], 'Orders'],
     ['ONLINE_ORDERS', ['online-orders'], 'Pedidos en línea'],
     ['ESTIMATES', ['estimates'], 'Cotizaciones'],
@@ -125,6 +141,8 @@ const CURACION = {
     ['CASH_MACHINE', ['cash-machine'], 'Máquina de efectivo'],
     ['TPV', ['tpv'], 'TPV Management'],
     ['INVENTORY', ['inventory'], 'Inventory'],
+    // Aparte, para que sólo la vea quien tiene su módulo (`CATEGORY_REQUIRED_MODULE` en permissionGroups.ts, hz:99e19f75:D27).
+    ['INVENTORY_ORG', ['inventory:org-manage'], 'Organization-level Inventory'],
     ['INVENTORY_TRANSFERS', ['inventory-transfers'], 'Inter-venue Transfers'],
     ['PRINTERS', ['printers'], 'Impresoras'],
     ['RECEIPT_LAYOUT', ['receipt-layout'], 'Diseño del ticket'],
@@ -174,7 +192,6 @@ const CURACION = {
   // ── Super-categorías de TPV ────────────────────────────────────────────────
   'terminal-operations': [
     ['TPV_TERMINAL', ['tpv-terminal'], 'Terminal Configuration'],
-    ['TPV_DEVICES', ['tpv-devices'], 'TPV Devices'],
     ['TPV_SHIFTS', ['tpv-shifts'], 'TPV Shifts'],
     ['TPV_KIOSK', ['tpv-kiosk'], 'Kiosk Mode'],
     ['TPV_FACTORY_RESET', ['tpv-factory-reset'], 'Factory Reset (CRITICAL)'],
@@ -224,7 +241,9 @@ if (sinCategoria.length) {
   process.exit(2)
 }
 
-const inexistentes = recursosCurados.filter(r => !porRecurso[r])
+// Una entrada con `:` es un permiso suelto que tiene su propia categoría.
+const sueltos = new Set(recursosCurados.filter(r => r.includes(':')))
+const inexistentes = recursosCurados.filter(r => (sueltos.has(r) ? !porRecurso[r.split(':')[0]]?.includes(r) : !porRecurso[r]))
 if (inexistentes.length) {
   console.error(`✖ CURACION menciona recursos que el servidor ya no tiene: ${inexistentes.join(', ')}.`)
   console.error('  Quítalos de CURACION — si no, el catálogo ofrece permisos fantasma.')
@@ -238,7 +257,8 @@ if (duplicados.length) {
 }
 
 // ── Construcción del artefacto ─────────────────────────────────────────────
-const permisosDe = recursos => recursos.flatMap(r => porRecurso[r]).filter(p => !PERMISOS_EXCLUIDOS.has(p))
+const permisosDe = recursos =>
+  recursos.flatMap(r => (sueltos.has(r) ? [r] : porRecurso[r].filter(p => !sueltos.has(p)))).filter(p => !PERMISOS_EXCLUIDOS.has(p))
 
 const categorias = Object.values(CURACION)
   .flat()

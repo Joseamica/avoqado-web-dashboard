@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/hooks/use-toast'
+import { htmlParaPegar } from '@/utils/htmlParaPegar'
 
 const ORDERING_URL = (import.meta.env.VITE_ORDERING_URL as string | undefined) || 'https://pedidos.avoqado.io'
 
@@ -26,7 +27,7 @@ const storefrontUrl = (slug: string) => `${ORDERING_URL}/${slug}`
 // El QR lleva `canal=qr` para que el pedido diga de dónde vino; la liga copiada y la vista previa no.
 const qrUrl = (url: string) => `${url}${url.includes('?') ? '&' : '?'}canal=qr`
 const widgetSnippet = (slug: string) =>
-  `<script src="https://cdn.avoqado.io/widget.js" defer></script>\n<avoqado-order venue="${slug}"></avoqado-order>`
+  htmlParaPegar(`<script src="https://cdn.avoqado.io/widget.js" defer></script>\n<avoqado-order venue="${slug}"></avoqado-order>`)
 
 /** Liga, QR (PNG del canvas, nunca un servicio externo), snippet del widget y vista previa. Sin snippet de iframe (R6). */
 export function StorefrontShareCard({ slug }: { slug: string }) {
@@ -76,8 +77,9 @@ export function StorefrontShareCard({ slug }: { slug: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          <div ref={qrWrap} className="rounded-xl border border-border p-3" style={{ backgroundColor: '#ffffff' }}>
-            <QRCodeCanvas value={qrUrl(url)} size={160} />
+          <div ref={qrWrap} className="overflow-hidden rounded-xl border border-border">
+            {/* Se ve de 184 px, pero el dibujo (lo que se baja) es grande y con su margen blanco: el de 160 salía borroso impreso (hz:15ec4b14:D23). */}
+            <QRCodeCanvas value={qrUrl(url)} size={1024} marginSize={4} style={{ width: 184, height: 184 }} />
           </div>
           <Button type="button" variant="outline" className="cursor-pointer" onClick={downloadQr}>
             <Download className="mr-2 h-4 w-4" />

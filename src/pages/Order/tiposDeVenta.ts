@@ -1,3 +1,26 @@
+import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { useTerminology } from '@/hooks/use-terminology'
+
+/** Cómo se llama el tipo de una venta: igual en la lista de Pedidos, en su detalle y en su pago (hz:0dc01bdd:D2). */
+export function useNombreDelTipo() {
+  const { t } = useTranslation('orders')
+  const { category, term } = useTerminology()
+
+  return useCallback(
+    (type?: string | null, orderNumber?: string | null): string => {
+      const tipo = (type || '').toUpperCase()
+      // Un pago rápido se guarda TAKEOUT, pero no es «Para llevar».
+      if ((orderNumber || '').startsWith('FAST-')) return t('types.FAST', { defaultValue: 'Venta sin productos' })
+      // Fuera de los giros de comida «En el local» y «Para llevar» no dicen nada: va la palabra del giro («Venta», «Cita/Orden»…).
+      if (category !== 'FOOD_SERVICE' && (tipo === 'DINE_IN' || tipo === 'TAKEOUT')) return term('order')
+      return tipo ? t(`types.${tipo}`, { defaultValue: tipo }) : '-'
+    },
+    [t, category, term],
+  )
+}
+
 // hz:ce881108:D3: fuera de los giros de comida «para comer aquí» y «para llevar» se llaman igual («Cita/Orden», «Venta»), así que
 // se ofrece una sola. En «Editar venta» se conserva la que la venta ya trae.
 export function tiposQueSeOfrecen(tipos: string[], esDeComida: boolean, actual?: string): string[] {

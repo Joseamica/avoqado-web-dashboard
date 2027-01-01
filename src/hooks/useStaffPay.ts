@@ -6,8 +6,10 @@ import { useDebounce } from './useDebounce'
 import { commissionKeys } from './useCommissions'
 import { esPayOverviewDe } from './useRh'
 import { staffPayService } from '@/services/staffPay.service'
-import type { AjusteClaseInput, AjusteManualInput, AjustePreviewQuery, CeldaDto, LiquidarInput, PreviewLiquidacionDto } from '@/types/staffPay'
+import type { AjusteClaseInput, AjusteManualInput, AjustePreviewQuery, CeldaDto, LiquidarInput, PreviewLiquidacionDto, ReportePeriodoDto } from '@/types/staffPay'
 import type { ReglasPayload } from '@/pages/StaffPay/reglas'
+import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 
 export const staffPayKeys = {
   all: (venueId: string | null) => ['staff-pay', venueId] as const,
@@ -25,6 +27,8 @@ export const staffPayKeys = {
   classDifference: (classVenueId: string | null, sessionId: string | null) => [...staffPayKeys.classPay(classVenueId, sessionId), 'difference'] as const,
 }
 const pesado = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
+/** Lo que apaga botones mientras se relee (`useConVieja`): los reintentos y el tope de 30 s son de `leerConPlazoTotal`, que un 4xx no lo repite. */
+const conPlazo = { ...pesado, retry: false } as const
 const LIMITE_LISTA = 50
 
 /** `enabled=false` para quien no tiene `staffpay:read`: el servidor respondería 403 (y con reintentos, varias veces). */
@@ -38,17 +42,20 @@ export function useStaffPayLevels(enabled = true) {
 }
 export function useStaffPayAssignments(enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useQuery({ queryKey: staffPayKeys.assignments(venueId), queryFn: () => staffPayService.assignments(venueId!), enabled: !!venueId && enabled, ...pesado })
+  const queryKey = staffPayKeys.assignments(venueId)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => staffPayService.assignments(venueId!, undefined, c)), enabled: !!venueId && enabled, ...conPlazo }), queryKey)
 }
 export function useStaffPayTables(enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useQuery({ queryKey: staffPayKeys.tables(venueId), queryFn: () => staffPayService.tables(venueId!), enabled: !!venueId && enabled, ...pesado })
+  const queryKey = staffPayKeys.tables(venueId)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => staffPayService.tables(venueId!, undefined, c)), enabled: !!venueId && enabled, ...conPlazo }), queryKey)
 }
 export function useStaffPayReport(p: { offset: number; limit: number; sede?: string; fecha?: string }, enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useQuery({
-    queryKey: [...staffPayKeys.report(venueId), p],
-    queryFn: () => staffPayService.report(venueId!, p),
+  const queryKey = [...staffPayKeys.report(venueId), p]
+  const q = useQuery<ReportePeriodoDto>({
+    queryKey,
+    queryFn: leerConPlazoTotal(c => staffPayService.report(venueId!, p, c)),
     enabled: !!venueId && enabled,
     // Paginar o filtrar DENTRO del mismo periodo conserva lo anterior; cambiar de periodo no: `periodo.estado` del anterior
     // haría que la pantalla pidiera excepciones/huérfanas/desglose de un periodo cerrado (409 PERIODO_CERRADO).
@@ -56,8 +63,9 @@ export function useStaffPayReport(p: { offset: number; limit: number; sede?: str
       const k = consultaPrevia?.queryKey
       return (k?.[k.length - 1] as typeof p | undefined)?.fecha === p.fecha ? previo : undefined
     },
-    ...pesado,
+    ...conPlazo,
   })
+  return useConVieja(q, queryKey)
 }
 /**
  * Desglose clase por clase de una persona en el periodo abierto (cursor, 50 por página). Para un periodo CERRADO el
@@ -65,14 +73,17 @@ export function useStaffPayReport(p: { offset: number; limit: number; sede?: str
  */
 export function useStaffPayDetail(staffId: string | null, sede: string | undefined, fecha?: string, enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useInfiniteQuery({
-    queryKey: [...staffPayKeys.report(venueId), 'detail', staffId, sede ?? null, fecha ?? null],
-    queryFn: ({ pageParam }) => staffPayService.staffDetail(venueId!, staffId!, { cursor: pageParam ?? undefined, limit: LIMITE_LISTA, sede, fecha }),
+  const queryKey = [...staffPayKeys.report(venueId), 'detail', staffId, sede ?? null, fecha ?? null]
+  const q = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam, signal }) =>
+      leerConPlazoTotal(c => staffPayService.staffDetail(venueId!, staffId!, { cursor: pageParam ?? undefined, limit: LIMITE_LISTA, sede, fecha }, c))({ signal }),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.nextCursor ?? undefined,
     enabled: !!venueId && !!staffId && enabled,
-    ...pesado,
+    ...conPlazo,
   })
+  return useConVieja(q, queryKey)
 }
 /** Clases del periodo que todavía no se pueden pagar (cursor, 50 por página). Periodo cerrado ⇒ `enabled=false` (409). */
 export function useStaffPayExceptions(sede: string | undefined, fecha?: string, enabled = true) {
@@ -104,14 +115,18 @@ export function useStaffPayOrphans(sede: string | undefined, fecha?: string, ena
 /** Páginas de 24 periodos; `data.items` ya viene aplanado y `hasNextPage` dice si hay más viejos («Ver periodos anteriores»). */
 export function useStaffPayPeriods(enabled = true) {
   const { venueId } = useCurrentVenue()
-  const q = useInfiniteQuery({
-    queryKey: staffPayKeys.periods(venueId),
-    queryFn: ({ pageParam }) => staffPayService.periods(venueId!, pageParam ?? undefined),
-    initialPageParam: null as string | null,
-    getNextPageParam: last => last.antesDe ?? undefined,
-    enabled: !!venueId && enabled,
-    ...pesado,
-  })
+  const queryKey = staffPayKeys.periods(venueId)
+  const q = useConVieja(
+    useInfiniteQuery({
+      queryKey,
+      queryFn: ({ pageParam, signal }) => leerConPlazoTotal(c => staffPayService.periods(venueId!, pageParam ?? undefined, c))({ signal }),
+      initialPageParam: null as string | null,
+      getNextPageParam: last => last.antesDe ?? undefined,
+      enabled: !!venueId && enabled,
+      ...conPlazo,
+    }),
+    queryKey,
+  )
   const data = useMemo(() => (q.data ? { ...q.data.pages[0], items: q.data.pages.flatMap(p => p.items) } : undefined), [q.data])
   return { ...q, data }
 }
@@ -139,16 +154,16 @@ export function useStaffReceipt(staffId: string | null, fecha: string | null, en
   const qc = useQueryClient()
   // `sede` en la llave: el cursor del server la lleva, y una página con otra sede respondería 409 RECIBO_CAMBIO.
   const queryKey = [...staffPayKeys.report(venueId), 'receipt', staffId, fecha, sede ?? null]
-  const q = useInfiniteQuery({
+  const consulta = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam }) => staffPayService.receipt(venueId!, staffId!, fecha!, { cursor: pageParam ?? undefined, limit: LIMITE_RECIBO, sede }),
+    queryFn: ({ pageParam, signal }) =>
+      leerConPlazoTotal(c => staffPayService.receipt(venueId!, staffId!, fecha!, { cursor: pageParam ?? undefined, limit: LIMITE_RECIBO, sede }, c))({ signal }),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.siguiente ?? undefined,
     enabled: !!venueId && !!staffId && !!fecha && enabled,
-    ...pesado,
-    // El 409 RECIBO_CAMBIO es determinista: reintentarlo sólo retrasa el reinicio.
-    retry: (n, e) => n < 1 && (e as { response?: { status?: number } } | null)?.response?.status !== 409,
+    ...conPlazo, // el 409 RECIBO_CAMBIO no se repite: sólo retrasaría el reinicio
   })
+  const q = useConVieja(consulta, queryKey)
   // Codex R3-Nuevo 3: si el periodo se cerró entre dos páginas, el server responde 409 RECIBO_CAMBIO; la lista se
   // reinicia desde la página 1 (que ya es el recibo cerrado) en vez de quedarse con un error. `reset`, no `invalidate`:
   // invalidar volvería a pedir las páginas con los cursores viejos y toparía con el mismo 409.
@@ -195,14 +210,16 @@ const estado = (e: unknown) => (e as { response?: { status?: number } } | null)?
  * que la tarjeta de la clase y el diálogo compartan la misma consulta. Un 4xx no se reintenta (es determinista).
  */
 export function useClassDifference(classVenueId: string | null, sessionId: string | null, enabled = true) {
-  return useQuery({
-    queryKey: staffPayKeys.classDifference(classVenueId, sessionId),
-    queryFn: () => staffPayService.classDifference(classVenueId!, sessionId!),
+  const queryKey = staffPayKeys.classDifference(classVenueId, sessionId)
+  const consulta = useQuery({
+    queryKey,
+    queryFn: leerConPlazoTotal(c => staffPayService.classDifference(classVenueId!, sessionId!, undefined, c)),
     enabled: !!classVenueId && !!sessionId && enabled,
     staleTime: 0,
-    retry: (n, e) => n < 1 && !((estado(e) ?? 0) >= 400 && (estado(e) ?? 0) < 500),
+    retry: false,
     refetchOnWindowFocus: false,
   })
+  return useConVieja(consulta, queryKey)
 }
 /**
  * Liquidar la diferencia de UNA clase, bajo la sede de la clase. Al terminar refresca sólo lo que cambia: las diferencias
@@ -248,13 +265,24 @@ export function useSettleDifference(classVenueId: string | null, sessionId: stri
 }
 export function useClassPay(sessionId: string | null, enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useQuery({ queryKey: staffPayKeys.classPay(venueId, sessionId), queryFn: () => staffPayService.classPay(venueId!, sessionId!), enabled: !!venueId && !!sessionId && enabled, retry: false })
+  const queryKey = staffPayKeys.classPay(venueId, sessionId)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => staffPayService.classPay(venueId!, sessionId!, c)), enabled: !!venueId && !!sessionId && enabled, retry: false }), queryKey)
 }
 
 function useInvalidarTodo() {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
   return () => qc.invalidateQueries({ queryKey: staffPayKeys.all(venueId) })
+}
+/**
+ * Desde una ventana que se cierra al guardar (o de la que se sale sin saber si se guardó): lo de atrás queda `vieja` hasta que se relee. Ninguna de ésas
+ * cambia los niveles ni la tabla, y la cuadrícula puede tener precios escritos sin publicar. La vista previa del cierre la relee su ventana.
+ */
+const NO_CAMBIAN = ['levels', 'tables', 'close-preview']
+export function useMarcarPagoViejo() {
+  const { venueId } = useCurrentVenue()
+  const qc = useQueryClient()
+  return () => marcarViejas(qc, { queryKey: staffPayKeys.all(venueId), predicate: q => !NO_CAMBIAN.some(x => q.queryKey.includes(x)) })
 }
 /**
  * Lo que cambia lo PAGADO (marcar pagado) o `staffPayActive` (activar, activar o desactivar una sede) también cambia las
@@ -286,9 +314,9 @@ export function useUpdateLevel() {
  * es de la organización y esa ficha vive en otra llave que `staff-pay`.
  */
 export function useAssignLevel(simulacion = false) {
-  const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const marcar = useMarcarPagoViejo(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), simulacion ? 'assign-level-simulation' : 'assign-level']
-  const mutacion = useMutation({ mutationKey, mutationFn: (p: { staffId: string; payLevelId: string; effectiveFrom: string; simular?: boolean }) => staffPayService.assign(venueId!, p), onSuccess: (_d, p) => { if (p.simular) return; inv(); void qc.invalidateQueries({ predicate: esPayOverviewDe(p.staffId) }) } })
+  const mutacion = useMutation({ mutationKey, mutationFn: (p: { staffId: string; payLevelId: string; effectiveFrom: string; simular?: boolean }) => staffPayService.assign(venueId!, p), onSuccess: (_d, p) => { if (p.simular) return; marcar(); void qc.invalidateQueries({ predicate: esPayOverviewDe(p.staffId) }) } })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useCreateTable() {
@@ -299,21 +327,21 @@ export function useCreateTable() {
 }
 /** `simulacion`: como en `useAssignLevel`, la vista previa lleva su propia llave. */
 export function usePublishTable(simulacion = false) {
-  const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), simulacion ? 'publish-table-simulation' : 'publish-table']
   const mutacion = useMutation({
     mutationKey,
     mutationFn: (
       p: { tableId: string; effectiveFrom: string; maxCount: number; countMode?: 'BOOKED' | 'ATTENDED'; cells: CeldaDto[]; simular?: boolean } & ReglasPayload,
     ) => staffPayService.publish(venueId!, p.tableId, { ...p, countMode: p.countMode ?? 'BOOKED' }),
-    onSuccess: (_d, p) => { if (!p.simular) inv() },
+    onSuccess: (_d, p) => { if (!p.simular) marcarViejas(qc, { queryKey: staffPayKeys.all(venueId) }) },
   })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useAdjustClass(sessionId: string | null) {
-  const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const marcar = useMarcarPagoViejo(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), 'adjust-class', sessionId]
-  const mutacion = useMutation({ mutationKey, mutationFn: (p: AjusteClaseInput) => staffPayService.adjustClass(venueId!, sessionId!, p), onSuccess: inv })
+  const mutacion = useMutation({ mutationKey, mutationFn: (p: AjusteClaseInput) => staffPayService.adjustClass(venueId!, sessionId!, p), onSuccess: marcar })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }
 export function useSetPeriodicity() {
@@ -327,15 +355,14 @@ export function useSetPeriodicity() {
  * relee el modal para decir qué pasó (una sola petición, la suya); sin esperar, así el modal dice «revisando…» mientras tanto.
  */
 export function useClosePeriod() {
-  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const inv = useInvalidarTodo()
+  const { venueId } = useCurrentVenue(); const qc = useQueryClient(); const marcar = useMarcarPagoViejo()
   const mutationKey = [...staffPayKeys.all(venueId), 'close']
   const mutacion = useMutation({
     mutationKey,
     mutationFn: (b: { fecha: string; huellaEsperada: string; confirmarHuerfanas: boolean }) => staffPayService.close(venueId!, b),
-    onSuccess: inv,
+    onSuccess: marcar,
     onError: err => {
-      if ((estado(err) ?? 500) < 500) return
-      void qc.invalidateQueries({ queryKey: staffPayKeys.all(venueId), predicate: q => !q.queryKey.includes('close-preview') })
+      if ((estado(err) ?? 500) >= 500) marcar()
     },
   })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
@@ -358,16 +385,16 @@ export function useMarkPaid(periodId: string | null) {
  * CLAVE_REUTILIZADA dice que el de esa clave SÍ se guardó (E6a-fix4 C-n2): también se relee, para que la tabla lo enseñe.
  */
 export function useAddAdjustment() {
-  const { venueId } = useCurrentVenue(); const inv = useInvalidarTodo(); const qc = useQueryClient()
+  const { venueId } = useCurrentVenue(); const marcar = useMarcarPagoViejo(); const qc = useQueryClient()
   const mutationKey = [...staffPayKeys.all(venueId), 'adjustment']
   const mutacion = useMutation({
     mutationKey,
     mutationFn: (b: AjusteManualInput) => staffPayService.addAdjustment(venueId!, b),
-    onSuccess: inv,
-    onError: err =>
-      (estado(err) ?? 500) >= 500 || (err as { response?: { data?: { code?: string } } } | null)?.response?.data?.code === 'CLAVE_REUTILIZADA'
-        ? inv()
-        : undefined,
+    onSuccess: marcar,
+    onError: err => {
+      const code = (err as { response?: { data?: { code?: string } } } | null)?.response?.data?.code
+      if ((estado(err) ?? 500) >= 500 || code === 'CLAVE_REUTILIZADA') marcar()
+    },
   })
   return conCancelarEnPausa(mutacion, qc, mutationKey)
 }

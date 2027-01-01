@@ -1,3 +1,4 @@
+import { fallo } from '@/pages/Payment/paymentSummary'
 import type { Order, OrderItem, OrderAction } from '@/types'
 
 export type ActivityEvent =
@@ -78,6 +79,7 @@ export function buildOrderActivity(order: Order): ActivityEvent[] {
 
   // Payments + refunds
   for (const p of order.payments ?? []) {
+    if (fallo(p)) continue // no se completó: se ve en «Pagos», no es algo que pasó con la venta
     const isRefund = (p as any).type === 'REFUND'
     const amount = Number((p as any).amount ?? 0) + Number((p as any).tipAmount ?? 0)
     if (isRefund) {

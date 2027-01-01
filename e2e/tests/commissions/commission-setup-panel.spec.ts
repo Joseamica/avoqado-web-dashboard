@@ -60,7 +60,7 @@ async function navigateToConfigTab(page: Page) {
 async function openSetupPanel(page: Page) {
   const createBtn = page.getByRole('button', { name: /New Configuration/i })
   await expect(createBtn).toBeVisible({ timeout: 10_000 })
-  await createBtn.click({ force: true })
+  await createBtn.click()
 
   // Wait for FullScreenModal heading + animation to complete
   await expect(
@@ -108,7 +108,7 @@ test.describe('Commission Setup Panel', () => {
     ).toBeVisible({ timeout: 10_000 })
   })
 
-  test('2 — Clicking create opens FullScreenModal with 9 setup cards', async ({ page }) => {
+  test('2 — Clicking create opens FullScreenModal with 8 setup cards', async ({ page }) => {
     await setupFullMocks(page)
     await navigateToConfigTab(page)
     await openSetupPanel(page)
@@ -119,7 +119,6 @@ test.describe('Commission Setup Panel', () => {
       'Staff',
       'Calculation Base',
       'Categories',
-      'Summary Period',
       'Tiered Commission',
       'Rates by Role',
       'Commission Limits',
@@ -228,7 +227,7 @@ test.describe('Commission Setup Panel', () => {
     const dialog = await getCardDialog(page)
 
     // Fill name — Input has no explicit type="text", use placeholder
-    const nameInput = dialog.getByPlaceholder(/Waiter Commission/i)
+    const nameInput = dialog.getByPlaceholder(/Sales Commission/i)
     await expect(nameInput).toBeVisible()
     await nameInput.fill('Comisión Meseros Q2')
 
@@ -254,7 +253,7 @@ test.describe('Commission Setup Panel', () => {
     await nameCard.click()
 
     const dialog = await getCardDialog(page)
-    await dialog.getByPlaceholder(/Waiter Commission/i).fill('Comisión Test')
+    await dialog.getByPlaceholder(/Sales Commission/i).fill('Comisión Test')
     await dialog.getByRole('button', { name: /Save/i }).click()
     await expect(page.locator('[role="dialog"]')).toHaveCount(1, { timeout: 3_000 })
 
@@ -278,7 +277,7 @@ test.describe('Commission Setup Panel', () => {
     await nameCard.click()
 
     const dialog = await getCardDialog(page)
-    await dialog.getByPlaceholder(/Waiter Commission/i).fill('Should Reset')
+    await dialog.getByPlaceholder(/Sales Commission/i).fill('Should Reset')
     await dialog.getByRole('button', { name: /Save/i }).click()
     await expect(page.locator('[role="dialog"]')).toHaveCount(1, { timeout: 3_000 })
 
@@ -335,7 +334,7 @@ test.describe('Commission Setup Panel', () => {
     await nameCard.click()
 
     const dialog = await getCardDialog(page)
-    await dialog.getByPlaceholder(/Waiter Commission/i).fill('Comisión E2E Test')
+    await dialog.getByPlaceholder(/Sales Commission/i).fill('Comisión E2E Test')
     await dialog.getByRole('button', { name: /Save/i }).click()
     await expect(page.locator('[role="dialog"]')).toHaveCount(1, { timeout: 3_000 })
 
@@ -353,7 +352,7 @@ test.describe('Commission Setup Panel', () => {
     expect(capturedBody!.calcType).toBe('PERCENTAGE')
     expect(capturedBody!.defaultRate).toBeCloseTo(0.03, 4)
     expect(capturedBody!.recipient).toBe('SERVER')
-    expect(capturedBody!.aggregationPeriod).toBe('MONTHLY')
+    expect(capturedBody).not.toHaveProperty('aggregationPeriod')
     expect(capturedBody!.includeTax).toBe(false)
     expect(capturedBody!.includeTips).toBe(false)
     expect(capturedBody!.includeDiscount).toBe(false)

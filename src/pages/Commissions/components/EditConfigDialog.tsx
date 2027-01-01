@@ -2,8 +2,8 @@ import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import BaseIvaSwitch from './BaseIvaSwitch'
 import BaseComisionSwitch from './BaseComisionSwitch'
@@ -11,7 +11,7 @@ import { aCentavos, calcTypeAGuardar, MONTO_FIJO_MAXIMO, montoFijoValido, ofrece
 import { useUpdateCommissionConfig } from '@/hooks/useCommissions'
 import { cn } from '@/lib/utils'
 import type { CommissionCalcType, CommissionConfig, TierPeriod } from '@/types/commission'
-import { ArrowUpNarrowWide, Clock, DollarSign, Lock, Percent } from 'lucide-react'
+import { AlertTriangle, ArrowUpNarrowWide, DollarSign, Lock, Percent } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import CommissionAdvancedConfig from './wizard/CommissionAdvancedConfig'
@@ -23,6 +23,7 @@ import { servidorRestringePorPersona } from '../aQuienAplica'
 import { diaEnLaSede, hoyEnLaSede, useZonaDeLaSede } from '../fechasDeVigencia'
 import { cambiosAGuardar, camposBloqueadosQueCambian } from '../cambiosDelEsquema'
 import CandadoPorComisiones from './CandadoPorComisiones'
+import AvisoDelNegocio from './AvisoDelNegocio'
 
 interface EditConfigDialogProps {
   open: boolean
@@ -36,7 +37,7 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
   const { toast } = useToast()
   // Las fechas se ven y se eligen en el día del NEGOCIO; la base guarda UTC (ft-graves, D-D2).
   const zona = useZonaDeLaSede()
-  const updateConfigMutation = useUpdateCommissionConfig()
+  const updateConfigMutation = useUpdateCommissionConfig(config.venueId === null)
 
   // Convert config to WizardData format for reusing wizard components
   const configToWizardData = (cfg: CommissionConfig): WizardData => {
@@ -89,13 +90,15 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
       customValidityEnabled: cfg.effectiveTo !== null,
       effectiveFrom: diaEnLaSede(cfg.effectiveFrom, zona) || hoyEnLaSede(zona),
       effectiveTo: diaEnLaSede(cfg.effectiveTo, zona),
-      aggregationPeriod: (cfg.aggregationPeriod as TierPeriod) || 'MONTHLY',
-      priority: cfg.priority || 1,
+      priority: cfg.priority ?? 1,
     }
   }
 
   const [data, setData] = useState<WizardData>(() => configToWizardData(config))
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  // Guardada por niveles: prender y apagar «Tasas por rol» o «Meta como escalón» la deja como estaba.
+  // Una con meta también es TIERED, pero nace sin niveles: sin ellos, quitar la meta la regresa a porcentaje.
+  const conservaNiveles = config.calcType === 'TIERED' && (!config.useGoalAsTier || !!config.tiers?.length)
   const [rateInput, setRateInput] = useState(() => (data.defaultRate * 100).toFixed(2))
   const [fixedAmountInput, setFixedAmountInput] = useState(() => String(data.fixedAmount))
   const [goalBonusRateInput, setGoalBonusRateInput] = useState(() => (data.goalBonusRate * 100).toFixed(2))
@@ -105,7 +108,9 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
   const restriccionDisponible = servidorRestringePorPersona(config)
   const aQuienDelEsquema = (cfg: CommissionConfig): AQuienAplica => ({ soloElegidas: cfg.filterByStaff === true, staffIds: cfg.staffIds ?? [] })
   const [aQuien, setAQuien] = useState<AQuienAplica>(() => aQuienDelEsquema(config))
-  const faltaElegir = restriccionDisponible && aQuien.soloElegidas && aQuien.staffIds.length === 0
+  const faltaElegir =
+    (restriccionDisponible && aQuien.soloElegidas && aQuien.staffIds.length === 0) ||
+    (data.filterByCategories && data.categoryIds.length === 0)
 
   // Check if rate editing is locked due to existing calculations
   const calculationsCount = config._count?.calculations || 0
@@ -247,7 +252,6 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
           roleRates,
           desde: data.effectiveFrom || null,
           hasta: data.customValidityEnabled ? data.effectiveTo : null,
-          aggregationPeriod: data.aggregationPeriod,
           priority: data.priority,
         },
         zona,
@@ -285,7 +289,9 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
       actions={saveButton}
       contentClassName="px-4 py-6"
     >
+      <NoCerrarMientras guarda={updateConfigMutation.isPending} />
       <div className="mx-auto max-w-2xl space-y-6">
+        {config.venueId === null && <AvisoDelNegocio />}
         {/* Con comisiones calculadas: tasa y tipo bloqueados, con su explicación y dos salidas (ft-graves, B1) */}
         {isRateLocked && <CandadoPorComisiones config={config} onHecho={() => onOpenChange(false)} />}
 
@@ -419,6 +425,16 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
                 onCheckedChange={checked => updateData({ attendanceLinked: checked })}
               />
             </div>
+            {/* Sólo avisa lo que dice la ley, nunca bloquea: lo decide el dueño (founder, 26-dic-2026): docs/decisiones-de-producto/precedentes.md */}
+            {data.attendanceLinked && (
+              <div
+                role="note"
+                className="flex gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <p>{t('wizard.step2.attendanceLawNotice')}</p>
+              </div>
+            )}
             {data.attendanceLinked && (
               <div className="flex items-center justify-between gap-4 pl-4">
                 <Label htmlFor="edit-attendancePenalty" className="text-sm text-muted-foreground">
@@ -470,7 +486,12 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
         </div>
 
         {/* ─── A quién aplica ─── */}
-        <AQuienAplicaEditor disponible={restriccionDisponible} valor={aQuien} onChange={setAQuien} />
+        <AQuienAplicaEditor
+          disponible={restriccionDisponible}
+          valor={aQuien}
+          onChange={setAQuien}
+          sinExcepciones={config.venueId === null}
+        />
 
         {/* ─── Meta como escalón ─── */}
         {data.calcType === 'PERCENTAGE' && (
@@ -484,11 +505,19 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
                 checked={data.useGoalAsTier}
                 disabled={isRateLocked}
                 onCheckedChange={checked => {
-                  updateData({ useGoalAsTier: checked })
-                  if (checked) updateData({ tiersEnabled: false })
+                  if (checked && data.tiersEnabled) {
+                    toast({
+                      title: t('wizard.advanced.mutualExclusive.goalTierEnabled'),
+                      description: t('wizard.advanced.mutualExclusive.tiersDisabled'),
+                    })
+                  }
+                  // Al apagarla regresan los niveles que la regla conserva (aquí no hay otro botón para prenderlos y se guardaba sin
+                  // ellos), salvo que ya eligió tasas por rol.
+                  updateData({ useGoalAsTier: checked, tiersEnabled: !checked && conservaNiveles && !data.roleRatesEnabled })
                 }}
               />
             </div>
+            {data.useGoalAsTier && <p className="text-xs text-muted-foreground">{t('wizard.step2.goalTierWhich')}</p>}
             {data.useGoalAsTier && (
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
@@ -529,7 +558,15 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
         )}
 
         {/* Advanced Config */}
-        <CommissionAdvancedConfig data={data} updateData={updateData} isOpen={advancedOpen} onOpenChange={setAdvancedOpen} mode="edit" />
+        <CommissionAdvancedConfig
+          data={data}
+          updateData={updateData}
+          isOpen={advancedOpen}
+          onOpenChange={setAdvancedOpen}
+          mode="edit"
+          deLaOrganizacion={config.venueId === null}
+          conservaNiveles={conservaNiveles}
+        />
 
         {/* Validity Dates */}
         <div className="p-4 rounded-xl border border-border/50 space-y-4">
@@ -555,29 +592,7 @@ export default function EditConfigDialog({ open, onOpenChange, config }: EditCon
           </div>
         </div>
 
-        {/* Aggregation Period & Priority */}
         <div className="p-4 rounded-xl border border-border/50 space-y-4">
-          {/* Aggregation Period */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-muted-foreground" />
-              <div>
-                <Label className="text-sm font-medium">{t('wizard.step3.aggregationPeriod')}</Label>
-                <p className="text-xs text-muted-foreground">{t('wizard.step3.aggregationPeriodHint')}</p>
-              </div>
-            </div>
-            <Select value={data.aggregationPeriod} onValueChange={value => updateData({ aggregationPeriod: value as TierPeriod })}>
-              <SelectTrigger className="w-[140px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="WEEKLY">{t('wizard.step3.periodOptions.WEEKLY')}</SelectItem>
-                <SelectItem value="BIWEEKLY">{t('wizard.step3.periodOptions.BIWEEKLY')}</SelectItem>
-                <SelectItem value="MONTHLY">{t('wizard.step3.periodOptions.MONTHLY')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
           {/* Priority */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">

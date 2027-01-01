@@ -4,6 +4,7 @@
  * for PlayTelecom/White-Label dashboard.
  */
 import api from '@/api'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 
 // ===========================================
 // TYPES
@@ -557,7 +558,7 @@ export const downloadOrgStockExport = async (orgId: string, params?: OrgStockOve
 
   const disposition = (response.headers['content-disposition'] as string) || ''
   const match = /filename="([^"]+)"/.exec(disposition)
-  const filename = match ? match[1] : `control-stock-${new Date().toISOString().split('T')[0]}.xlsx`
+  const filename = match ? match[1] : `control-stock-${hoyParaArchivo()}.xlsx`
 
   return { blob: response.data, filename }
 }

@@ -132,7 +132,6 @@
     "sendingCommand": "Envoi de la commande...",
     "confirmCommand": "Confirmer la Commande",
     "confirmDescription": "Êtes-vous sûr de vouloir envoyer la commande {{command}} à ce terminal?",
-    "requiresOnline": "Cette action nécessite que le terminal soit en ligne",
     "dangerousAction": "C'est une action dangereuse qui peut affecter les opérations du terminal",
     "installVersionTitle": "Installer une Version Spécifique",
     "installVersionDesc": "Installer une version spécifique de l'application sur le terminal \"{{terminal}}\"",
@@ -392,8 +391,9 @@
     "description": "Configurez les écrans et options affichés lors du processus de paiement",
     "showTipScreen": "Afficher l'écran de pourboire",
     "showTipScreenDesc": "Afficher les options de pourboire au client avant le paiement",
-    "showReviewScreen": "Afficher l'écran d'avis",
-    "showReviewScreenDesc": "Permettre au client de laisser un avis après le paiement",
+    "showReviewScreen": "Demander une note",
+    "showReviewScreenDesc": "Une fois payé, à côté du reçu, le client touche de 1 à 5 étoiles. Cela ne bloque jamais l'encaissement suivant.",
+    "showReviewScreenOrgNote": "Les nouveaux appareils des boutiques, cafés et autres commerces de comptoir démarrent sans demander : activez-le sur chacun.",
     "showReceiptScreen": "Afficher les options de reçu",
     "showReceiptScreenDesc": "Afficher les options d'envoi ou d'impression du reçu après le paiement",
     "showCheckout": "Afficher Encaissement",
@@ -496,6 +496,19 @@
   "list": {
     "add": {
       "buyHintDocuments": "Nous l’expédions dès que vos documents sont approuvés."
+    },
+    "status": {
+      "pendingActivation": "À activer",
+      "inactive": "Inactif"
+    },
+    "menu": {
+      "needsOnline": "Doit être en ligne",
+      "inactive": "Il est inactif : contactez le support Avoqado"
+    }
+  },
+  "device": {
+    "banner": {
+      "inactive": "Inactif : personne ne peut se connecter sur ce terminal. Pour le réutiliser, contactez le support Avoqado."
     }
   },
   "purchaseWizard": {

@@ -37,8 +37,8 @@ function segmentosDeRutas(): Set<string> {
 }
 
 /**
- * Deuda congelada: segmentos que hoy siguen sin traducir. Son pantallas internas de
- * contabilidad/reportes y segmentos tecnicos que no se leen como seccion.
+ * Deuda congelada: segmentos que hoy siguen sin traducir. Son pantallas internas y
+ * segmentos tecnicos que no se leen como seccion.
  * Se puede QUITAR de esta lista (mapeando el segmento), nunca AGREGAR: si un segmento nuevo
  * necesita entrar aqui, lo correcto es traducirlo.
  */
@@ -54,27 +54,13 @@ const DEUDA_CONOCIDA = new Set([
   'config',
   'local',
   'google',
-  'activos-fijos',
   'area-tickets',
-    'available-balance',
-  'balanza',
   'beneficiarios',
-  'buzon',
-  'catalogo',
   'chat',
-  'conciliacion',
-  'configuracion',
-  'cuentas-por-pagar',
   'dispersiones',
   'external-settlements',
-  'impuestos',
-  'ingresos',
-    'isr',
-  'libro-diario',
     'movimientos',
-  'preparacion',
   'pricing',
-        'resumen',
   'routing-rules',
   'spei',
     'tokens',
@@ -107,11 +93,25 @@ describe('miga de pan · traduccion de las rutas', () => {
       expect(JSON.parse(leer(`src/locales/${idioma}/tpv.json`).replace(/^\uFEFF/, '')).tabs.orders).toBe(nombre)
   })
 
+  it('«payment-methods» en Reportes es «Formas de pago»; en Facturación sigue siendo la tarjeta del plan (hz:52f90cc6:D10)', () => {
+    expect(leer('src/dashboard.tsx')).toMatch(
+      /lowerSegment === 'payment-methods' && pathSegments\[index - 1\]\?\.toLowerCase\(\) === 'reports'\) \{\s+return t\('sidebar:reportsMenu\.paymentMethods'\)/,
+    )
+    const { reportsMenu, routes } = JSON.parse(leer('src/locales/es/sidebar.json').replace(/^\uFEFF/, ''))
+    expect([reportsMenu.paymentMethods, routes.paymentMethods]).toEqual(['Formas de pago', 'Métodos de pago'])
+  })
+
   it('🔴 la sección del menú se llama como en el menú lateral: una estética veía «Creador de Menú» (hz:76b83345:D5)', () => {
     expect(leer('src/components/Sidebar/app-sidebar.tsx')).toMatch(/title: term\('menu'\),\s+url: '#menu'/)
     expect(leer('src/dashboard.tsx')).toMatch(/if \(lowerSegment === 'menumaker'\) return term\('menu'\)/)
     // El título de la pestaña (Combos, Servicios, Opciones, Paquetes) usa el texto fijo: igual que en inglés, sin la palabra de un restaurante.
     expect(JSON.parse(leer('src/locales/es/sidebar.json').replace(/^\uFEFF/, '')).routes.menumaker).toBe('Productos')
+  })
+
+  it('🔴 las pantallas de marca blanca se llaman como en su menú lateral, no «Managers» ni «Sales» (hz:e07ccfdd:D1)', () => {
+    const mapeados = segmentosMapeados()
+    const sinNombre = ['venues', 'managers', 'sales', 'stock', 'stores', 'promoters', 'tpv-config'].filter(s => !mapeados.has(s))
+    expect(sinNombre).toEqual([])
   })
 
   it('no hay rutas nuevas sin traducir', () => {
@@ -154,4 +154,15 @@ describe('miga de pan · traduccion de las rutas', () => {
     }
     expect(faltantes, `Claves de i18n usadas por la miga de pan que no existen:\n  ${faltantes.join('\n  ')}`).toEqual([])
   })
+})
+
+describe('ruta de arriba · pantallas de la organización', () => {
+  it.each(['src/pages/Organization/OrganizationLayout.tsx', 'src/pages/organizations/WLOrganizationLayout.tsx'])(
+    '%s: «Ventas › Detalle», no «Sales › Detail» (hz:62da8f7d:D1)',
+    archivo => {
+      const mapa = leer(archivo).split('const routeMap')[1].split('\n    }')[0]
+      expect(mapa).toContain("sales: t('sidebar:playtelecom.sales')")
+      expect(mapa).toContain("detail: t('sidebar:routes.detail')")
+    },
+  )
 })

@@ -2,7 +2,7 @@
 
 import { ComingSoon } from '@/components/ComingSoon'
 import { StaffRole } from '@/types'
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { lazy } from 'react'
 
 import {
@@ -20,7 +20,6 @@ import {
   Dashboard,
   EcommerceMerchants,
   EmailVerification,
-  ErrorPage,
   ForgotPassword,
   GlobalConfig,
   GoogleCalendarPicker,
@@ -33,12 +32,13 @@ import {
   MerchantAccounts,
   EcommerceMerchantsGlobal,
   ModuleManagement,
+  MyBusinessesLayout,
   OrganizationManagement,
   OnboardingWizard,
   SignupWizard,
   SetupWizard,
-  OrganizationDashboard,
   OrganizationLayout,
+  OrganizationPanel,
   OrganizationSettings,
   OrganizationServiceCourses,
   OrganizationTeam,
@@ -72,7 +72,6 @@ import {
   Privacy,
   ProfitAnalyticsDashboard,
   ReceiptViewer,
-  SettlementReport,
   ResetPassword,
   ConfirmEmailChange,
   EntrarConBoleto,
@@ -123,6 +122,10 @@ import {
   CelularesDePromotores,
 } from './lazyComponents'
 
+// Directas (hz:18da2479:D1): la pantalla de error es la salida cuando una pieza no baja, así que no puede ser otra pieza; el reporte
+// de liquidación pesa 3 KB y se abre desde una liga, con la señal que haya.
+import ErrorPage from '@/error-page'
+import SettlementReport from '@/pages/Reports/SettlementReport'
 import Root from '@/root'
 import { DashboardRouteResolver } from './DashboardRouteResolver'
 import { EmailVerifiedRoute } from './EmailVerifiedRoute'
@@ -144,6 +147,8 @@ const router = createBrowserRouter(
     { path: '/documentos/:id', loader: () => { window.location.reload(); return null }, element: null },
     {
       element: <Root />, // Root element wraps all routes
+      // Lo que truene en una ruta sin su propia pantalla de error (entrar, registro…) sale con «Reintentar», no con el mensaje crudo de React Router.
+      errorElement: <ErrorPage />,
       children: [
         { path: '/support/whatsapp', element: <SupportWhatsappPage /> },
         {
@@ -586,6 +591,9 @@ const router = createBrowserRouter(
               ],
             },
 
+            // «Todos mis negocios»: sin negocio en la dirección, así que no cabe en OwnerProtectedRoute. La pantalla decide si le toca.
+            { path: '/my-businesses', element: <MyBusinessesLayout /> },
+
             // Organization routes (OWNER dashboard for multi-venue management)
             {
               path: '/organizations/:orgId',
@@ -594,15 +602,16 @@ const router = createBrowserRouter(
                 {
                   element: <OrganizationLayout />,
                   children: [
-                    { index: true, element: <OrganizationDashboard /> },
-                    { path: 'dashboard', element: <OrganizationDashboard /> },
+                    { index: true, element: <OrganizationPanel /> },
+                    { path: 'dashboard', element: <OrganizationPanel /> },
                     { path: 'venues', element: <OrganizationVenues /> },
                     { path: 'team', element: <OrganizationTeam /> },
                     { path: 'settings', element: <OrganizationSettings /> },
                     { path: 'settings/service-courses', element: <OrganizationServiceCourses /> },
                     { path: 'terminals', element: <OrganizationTerminals /> },
                     { path: 'activity-log', element: <OrganizationActivityLog /> },
-                    { path: 'analytics', element: <ComingSoon feature="Organization Analytics" /> },
+                    // Era una pantalla «muy pronto»: quien la guardó en favoritos cae en el panel del negocio.
+                    { path: 'analytics', element: <Navigate to=".." replace /> },
                     // Organization-level WL config pages (reuse PlayTelecom org components)
                     { path: 'org-config', element: <PlayTelecomOrgConfig /> },
                     { path: 'org-goals', element: <PlayTelecomOrgGoals /> },

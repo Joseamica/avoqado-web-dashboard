@@ -55,16 +55,22 @@ export function useProfitCoefficient(period: string, options?: { enabled?: boole
 
 const guardadoDelCoeficiente = (venueId: string | null | undefined) => [...profitCoefficientKeys.all, 'guardar', venueId] as const
 
-/** Guarda el coeficiente «desde» un mes. Invalida el ISR (lo usa la sociedad en régimen general). */
-export function useSetProfitCoefficient() {
+/**
+ * Guarda el coeficiente «desde» un mes. Invalida el ISR (lo usa la sociedad en régimen general). `alTerminar` se llama aunque la tarjeta ya no
+ * esté, con el error si no se guardó: quien salió mientras se guardaba también se entera.
+ */
+export function useSetProfitCoefficient(alTerminar: (error: unknown) => void) {
   const { venueId } = useCurrentVenue()
   const qc = useQueryClient()
   return useMutation({
     mutationKey: guardadoDelCoeficiente(venueId),
-    mutationFn: (input: { period: string; coeficiente: number; ptuPagadaCents?: number }) => setProfitCoefficient(venueId!, input),
-    onSuccess: () => {
+    mutationFn: (input: { period: string; coeficiente?: number; ptuPagadaCents?: number }) => setProfitCoefficient(venueId!, input),
+    // También si falla: se pudo perder sólo la respuesta.
+    onSettled: (guardado, error, { period }) => {
+      if (guardado) qc.setQueryData(profitCoefficientKeys.byPeriod(venueId, period), guardado)
       qc.invalidateQueries({ queryKey: profitCoefficientKeys.all })
       qc.invalidateQueries({ queryKey: isrKeys.all })
+      alTerminar(error)
     },
   })
 }

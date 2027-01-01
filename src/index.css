@@ -33,6 +33,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  /* Sólo fondos (bg-destructive*): en oscuro el rojo de los textos es más claro y la letra blanca encima no se leía. */
+  --background-color-destructive: var(--destructive-solid);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-muted: var(--warning-muted);
@@ -63,6 +65,12 @@
   /* Project-specific tokens */
   --color-links: green;
   --color-bg-input: #f3f3f3;
+
+  /* Match the invitation to the video artwork in both themes. */
+  --color-chat-cover: #072f29;
+  --color-chat-cover-foreground: var(--color-emerald-50);
+  --color-chat-accent: #ccfb9d;
+  --color-chat-chart: #63b798;
 }
 
 /*
@@ -642,6 +650,7 @@ button:focus-visible {
     --accent: oklch(0.96 0.004 60);
     --accent-foreground: oklch(0.18 0.005 60);
     --destructive: oklch(0.577 0.245 27.325);
+    --destructive-solid: var(--destructive);
     --destructive-foreground: oklch(0.99 0 0);
     --border: oklch(0.905 0.004 60);
     --input: oklch(0.91 0.004 60);
@@ -698,6 +707,7 @@ button:focus-visible {
     --accent: oklch(0.371 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
+    --destructive-solid: oklch(0.577 0.245 27.325);
     --destructive-foreground: oklch(0.985 0 0);
     --border: oklch(0.269 0 0);
     --input: oklch(0.302 0 0);
@@ -945,6 +955,25 @@ button:focus-visible {
 .avoqado-welcome-tour-popover.driver-popover .avoqado-tour-primary-cta:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Lo que `NoCerrarMientras` deja quieto se ve apagado, como un campo con `disabled`. Espera 300 ms: un guardado rápido no parpadea. */
+[data-quieto]:is(input, textarea, select, button, [role='button']),
+[data-quieto] :is(input, textarea, select, button, [contenteditable='true'], [role='button'], [role='slider']):not(:disabled) {
+  opacity: 0.5;
+  transition: opacity 150ms 300ms;
+}
+
+/* Un botón dentro de un renglón que ya se apagó entero no se apaga dos veces. */
+[role='button'][data-quieto] :is(input, button):not(:disabled),
+[data-quieto] [role='button'] :is(input, button):not(:disabled) {
+  opacity: 1;
+}
+
+/* Una etiqueta que se arrastra (dnd-kit) trae su opacidad en `style`. */
+[aria-roledescription='sortable'][data-quieto],
+[data-quieto] [aria-roledescription='sortable'] {
+  opacity: 0.5 !important;
 }
 
 /* ─────────────────────────────────────────────────────────

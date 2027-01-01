@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,6 +27,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Progress } from '@/components/ui/progress'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { SearchCombobox, type SearchComboboxItem } from '@/components/search-combobox'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -37,6 +39,7 @@ import { Currency } from '@/utils/currency'
 import { cn, includesNormalized } from '@/lib/utils'
 import { QuickCreateRawMaterialSheet } from './QuickCreateRawMaterialSheet'
 import { ProductWizardDialog } from './ProductWizardDialog'
+import { useAccess } from '@/hooks/use-access'
 
 interface ProductWithRecipe {
   id: string
@@ -74,7 +77,11 @@ interface CreateRecipeWizardProps {
 }
 
 export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
+  const veCostos = useVerCostos()
   const { t } = useTranslation('inventory')
+  const { can } = useAccess()
+  // Con cualquiera de los dos el SERVIDOR deja dar de alta desde aquí (Recetas ya pide Premium); sin ninguno, no se ofrece lo que va a negar.
+  const puedeCrearProducto = can('menu:create') || can('inventory:update')
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
   const { toast } = useToast()
@@ -216,12 +223,12 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
           id: rm.id,
           label: rm.name,
           description: formatUnit(rm.unit),
-          endLabel: Currency(Number(rm.costPerUnit)),
+          endLabel: veCostos ? Currency(Number(rm.costPerUnit)) : undefined,
           disabled: isAdded,
           disabledLabel: isAdded ? t('recipeWizard.step2.alreadyAdded') : undefined,
         }
       })
-  }, [rawMaterialsData, ingredientSearchTerm, ingredients, formatUnit, t])
+  }, [rawMaterialsData, ingredientSearchTerm, ingredients, formatUnit, t, veCostos])
 
   // Handle adding an ingredient from the inline form
   const handleAddInlineIngredient = () => {
@@ -361,6 +368,7 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
           </div>
         }
       >
+        <NoCerrarMientras guarda={createRecipeMutation.isPending} />
         <div className="max-w-4xl mx-auto p-6 space-y-8">
           {/* Progress Steps */}
           <div className="space-y-3">
@@ -408,10 +416,14 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                     setSearchTerm('')
                   }
                 }}
-                onCreateNew={() => {
-                  sesion.current += 1
-                  setCreateProductOpen(true)
-                }}
+                onCreateNew={
+                  puedeCrearProducto
+                    ? () => {
+                        sesion.current += 1
+                        setCreateProductOpen(true)
+                      }
+                    : undefined
+                }
                 createNewLabel={term => t('recipeWizard.step1.createProduct', { name: term })}
               />
 
@@ -571,7 +583,7 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                       setIngredientSearchTerm('')
                     }
                   }}
-                  onCreateNew={() => setQuickCreateOpen(true)}
+                  onCreateNew={veCostos ? () => setQuickCreateOpen(true) : undefined}
                   createNewLabel={() => t('recipeWizard.step2.createRawMaterial')}
                 />
 
@@ -583,7 +595,8 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold truncate">{pendingMaterial.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          {Currency(Number(pendingMaterial.costPerUnit))} / {formatUnit(pendingMaterial.unit)}
+                          {veCostos && `${Currency(Number(pendingMaterial.costPerUnit))} / `}
+                          {formatUnit(pendingMaterial.unit)}
                         </p>
                       </div>
                       <div className="relative w-36">
@@ -625,7 +638,7 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                     </div>
 
                     {/* Estimated cost hint */}
-                    {pendingQuantity && Number(pendingQuantity) > 0 && (
+                    {veCostos && pendingQuantity && Number(pendingQuantity) > 0 && (
                       <p className="text-xs text-muted-foreground">
                         {t('recipes.ingredients.cost')}:{' '}
                         <span className="font-semibold text-foreground">
@@ -704,10 +717,10 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                             </p>
                             <p className="text-xs text-muted-foreground mt-0.5">
                               {ing.quantity.toFixed(2)} {formatUnit(ing.unit)}
-                              {rawMaterial && <> × {Currency(costPerUnit)}</>}
+                              {veCostos && rawMaterial && <> × {Currency(costPerUnit)}</>}
                             </p>
                           </div>
-                          <span className="text-sm font-semibold tabular-nums shrink-0">{Currency(lineCost)}</span>
+                          {veCostos && <span className="text-sm font-semibold tabular-nums shrink-0">{Currency(lineCost)}</span>}
                           <button
                             type="button"
                             onClick={() => handleRemoveIngredient(index)}
@@ -722,7 +735,7 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                 ) : null}
 
                 {/* Cost Summary inline */}
-                {ingredients.length > 0 && (
+                {veCostos && ingredients.length > 0 && (
                   <div className="mt-4 pt-4 border-t border-border/50 grid grid-cols-3 gap-4">
                     <div>
                       <p className="text-xs text-muted-foreground">{t('recipes.fields.totalCost')}</p>
@@ -809,11 +822,16 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                 </div>
 
                 <div className="rounded-xl border border-border/50 overflow-hidden">
-                  <div className="bg-muted/40 px-4 py-2.5 grid grid-cols-[1fr_auto_auto_auto] gap-4 text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  <div
+                    className={cn(
+                      'bg-muted/40 px-4 py-2.5 grid gap-4 text-xs font-medium text-muted-foreground uppercase tracking-wider',
+                      veCostos ? 'grid-cols-[1fr_auto_auto_auto]' : 'grid-cols-[1fr_auto]',
+                    )}
+                  >
                     <span>{t('recipes.ingredients.ingredient')}</span>
                     <span className="text-right">{t('recipes.ingredients.quantity')}</span>
-                    <span className="text-right">{t('rawMaterials.fields.costPerUnit')}</span>
-                    <span className="text-right">{t('recipes.ingredients.cost')}</span>
+                    {veCostos && <span className="text-right">{t('rawMaterials.fields.costPerUnit')}</span>}
+                    {veCostos && <span className="text-right">{t('recipes.ingredients.cost')}</span>}
                   </div>
                   <div className="divide-y divide-border/50">
                     {ingredients.map((ing, index) => {
@@ -822,7 +840,13 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                       const lineCost = costPerUnit * ing.quantity
 
                       return (
-                        <div key={index} className="px-4 py-3 grid grid-cols-[1fr_auto_auto_auto] gap-4 items-center text-sm">
+                        <div
+                          key={index}
+                          className={cn(
+                            'px-4 py-3 grid gap-4 items-center text-sm',
+                            veCostos ? 'grid-cols-[1fr_auto_auto_auto]' : 'grid-cols-[1fr_auto]',
+                          )}
+                        >
                           <span className="font-medium truncate">
                             {ing.rawMaterialName || rawMaterial?.name || ing.rawMaterialId}
                             {ing.isOptional && (
@@ -834,22 +858,24 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                           <span className="text-right text-muted-foreground tabular-nums">
                             {ing.quantity.toFixed(2)} {formatUnit(ing.unit)}
                           </span>
-                          <span className="text-right text-muted-foreground tabular-nums">{Currency(costPerUnit)}</span>
-                          <span className="text-right font-semibold tabular-nums">{Currency(lineCost)}</span>
+                          {veCostos && <span className="text-right text-muted-foreground tabular-nums">{Currency(costPerUnit)}</span>}
+                          {veCostos && <span className="text-right font-semibold tabular-nums">{Currency(lineCost)}</span>}
                         </div>
                       )
                     })}
                   </div>
                   {/* Total row */}
-                  <div className="bg-muted/40 px-4 py-3 grid grid-cols-[1fr_auto] gap-4 items-center">
-                    <span className="text-sm font-semibold">{t('recipes.fields.totalCost')}</span>
-                    <span className="text-right text-base font-bold tabular-nums">{Currency(costCalculations.totalCost)}</span>
-                  </div>
+                  {veCostos && (
+                    <div className="bg-muted/40 px-4 py-3 grid grid-cols-[1fr_auto] gap-4 items-center">
+                      <span className="text-sm font-semibold">{t('recipes.fields.totalCost')}</span>
+                      <span className="text-right text-base font-bold tabular-nums">{Currency(costCalculations.totalCost)}</span>
+                    </div>
+                  )}
                 </div>
               </section>
 
               {/* Cost Analysis Section */}
-              <section className="bg-card rounded-2xl border border-border/50 p-6">
+              {veCostos && <section className="bg-card rounded-2xl border border-border/50 p-6">
                 <div className="flex items-center gap-3 mb-6">
                   <div className="p-2.5 rounded-xl bg-primary/10">
                     <TrendingUp className="h-5 w-5 text-primary" />
@@ -888,7 +914,7 @@ export function CreateRecipeWizard({ open, onClose }: CreateRecipeWizardProps) {
                     </p>
                   </div>
                 </div>
-              </section>
+              </section>}
 
               {/* Notes Preview */}
               {notes && (

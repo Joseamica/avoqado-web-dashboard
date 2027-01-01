@@ -28,6 +28,7 @@ import {
 import { ShieldCheck, Store } from 'lucide-react'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { hoyFiscal } from '@/lib/diasDeNegocio'
 import { getToday } from '@/utils/datetime'
 import {
   useStoresOverview,
@@ -49,8 +50,14 @@ import {
   DepositApprovalDialog,
   type ManagerKpiData,
   type AttendanceEntry,
+  type ComidaDelTurno,
 } from './components'
 import { LocationDialog } from './components/LocationDialog'
+
+// Vendió en efectivo en ese turno, ya salió y no subió la foto del recibo. La selfie de salida es otra foto (hz:56d62e6e:D3).
+// Una salida olvidada se cierra a la hora de la entrada o de su horario y su turno sale con efectivo de menos: ahí cuenta el del día.
+const faltaRecibo = (e: AttendanceEntry) =>
+  !!e.clockOut && (e.salidaOlvidada ? e.dailyCashSales : e.cashSales) > 0 && !e.depositPhotoUrl
 
 export function ManagersDashboard() {
   const { t, i18n } = useTranslation(['playtelecom', 'common'])
@@ -122,7 +129,6 @@ export function ManagersDashboard() {
     startDate: startDateLocal,
     endDate: endDateLocal,
     filterVenueId: selectedVenueId,
-    status: statusFilter !== 'all' ? statusFilter : undefined,
     refetchInterval: 30000,
   })
   const { data: attendanceData } = attendanceQuery
@@ -168,39 +174,43 @@ export function ManagersDashboard() {
   // Map API attendance data to AttendanceEntry format
   // DB stores UTC, browser converts to venue timezone for display
   // Expand allTimeEntries so each check-in/checkout appears as its own row
-  // Pre-compute GPS violation set from backend anomalies for O(1) lookup
-  const gpsViolationNames = useMemo(() => {
-    const anomalyList = anomalies?.anomalies ?? []
-    return new Set(
-      anomalyList
-        .filter(a => a.type === 'GPS_VIOLATION')
-        .map(a => a.description) // "Alberto García hizo check-in 750.3km fuera del rango en ..."
-    )
-  }, [anomalies])
+  // El SERVIDOR avisa de cada checada lejana con su id (`gps-violation-<checada>`): por nombre se marcaban todas las de la persona
+  // (hz:56d62e6e:D1).
+  const gpsViolationIds = useMemo(
+    () => new Set((anomalies?.anomalies ?? []).filter(a => a.type === 'GPS_VIOLATION').map(a => a.id)),
+    [anomalies],
+  )
 
   const attendanceEntries: AttendanceEntry[] = useMemo(() => {
     if (!attendanceData?.staff) return []
     const timeOpts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: venueTimezone }
     const dateOpts: Intl.DateTimeFormatOptions = { weekday: 'long', day: '2-digit', month: 'short', timeZone: venueTimezone }
 
+    const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-MX', timeOpts).toUpperCase()
+
     const buildRow = (
       entry: (typeof attendanceData.staff)[number],
-      te: { id?: string; clockInTime: string | null; clockOutTime: string | null; checkInPhotoUrl?: string | null; facadePhotoUrl?: string | null; checkOutPhotoUrl?: string | null; depositPhotoUrl?: string | null; clockInLocation?: { lat: number; lng: number } | null; clockOutLocation?: { lat: number; lng: number } | null; validationStatus?: string; cashSales?: number; isLate?: boolean; salidaOlvidada?: boolean; notaSalidaOlvidada?: string | null },
+      te: { agregadaAMano?: boolean; id?: string; clockInTime: string | null; clockOutTime: string | null; checkInPhotoUrl?: string | null; facadePhotoUrl?: string | null; checkOutPhotoUrl?: string | null; depositPhotoUrl?: string | null; clockInLocation?: { lat: number; lng: number } | null; clockOutLocation?: { lat: number; lng: number } | null; validationStatus?: string; cashSales?: number; isLate?: boolean; fueraDeRango?: boolean; salidaOlvidada?: boolean; notaSalidaOlvidada?: string | null; comida?: ComidaDelTurno | null },
     ): AttendanceEntry => {
+      // Foto, ubicación y depósito salen sólo de `te`: los de `entry` son de la checada más reciente de la persona, y prestarlos
+      // enseñaba evidencia de otro tramo (hz:47a60776:D3, hz:0e225ce4:D1).
       const clockInDate = new Date(te.clockInTime!)
       const isLate = te.isLate ?? false
-      const hasGps = !!(te.clockInLocation ?? entry.checkInLocation)
-      const hasPhoto = !!(te.checkInPhotoUrl ?? entry.checkInPhotoUrl)
-      // Check if this promoter has a GPS_VIOLATION anomaly from the backend
-      const hasGpsViolation = [...gpsViolationNames].some(desc => desc.includes(entry.name))
+      const hasGps = !!te.clockInLocation
+      const hasPhoto = !!te.checkInPhotoUrl
+      const teId = te.id || entry.timeEntryId || entry.id
+      // Los avisos sólo traen las de hoy: la checada lo dice de cualquier día (hz:56d62e6e:D4). Sin ese campo, SERVIDOR viejo.
+      const hasGpsViolation = te.fueraDeRango ?? gpsViolationIds.has(`gps-violation-${teId}`)
       const incidents: AttendanceEntry['incidents'] = []
       if (isLate) incidents.push({ label: 'Retardo', severity: 'critical' })
-      if (hasGpsViolation) incidents.push({ label: 'Fuera de Rango', severity: 'critical' })
-      if (!hasGps) incidents.push({ label: 'Sin GPS', severity: 'warning' })
-      if (!hasPhoto) incidents.push({ label: 'Sin Foto', severity: 'warning' })
+      if (te.agregadaAMano) incidents.push({ label: 'Agregada a mano', severity: 'warning' })
+      else {
+        if (hasGpsViolation) incidents.push({ label: 'Fuera de Rango', severity: 'critical' })
+        if (!hasGps) incidents.push({ label: 'Sin GPS', severity: 'warning' })
+        if (!hasPhoto) incidents.push({ label: 'Sin Foto', severity: 'warning' })
+      }
       if (incidents.length === 0) incidents.push({ label: 'Sin Incidencias', severity: 'ok' })
 
-      const teId = te.id || entry.timeEntryId || entry.id
       return {
         id: teId,
         timeEntryId: teId || null,
@@ -213,28 +223,33 @@ export function ManagersDashboard() {
         clockOut: te.clockOutTime
           ? new Date(te.clockOutTime).toLocaleTimeString('es-MX', timeOpts).toUpperCase()
           : null,
-        clockInPhotoUrl: (te.checkInPhotoUrl as string) ?? entry.checkInPhotoUrl,
-        facadePhotoUrl: (te.facadePhotoUrl as string) ?? (entry as any).facadePhotoUrl ?? null,
-        clockOutPhotoUrl: (te.checkOutPhotoUrl as string) ?? entry.checkOutPhotoUrl,
-        checkOutPhotoUrl: (te.checkOutPhotoUrl as string) ?? entry.checkOutPhotoUrl,
-        depositPhotoUrl: (te.depositPhotoUrl as string) ?? (entry as any).depositPhotoUrl ?? null,
-        clockInLat: (te.clockInLocation ?? entry.checkInLocation)?.lat ?? null,
-        clockInLon: (te.clockInLocation ?? entry.checkInLocation)?.lng ?? null,
-        clockOutLat: (te.clockOutLocation ?? entry.checkOutLocation)?.lat ?? null,
-        clockOutLon: (te.clockOutLocation ?? entry.checkOutLocation)?.lng ?? null,
+        clockInPhotoUrl: te.checkInPhotoUrl ?? null,
+        facadePhotoUrl: te.facadePhotoUrl ?? null,
+        clockOutPhotoUrl: te.checkOutPhotoUrl ?? null,
+        checkOutPhotoUrl: te.checkOutPhotoUrl ?? null,
+        depositPhotoUrl: te.depositPhotoUrl ?? null,
+        clockInLat: te.clockInLocation?.lat ?? null,
+        clockInLon: te.clockInLocation?.lng ?? null,
+        clockOutLat: te.clockOutLocation?.lat ?? null,
+        clockOutLon: te.clockOutLocation?.lng ?? null,
         validationStatus: ((te.validationStatus ?? entry.validationStatus ?? 'PENDING') as 'PENDING' | 'APPROVED' | 'REJECTED'),
         sales: entry.sales ?? 0,
         cashSales: te.cashSales ?? (entry as any).cashSales ?? 0,
         dailyCashSales: (entry as any).cashSales ?? 0,
         incidents,
         isLate,
-        gpsWarning: !hasGps,
+        gpsWarning: !hasGps && !te.agregadaAMano,
         // «Salida olvidada · revisar» y su corrección (hz:0433f0cb:D3): la sucursal de la checada con su zona y la entrada en ISO.
         salidaOlvidada: te.salidaOlvidada ?? false,
         clockInIso: te.clockInTime,
         venueId: entry.venueId,
         venueTimezone: (entry as { venueTimezone?: string }).venueTimezone,
         notaSalidaOlvidada: te.notaSalidaOlvidada ?? null,
+        comida: te.comida && {
+          inicio: hora(te.comida.inicio),
+          fin: te.comida.fin && hora(te.comida.fin),
+          seCerroSola: te.comida.seCerroSola,
+        },
       }
     }
 
@@ -254,8 +269,11 @@ export function ManagersDashboard() {
           validationStatus?: string
           cashSales?: number
           isLate?: boolean
+          fueraDeRango?: boolean
           salidaOlvidada?: boolean
+          agregadaAMano?: boolean
           notaSalidaOlvidada?: string | null
+          comida?: ComidaDelTurno | null
         }> | undefined
 
         if (allEntries && allEntries.length > 0) {
@@ -268,14 +286,23 @@ export function ManagersDashboard() {
           clockInTime: entry.checkInTime,
           clockOutTime: entry.checkOutTime,
           checkInPhotoUrl: entry.checkInPhotoUrl,
+          facadePhotoUrl: (entry as any).facadePhotoUrl,
           checkOutPhotoUrl: entry.checkOutPhotoUrl,
+          depositPhotoUrl: (entry as any).depositPhotoUrl,
           clockInLocation: entry.checkInLocation,
           clockOutLocation: entry.checkOutLocation,
           validationStatus: entry.validationStatus,
           isLate: (entry as any).isLate,
         })]
       })
-  }, [attendanceData, venueTimezone, gpsViolationNames])
+  }, [attendanceData, venueTimezone, gpsViolationIds])
+
+  // Se filtra aquí: el `status` del SERVIDOR es otro (ACTIVE/INACTIVE, si está trabajando) y dejaba la bitácora vacía. Sólo mueve la
+  // lista: los contadores siguen con todas, para no decir «OK» por estar filtrando (hz:56d62e6e:D2).
+  const entradasDelFiltro = useMemo(
+    () => attendanceEntries.filter(e => statusFilter === 'all' || e.validationStatus === statusFilter),
+    [attendanceEntries, statusFilter],
+  )
 
   // Format currency
   const formatCurrency = useMemo(
@@ -293,7 +320,7 @@ export function ManagersDashboard() {
   const kpiData: ManagerKpiData = useMemo(() => {
     const punctualityCount = attendanceEntries.filter(e => e.incidents.some(i => i.label === 'Retardo')).length
     const locationCount = attendanceEntries.filter(e => e.incidents.some(i => i.label === 'Sin GPS' || i.label === 'Fuera de Rango' || i.label === 'Sin Foto')).length
-    const depositCount = attendanceEntries.filter(e => e.clockOut && !e.clockOutPhotoUrl).length
+    const depositCount = attendanceEntries.filter(faltaRecibo).length
 
     // Stock by category from store breakdown
     const defaultColors = ['#6366f1', '#0ea5e9', '#a855f7', '#f59e0b', '#10b981']
@@ -373,7 +400,7 @@ export function ManagersDashboard() {
       }
 
       // Deposit: separate check (not in row incidents)
-      if (e.clockOut && !e.clockOutPhotoUrl) {
+      if (faltaRecibo(e)) {
         items.push({
           id: `deposit-${e.id}`,
           type: 'PENDING_DEPOSITS',
@@ -422,22 +449,20 @@ export function ManagersDashboard() {
     })
   }, [storePerformanceData])
 
+  // El SERVIDOR cuenta estos siete días en hora de Ciudad de México, sea cual sea la tienda: «hoy» y el nombre del día salen de esa misma
+  // fecha, no de la zona de la tienda ni de la computadora (hz:5c5a6715:D6).
+  const hoyDeLaGrafica = hoyFiscal()
   const dailySales = useMemo(() => {
     if (!revenueData?.days?.length) return []
-    const dayLabels = ['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab']
-    const todayStr = new Date().toISOString().slice(0, 10)
-    const mapped = revenueData.days.map((d, i) => {
-      const dow = new Date(d.date).getDay()
-      return {
-        day: dayLabels[dow] || dayLabels[i % 7],
-        value: d.actual,
-        isHighlight: d.date?.slice(0, 10) === todayStr,
-        _sortKey: dow === 0 ? 6 : dow - 1, // Mon=0 … Sun=6
-      }
+    const dayLabels = ['Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab', 'Dom']
+    const mapped = revenueData.days.map(d => {
+      const fecha = d.date.slice(0, 10)
+      const desdeLunes = DateTime.fromISO(fecha).weekday - 1
+      return { day: dayLabels[desdeLunes], value: d.actual, isHighlight: fecha === hoyDeLaGrafica, _sortKey: desdeLunes }
     })
     mapped.sort((a, b) => a._sortKey - b._sortKey)
     return mapped
-  }, [revenueData])
+  }, [revenueData, hoyDeLaGrafica])
 
   // Stores for filter dropdown - derive from venues API
   const storeOptions = useMemo(() => {
@@ -581,7 +606,8 @@ export function ManagersDashboard() {
         currentStaffId={user?.id}
         venueTimezone={venueTimezone}
         panelVenueId={venueId}
-        entries={attendanceEntries}
+        entries={entradasDelFiltro}
+        filtradaDesdeArriba={statusFilter !== 'all'}
         onApprove={handleApprove}
         onReject={handleReject}
         onResetValidation={handleResetValidation}

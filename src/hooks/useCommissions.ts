@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import type { AxiosError } from 'axios'
 import { useCurrentVenue } from './use-current-venue'
 import { commissionService } from '@/services/commission.service'
 import type {
@@ -12,7 +13,6 @@ import type {
 	SummaryFilters,
 	CreateSalesGoalInput,
 	UpdateSalesGoalInput,
-	OrgPayoutConfigInput,
 } from '@/types/commission'
 
 // ============================================
@@ -50,9 +50,6 @@ export const commissionKeys = {
 	// Org-Level Configs
 	orgConfigs: (venueId: string | null) => [...commissionKeys.all, 'org-configs', venueId] as const,
 	effectiveConfigs: (venueId: string | null) => [...commissionKeys.all, 'effective-configs', venueId] as const,
-	// Org-Level Payout Config
-	orgPayoutConfig: (venueId: string | null) => [...commissionKeys.all, 'org-payout-config', venueId] as const,
-	effectivePayoutConfig: (venueId: string | null) => [...commissionKeys.all, 'effective-payout-config', venueId] as const,
 }
 
 // ============================================
@@ -103,15 +100,19 @@ export function useCreateCommissionConfig() {
 	})
 }
 
-/** Hook for updating a commission config. La lista lee los esquemas «efectivos»: también se refresca (desactivar lo saca de ahí). */
-export function useUpdateCommissionConfig() {
+/**
+ * Hook for updating a commission config. La lista lee los esquemas «efectivos»: también se refresca (desactivar lo saca de ahí).
+ * `delNegocio`: es de TODA la organización; va por su ruta y refresca también lo que guardaron sus otras sucursales.
+ */
+export function useUpdateCommissionConfig(delNegocio = false) {
 	const { venueId } = useCurrentVenue()
 	const queryClient = useQueryClient()
 
 	return useMutation({
 		mutationFn: ({ configId, data }: { configId: string; data: UpdateCommissionConfigInput }) =>
-			commissionService.updateConfig(venueId!, configId, data),
+			delNegocio ? commissionService.updateOrgConfig(venueId!, configId, data) : commissionService.updateConfig(venueId!, configId, data),
 		onSuccess: (_, { configId }) => {
+			if (delNegocio) return void queryClient.invalidateQueries({ queryKey: commissionKeys.all })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.configs(venueId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.effectiveConfigs(venueId) })
@@ -162,7 +163,9 @@ export function useCreateCommissionTier(configId: string) {
 	return useMutation({
 		mutationFn: ({ clave, ...data }: CreateCommissionTierInput & { clave?: string }) =>
 			commissionService.createTier(venueId!, configId, data, clave),
-		onSuccess: () => {
+		// Con un 409 la ventana se cierra y la lista enseña lo que dejó la otra persona; con otro error sigue abierta, y releer borraría lo tecleado.
+		onSettled: (_, error) => {
+			if (error && (error as AxiosError).response?.status !== 409) return
 			queryClient.invalidateQueries({ queryKey: commissionKeys.tiers(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},
@@ -193,9 +196,10 @@ export function useUpdateCommissionTier(configId: string) {
 	const queryClient = useQueryClient()
 
 	return useMutation({
-		mutationFn: ({ tierId, data }: { tierId: string; data: UpdateCommissionTierInput }) =>
-			commissionService.updateTier(venueId!, tierId, data),
-		onSuccess: () => {
+		mutationFn: ({ tierId, data, clave }: { tierId: string; data: UpdateCommissionTierInput; clave?: string }) =>
+			commissionService.updateTier(venueId!, tierId, data, clave),
+		// También si no se guardó: con un 409 la lista enseña lo que dejó la otra persona.
+		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: commissionKeys.tiers(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},
@@ -260,7 +264,9 @@ export function useCreateCommissionOverride(configId: string) {
 	return useMutation({
 		mutationFn: ({ clave, ...data }: CreateCommissionOverrideInput & { clave?: string }) =>
 			commissionService.createOverride(venueId!, configId, data, clave),
-		onSuccess: () => {
+		// Con un 409 la ventana se cierra y la lista enseña lo que dejó la otra persona; con otro error sigue abierta, y releer borraría lo tecleado.
+		onSettled: (_, error) => {
+			if (error && (error as AxiosError).response?.status !== 409) return
 			queryClient.invalidateQueries({ queryKey: commissionKeys.overrides(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},
@@ -275,9 +281,10 @@ export function useUpdateCommissionOverride(configId: string) {
 	const queryClient = useQueryClient()
 
 	return useMutation({
-		mutationFn: ({ overrideId, data }: { overrideId: string; data: UpdateCommissionOverrideInput }) =>
-			commissionService.updateOverride(venueId!, overrideId, data),
-		onSuccess: () => {
+		mutationFn: ({ overrideId, data, clave }: { overrideId: string; data: UpdateCommissionOverrideInput; clave?: string }) =>
+			commissionService.updateOverride(venueId!, overrideId, data, clave),
+		// También si no se guardó: con un 409 la lista enseña lo que dejó la otra persona.
+		onSettled: () => {
 			queryClient.invalidateQueries({ queryKey: commissionKeys.overrides(venueId, configId) })
 			queryClient.invalidateQueries({ queryKey: commissionKeys.config(venueId, configId) })
 		},
@@ -596,9 +603,7 @@ export function useCreateOrgCommissionConfig() {
 		mutationFn: ({ clave, ...data }: CreateCommissionConfigInput & { clave?: string }) =>
 			commissionService.createOrgConfig(venueId!, data, clave),
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectiveConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.configs(venueId) })
+			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
 		},
 	})
 }
@@ -606,20 +611,7 @@ export function useCreateOrgCommissionConfig() {
 /**
  * Hook for updating an org-level commission config
  */
-export function useUpdateOrgCommissionConfig() {
-	const { venueId } = useCurrentVenue()
-	const queryClient = useQueryClient()
-
-	return useMutation({
-		mutationFn: ({ configId, data }: { configId: string; data: UpdateCommissionConfigInput }) =>
-			commissionService.updateOrgConfig(venueId!, configId, data),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectiveConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.configs(venueId) })
-		},
-	})
-}
+export const useUpdateOrgCommissionConfig = () => useUpdateCommissionConfig(true)
 
 /**
  * Hook for deleting an org-level commission config
@@ -631,75 +623,7 @@ export function useDeleteOrgCommissionConfig() {
 	return useMutation({
 		mutationFn: (configId: string) => commissionService.deleteOrgConfig(venueId!, configId),
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectiveConfigs(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.configs(venueId) })
-		},
-	})
-}
-
-// ============================================
-// ORG PAYOUT CONFIG HOOKS
-// ============================================
-
-/**
- * Hook for fetching org-level payout config
- */
-export function useOrgPayoutConfig() {
-	const { venueId } = useCurrentVenue()
-
-	return useQuery({
-		queryKey: commissionKeys.orgPayoutConfig(venueId),
-		queryFn: () => commissionService.getOrgPayoutConfig(venueId!),
-		enabled: !!venueId,
-		staleTime: 5 * 60 * 1000,
-		gcTime: 30 * 60 * 1000,
-	})
-}
-
-/**
- * Hook for fetching effective payout config (resolved: venue or org)
- */
-export function useEffectivePayoutConfig() {
-	const { venueId } = useCurrentVenue()
-
-	return useQuery({
-		queryKey: commissionKeys.effectivePayoutConfig(venueId),
-		queryFn: () => commissionService.getEffectivePayoutConfig(venueId!),
-		enabled: !!venueId,
-		staleTime: 5 * 60 * 1000,
-		gcTime: 30 * 60 * 1000,
-	})
-}
-
-/**
- * Hook for creating/updating org-level payout config (upsert)
- */
-export function useUpsertOrgPayoutConfig() {
-	const { venueId } = useCurrentVenue()
-	const queryClient = useQueryClient()
-
-	return useMutation({
-		mutationFn: (data: OrgPayoutConfigInput) => commissionService.upsertOrgPayoutConfig(venueId!, data),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgPayoutConfig(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectivePayoutConfig(venueId) })
-		},
-	})
-}
-
-/**
- * Hook for deleting org-level payout config
- */
-export function useDeleteOrgPayoutConfig() {
-	const { venueId } = useCurrentVenue()
-	const queryClient = useQueryClient()
-
-	return useMutation({
-		mutationFn: () => commissionService.deleteOrgPayoutConfig(venueId!),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: commissionKeys.orgPayoutConfig(venueId) })
-			queryClient.invalidateQueries({ queryKey: commissionKeys.effectivePayoutConfig(venueId) })
+			queryClient.invalidateQueries({ queryKey: commissionKeys.all }) // es de TODA la organización: también lo que guardaron sus otras sucursales
 		},
 	})
 }
@@ -740,8 +664,4 @@ export default {
 	useCreateOrgCommissionConfig,
 	useUpdateOrgCommissionConfig,
 	useDeleteOrgCommissionConfig,
-	useOrgPayoutConfig,
-	useEffectivePayoutConfig,
-	useUpsertOrgPayoutConfig,
-	useDeleteOrgPayoutConfig,
 }

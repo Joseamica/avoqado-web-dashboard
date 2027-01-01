@@ -53,6 +53,8 @@ interface CommissionOverrideListProps {
 	personasElegidas?: string[]
 	overrides: CommissionOverride[]
 	isLoading: boolean
+	/** Es de todo el negocio: aquí sólo se lee (sus rutas de escritura son las de la sucursal). */
+	soloLectura?: boolean
 }
 
 export default function CommissionOverrideList({
@@ -61,6 +63,7 @@ export default function CommissionOverrideList({
 	personasElegidas,
 	overrides,
 	isLoading,
+	soloLectura = false,
 }: CommissionOverrideListProps) {
 	const { t, i18n } = useTranslation('commissions')
 	const { t: tCommon } = useTranslation()
@@ -127,18 +130,20 @@ export default function CommissionOverrideList({
 						</div>
 					</div>
 
-					<PermissionGate permission="commissions:create">
-						<Button
-							size="sm"
-							onClick={() => {
-								setEditingOverride(null)
-								setShowCreateDialog(true)
-							}}
-						>
-							<Plus className="h-4 w-4 mr-2" />
-							{t('overrides.create')}
-						</Button>
-					</PermissionGate>
+					{!soloLectura && (
+						<PermissionGate permission="commissions:create">
+							<Button
+								size="sm"
+								onClick={() => {
+									setEditingOverride(null)
+									setShowCreateDialog(true)
+								}}
+							>
+								<Plus className="h-4 w-4 mr-2" />
+								{t('overrides.create')}
+							</Button>
+						</PermissionGate>
+					)}
 				</div>
 
 				{safeOverrides.length === 0 ? (
@@ -180,7 +185,7 @@ export default function CommissionOverrideList({
 											</span>
 											{override.excludeFromCommissions && (
 												<Badge variant="destructive" className="text-xs">
-													{t('overrides.excluded')}
+													{t('setup.staff.excluded')}
 												</Badge>
 											)}
 											{!override.active && (
@@ -190,7 +195,7 @@ export default function CommissionOverrideList({
 											)}
 										</div>
 										<div className="flex items-center gap-2 mt-1">
-											{ofreceTasaPorPersona(calcType) && override.customRate !== null && (
+											{ofreceTasaPorPersona(calcType) && !override.excludeFromCommissions && override.customRate !== null && (
 												<span className="text-sm text-muted-foreground">
 													{t('overrides.customRate')}: {formatPercent(override.customRate)}
 												</span>
@@ -211,44 +216,48 @@ export default function CommissionOverrideList({
 								</div>
 
 								<div className="flex items-center gap-1">
-									<PermissionGate permission="commissions:update">
-										<TooltipProvider>
-											<Tooltip>
-												<TooltipTrigger asChild>
-													<Button
-														variant="ghost"
-														size="icon"
-														className="h-8 w-8 cursor-pointer"
-														onClick={() => {
-															setEditingOverride(override)
-															setShowCreateDialog(true)
-														}}
-													>
-														<Pencil className="h-4 w-4" />
-													</Button>
-												</TooltipTrigger>
-												<TooltipContent>{t('overrides.edit')}</TooltipContent>
-											</Tooltip>
-										</TooltipProvider>
-									</PermissionGate>
+									{!soloLectura && (
+										<PermissionGate permission="commissions:update">
+											<TooltipProvider>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<Button
+															variant="ghost"
+															size="icon"
+															className="h-8 w-8 cursor-pointer"
+															onClick={() => {
+																setEditingOverride(override)
+																setShowCreateDialog(true)
+															}}
+														>
+															<Pencil className="h-4 w-4" />
+														</Button>
+													</TooltipTrigger>
+													<TooltipContent>{t('overrides.edit')}</TooltipContent>
+												</Tooltip>
+											</TooltipProvider>
+										</PermissionGate>
+									)}
 
-									<PermissionGate permission="commissions:delete">
-										<TooltipProvider>
-											<Tooltip>
-												<TooltipTrigger asChild>
-													<Button
-														variant="ghost"
-														size="icon"
-														className="h-8 w-8 text-destructive hover:text-destructive cursor-pointer"
-														onClick={() => setDeletingOverride(override)}
-													>
-														<Trash2 className="h-4 w-4" />
-													</Button>
-												</TooltipTrigger>
-												<TooltipContent>{t('overrides.delete')}</TooltipContent>
-											</Tooltip>
-										</TooltipProvider>
-									</PermissionGate>
+									{!soloLectura && (
+										<PermissionGate permission="commissions:delete">
+											<TooltipProvider>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<Button
+															variant="ghost"
+															size="icon"
+															className="h-8 w-8 text-destructive hover:text-destructive cursor-pointer"
+															onClick={() => setDeletingOverride(override)}
+														>
+															<Trash2 className="h-4 w-4" />
+														</Button>
+													</TooltipTrigger>
+													<TooltipContent>{t('overrides.delete')}</TooltipContent>
+												</Tooltip>
+											</TooltipProvider>
+										</PermissionGate>
+									)}
 								</div>
 							</div>
 						))}

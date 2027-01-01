@@ -163,7 +163,7 @@ describe('IssueRefundSheet · tope sin paquete', () => {
     await user.click(screen.getByRole('button', { name: 'Reembolsos por importe' }))
     await user.type(screen.getByRole('textbox'), monto)
     await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
-    await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
+    await user.click(screen.getByRole('button', { name: /^Reembolsar \$/ }))
   }
 
   it('si llega PACK_MONEY_RESERVED: el aviso es inmediato y sin cifra, con la liga; se relee el folio, el pago y sus reembolsos, sin pedir el folio a mano', async () => {
@@ -175,7 +175,8 @@ describe('IssueRefundSheet · tope sin paquete', () => {
     expect(mostrado.description).toBe('Lo del paquete se devuelve en la venta, con «Devolver paquete».')
     expect(mostrado.description).not.toMatch(/\$|por fuera/)
     expect(mostrado.action.props.children.props.to).toBe('/venues/t/orders/o1')
-    expect(get).not.toHaveBeenCalled()
+    // Lo único que la ventana lee es si regresa el crédito (hz:f240839f:D1).
+    expect(get.mock.calls.filter(([url]) => url !== '/api/v1/dashboard/venues/v1/payments/p1/refunds')).toEqual([])
     for (const queryKey of [
       ['creditPackFolio', 'v1', 'o1'],
       ['payment', 'p1'],

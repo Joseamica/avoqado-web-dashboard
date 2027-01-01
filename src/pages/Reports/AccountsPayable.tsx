@@ -15,16 +15,15 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useAccountsPayable } from '@/hooks/useAccountsPayable'
 import type { AccountsPayableResponse } from '@/services/fiscal/accountsPayable.service'
+import { hoyFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
-
-const today = () => new Date().toISOString().slice(0, 10)
 
 const SAMPLE: AccountsPayableResponse = {
   needsFiscalSetup: false,
   organizationId: null,
   rfc: 'TESC900101AAA',
-  asOf: today(),
+  asOf: hoyFiscal(),
   suppliers: [
     { proveedorRfc: 'AAA010101AAA', proveedorNombre: 'Distribuidora del Centro', comprobantes: 4, pendienteCents: 1860000, corrienteCents: 900000, d31_60Cents: 600000, d61_90Cents: 360000, mas90Cents: 0, maxDiasVencido: 78 },
     { proveedorRfc: 'BBB020202BB2', proveedorNombre: 'Carnes Selectas SA', comprobantes: 2, pendienteCents: 740000, corrienteCents: 240000, d31_60Cents: 0, d61_90Cents: 0, mas90Cents: 500000, maxDiasVencido: 132 },
@@ -34,8 +33,9 @@ const SAMPLE: AccountsPayableResponse = {
 
 function AccountsPayableInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { hasAccess } = useTierFeatureAccess('CFDI')
+  const today = () => hoyFiscal(venue?.timezone)
   const [asOf, setAsOf] = useState(today)
 
   const query = useAccountsPayable(asOf, { enabled: hasAccess })

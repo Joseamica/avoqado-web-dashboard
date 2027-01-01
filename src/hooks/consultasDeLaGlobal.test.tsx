@@ -18,6 +18,7 @@ const m = vi.hoisted(() => ({
   updateEmisor: vi.fn(),
   createEmisor: vi.fn(),
   upsertMerchantConfig: vi.fn(),
+  uploadCsd: vi.fn(),
   toast: vi.fn(),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
@@ -30,6 +31,7 @@ vi.mock('@/services/cfdi.service', () => ({
     updateEmisor: m.updateEmisor,
     createEmisor: m.createEmisor,
     upsertMerchantConfig: m.upsertMerchantConfig,
+    uploadCsd: m.uploadCsd,
   },
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'es' } }) }))
@@ -40,6 +42,7 @@ import {
   useGlobalExcluidas,
   useGlobalPeriodos,
   useTriggerGlobalCfdi,
+  useUploadCsd,
   useUpsertEmisor,
   useUpsertMerchantConfig,
 } from './use-cfdi'
@@ -185,6 +188,32 @@ describe('C1 · invalidaciones acotadas al emisor (I1, M3)', () => {
     await act(() => result.current.mutateAsync({ ...guardarComercio, fiscalEmisorId: 'e1' }))
     for (const llave of lasTres('e1')) expect(llaves()).toContain(llave)
     for (const llave of lasTres()) expect(llaves()).not.toContain(llave)
+  })
+
+  it('🔴 hz:9d7aece9:D3: si se pierde la respuesta, el cambio pudo quedar guardado: la global se relee igual (comercio y RFC)', async () => {
+    m.upsertMerchantConfig.mockRejectedValue(new Error('Network Error'))
+    m.updateEmisor.mockRejectedValue(new Error('Network Error'))
+    const { wrapper, llaves, qc } = conEspia()
+    qc.setQueryData(['fiscal-config', 'v1'], { emisores: [], merchantConfigs: [comercio('e1')] })
+    const comercioHook = renderHook(() => useUpsertMerchantConfig(), { wrapper })
+    await act(() => comercioHook.result.current.mutateAsync({ ...guardarComercio, fiscalEmisorId: 'e2' }).catch(() => {}))
+    for (const llave of [...lasTres('e1'), ...lasTres('e2')]) expect(llaves()).toContain(llave)
+    const emisorHook = renderHook(() => useUpsertEmisor(), { wrapper })
+    const data = { rfc: 'X', legalName: 'X', regimenFiscal: '601', lugarExpedicion: '06000' }
+    await act(() => emisorHook.result.current.mutateAsync({ emisorId: 'e3', data }).catch(() => {}))
+    for (const llave of lasTres('e3')) expect(llaves()).toContain(llave)
+  })
+
+  it.each([
+    ['guardado', () => m.uploadCsd.mockResolvedValue({})],
+    ['con la respuesta perdida', () => m.uploadCsd.mockRejectedValue(new Error('Network Error'))],
+  ])('🔴 hz:9d7aece9:D3: subir el sello puede mover desde cuándo sale sola la global: se relee (%s)', async (_n, preparar) => {
+    preparar()
+    const { wrapper, llaves } = conEspia()
+    const { result } = renderHook(() => useUploadCsd(), { wrapper })
+    const data = { cerBase64: 'AA==', keyBase64: 'BB==', password: 'x' }
+    await act(() => result.current.mutateAsync({ emisorId: 'e1', data }).catch(() => {}))
+    for (const llave of lasTres('e1')) expect(llaves()).toContain(llave)
   })
 
   it('🔴 6 (ola final): mover un comercio a otro RFC refresca la global de los DOS (el de antes y el de ahora)', async () => {

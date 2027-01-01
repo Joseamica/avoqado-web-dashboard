@@ -1,9 +1,10 @@
 import { driver, type Driver, type DriveStep } from 'driver.js'
 import 'driver.js/dist/driver.css'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
+import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import useAccess from '@/hooks/use-access'
 import { useOnboardingKey } from '@/hooks/useOnboardingState'
@@ -139,7 +140,9 @@ function waitForElement(selector: string, timeout = 4000): Promise<Element | nul
 export function usePlatformWelcomeTour() {
   const { t } = useTranslation('home')
   const access = useAccess()
-  const { fullBasePath } = useCurrentVenue()
+  const { user } = useAuth()
+  const { fullBasePath, venueId } = useCurrentVenue()
+  const scope = user?.id && venueId ? user.id + ':' + venueId : null
   const location = useLocation()
   const navigate = useNavigate()
   const { setValue: setCompleted } = useOnboardingKey<boolean>(COMPLETED_KEY, false)
@@ -161,6 +164,17 @@ export function usePlatformWelcomeTour() {
     driverRef.current?.destroy()
     driverRef.current = null
   }, [])
+
+  // Cambiar de cuenta o sucursal no equivale a completar el recorrido en la nueva.
+  useLayoutEffect(() => {
+    const state = getPlatformTourState()
+    if (state && state.scope !== scope) clearPlatformTourState()
+    return () => {
+      isAdvancingRef.current = true
+      cleanup()
+      isAdvancingRef.current = false
+    }
+  }, [scope, cleanup])
 
   const finish = useCallback(() => {
     cleanup()
@@ -184,7 +198,7 @@ export function usePlatformWelcomeTour() {
 
   const advance = useCallback(() => {
     const state = getPlatformTourState()
-    if (!state?.active) return
+    if (!state?.active || state.scope !== scope) return
     const nextIndex = state.pageIndex + 1
     isAdvancingRef.current = true
     cleanup()
@@ -198,14 +212,14 @@ export function usePlatformWelcomeTour() {
       navigate(`${fullBasePath}/home`)
       return
     }
-    setPlatformTourState({ active: true, pageIndex: nextIndex })
+    setPlatformTourState({ ...state, pageIndex: nextIndex })
     const nextPage = availablePages[nextIndex]
     if (nextPage.relativeRoute) {
       navigate(`${fullBasePath}/${nextPage.relativeRoute}`)
     }
     // The resume effect will pick up on the next location change (or
     // immediately if we're already on the right page).
-  }, [availablePages, cleanup, finish, fullBasePath, navigate])
+  }, [availablePages, cleanup, finish, fullBasePath, navigate, scope])
 
   const buildPageDriver = useCallback(
     (page: TourPage, isLastPage: boolean): Driver => {
@@ -270,7 +284,7 @@ export function usePlatformWelcomeTour() {
 
   const runCurrentPage = useCallback(async () => {
     const state = getPlatformTourState()
-    if (!state?.active) return
+    if (!state?.active || state.scope !== scope) return
     const page = availablePages[state.pageIndex]
     if (!page) {
       finish()
@@ -281,6 +295,8 @@ export function usePlatformWelcomeTour() {
     const firstStepSelector = page.steps[0]?.element
     if (firstStepSelector) {
       const el = await waitForElement(firstStepSelector, 4000)
+      const current = getPlatformTourState()
+      if (!current?.active || current.scope !== scope || current.pageIndex !== state.pageIndex) return
       // If the element never appeared (dead page, missing data-tour attr),
       // proceed anyway with popover-only mode for the step.
       if (!el && page.steps.length === 1) {
@@ -294,13 +310,13 @@ export function usePlatformWelcomeTour() {
     const isLastPage = state.pageIndex === availablePages.length - 1
     driverRef.current = buildPageDriver(page, isLastPage)
     driverRef.current.drive()
-  }, [availablePages, buildPageDriver, cleanup, finish])
+  }, [availablePages, buildPageDriver, cleanup, finish, scope])
 
   // Resume effect: whenever the location changes and the tour is active,
   // try to run the current page.
   useEffect(() => {
     const state = getPlatformTourState()
-    if (!state?.active) return
+    if (!state?.active || state.scope !== scope) return
     const page = availablePages[state.pageIndex]
     if (!page) return
 
@@ -319,18 +335,11 @@ export function usePlatformWelcomeTour() {
       runCurrentPage()
     }, 250)
     return () => clearTimeout(timer)
-  }, [location.pathname, fullBasePath, availablePages, runCurrentPage])
-
-  // Cleanup on hook unmount
-  useEffect(() => {
-    return () => {
-      cleanup()
-    }
-  }, [cleanup])
+  }, [location.pathname, fullBasePath, availablePages, runCurrentPage, scope])
 
   const start = useCallback(() => {
-    if (availablePages.length === 0) return
-    setPlatformTourState({ active: true, pageIndex: 0 })
+    if (!scope || availablePages.length === 0) return
+    setPlatformTourState({ active: true, scope, pageIndex: 0 })
     const firstPage = availablePages[0]
     if (firstPage.relativeRoute) {
       navigate(`${fullBasePath}/${firstPage.relativeRoute}`)
@@ -338,7 +347,7 @@ export function usePlatformWelcomeTour() {
       // Already on Home (or close to it); kick off immediately
       runCurrentPage()
     }
-  }, [availablePages, fullBasePath, navigate, runCurrentPage])
+  }, [availablePages, fullBasePath, navigate, runCurrentPage, scope])
 
   return { start, cancel }
 }

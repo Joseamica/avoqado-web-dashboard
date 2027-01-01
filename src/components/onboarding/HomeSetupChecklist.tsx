@@ -186,14 +186,14 @@ export function HomeSetupChecklist() {
   return (
     <div
       className={cn(
-        'rounded-2xl p-8',
+        'rounded-2xl p-5 sm:p-8',
         // Light mode: inverted (dark card / light text)
         'bg-foreground text-background',
         // Dark mode: themed card surface with subtle elevation
         'dark:bg-card dark:text-card-foreground dark:border dark:border-input',
       )}
     >
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
         <h2 className="text-2xl font-semibold tracking-tight">{t('newHome.setup.title')}</h2>
         <button
           type="button"
@@ -230,7 +230,7 @@ export function HomeSetupChecklist() {
           <Compass className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <p className="text-base font-semibold">{t('newHome.setup.platformTour.title')}</p>
             {platformTourCompleted && (
               <span
@@ -248,7 +248,7 @@ export function HomeSetupChecklist() {
             {t('newHome.setup.platformTour.description')}
           </p>
         </div>
-        <ArrowRight className="h-5 w-5 shrink-0 opacity-60" />
+        <ArrowRight className="hidden h-5 w-5 shrink-0 opacity-60 sm:block" />
       </button>
 
       <div className="mt-6 divide-y divide-background/10 dark:divide-border">
@@ -279,7 +279,7 @@ export function HomeSetupChecklist() {
                   handleStart(step)
                 }
               }}
-              className="group/row flex items-start gap-4 py-5 first:pt-0 last:pb-0 cursor-pointer"
+              className="group/row flex flex-col gap-3 py-5 first:pt-0 last:pb-0 cursor-pointer sm:flex-row sm:items-start sm:gap-4"
             >
               <div className="min-w-0 flex-1">
                 <p

@@ -42,13 +42,54 @@ env:
   VITE_POSTHOG_HOST: 'https://us.i.posthog.com'
 
 jobs:
+  # El push a develop trae lo mismo que el PR acaba de probar. Si es idéntico y sus pruebas salieron en verde hace menos de un día,
+  # no se repiten (hz:8095744c:D7). Ante la duda, o si GitHub no contesta, se prueba todo; «Re-run» también. En los PR, en main y
+  # en los carriles no busca nada, pero el trabajo SÍ corre: si se saltara, GitHub se saltaría también deploy-production.
+  repetido:
+    name: ¿Esto mismo ya salió en verde?
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      verde: ${{ steps.buscar.outputs.verde }}
+    steps:
+      - name: Buscar las pruebas verdes de su PR
+        id: buscar
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.run_attempt == 1
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Si GitHub no contesta algo, este paso truena, no deja liga y se prueba todo.
+          api() { gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"; }
+          unido=$(api "git/commits/$GITHUB_SHA" '[.tree.sha, .parents[].sha] | join(" ")')
+          [ "$(wc -w <<< "$unido")" -eq 3 ] || exit 0 # no es la unión de un PR
+          corridas=$(api "actions/workflows/ci-cd.yml/runs?event=pull_request&status=success&head_sha=${unido##* }&per_page=20" \
+            '.workflow_runs[] | select(.head_repository.full_name == .repository.full_name) | .id')
+          for id in $corridas; do
+            # La corrida de un PR no dice qué unión probó; lo dice el nombre de su artefacto, que sólo se sube con las pruebas en verde.
+            probado=$(api "actions/runs/$id/artifacts?per_page=100" '[.artifacts[].name | select(startswith("dashboard-build-develop-")) | ltrimstr("dashboard-build-develop-")][0] // empty')
+            [ -n "$probado" ] || continue
+            probado=$(api "git/commits/$probado" '[.tree.sha, .parents[].sha] | join(" ")')
+            [ "$probado" = "$unido" ] || continue # mismo contenido, sobre el mismo develop y con la misma rama
+            verdes=$(api "actions/runs/$id/jobs?per_page=100" \
+              "[.jobs[] | select(.conclusion == \"success\" and (.name | IN(\"🧪 Test, Lint & Build\")) and (now - (.completed_at | fromdateiso8601)) < 86400)] | length")
+            [ "$verdes" = 1 ] || continue
+            liga="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+            echo "verde=$liga" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No se repite::Este contenido ya salió en verde en $liga"
+            exit 0
+          done
+
   # 🧪 Quality Gate: Test, lint and build
   test-and-build:
     name: 🧪 Test, Lint & Build
+    needs: repetido
     # ubuntu-latest ya cae en 26.04 y Playwright 1.58 no instala ahí. Volver a latest al subir a una versión que lo soporte.
     runs-on: ubuntu-24.04
     # Skip draft PRs
-    if: github.event.pull_request.draft == false || github.event_name != 'pull_request'
+    if:
+      ${{ !cancelled() && needs.repetido.outputs.verde == '' && (github.event.pull_request.draft == false || github.event_name !=
+      'pull_request') }}
     outputs:
       version: ${{ steps.package-version.outputs.version }}
       build-time: ${{ steps.build-info.outputs.build-time }}
@@ -111,7 +152,7 @@ jobs:
       # test to main (productId.variant.test.tsx:171) and this pipeline stayed green because it never
       # ran it.
       - name: 🧪 Run unit test suite (vitest)
-        timeout-minutes: 45 # a slow GitHub runner needs a bit over 30 min; fast ones ~20
+        timeout-minutes: 70 # 31-dic: 26 a 43 min lo normal; una máquina de GitHub 1.65 veces más lenta pasó de 45 sin que tronara nada
         run: npm run test:run -- --pool=forks --maxWorkers=3
 
       - name: 🏗️ Build application (CI validation only)
@@ -164,7 +205,8 @@ jobs:
       - name: 📤 Upload build artifacts
         uses: actions/upload-artifact@v6
         with:
-          name: dashboard-build-${{ github.sha }}
+          # En un PR lleva su destino: sus pruebas se comparan con esa rama del SERVIDOR, y `repetido` sólo acepta las de develop.
+          name: dashboard-build-${{ github.base_ref && format('{0}-', github.base_ref) }}${{ github.sha }}
           path: dist/
           retention-days: 7
 

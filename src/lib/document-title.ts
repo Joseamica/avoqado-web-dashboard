@@ -68,6 +68,7 @@ const resolvePublicTitle = (segments: string[], sidebarT: Translate): string => 
   if (root === 'privacy') return 'Privacy'
   if (root === 'onboarding') return 'Onboarding'
   if (root === 'invite') return 'Invitation'
+  if (root === 'my-businesses') return sidebarT('businesses:title.all')
   if (root === 'analytics') return sidebarT('analytics', { defaultValue: 'Analytics' })
   if (root === 'venues') return sidebarT('venues', { defaultValue: 'Venues' })
   if (root === 'receipts') return 'Receipt'
@@ -105,7 +106,6 @@ const resolveOrganizationTitle = (segments: string[], organizationT: Translate):
     venues: organizationT('breadcrumb.venues', { defaultValue: 'Venues' }),
     team: organizationT('breadcrumb.team', { defaultValue: 'Team' }),
     settings: organizationT('breadcrumb.settings', { defaultValue: 'Settings' }),
-    analytics: organizationT('breadcrumb.analytics', { defaultValue: 'Analytics' }),
   }
 
   return organizationMap[section ?? ''] ?? humanizePathSegment(section ?? 'organization')
@@ -175,6 +175,7 @@ const resolveVenueTitle = ({ sidebarT, commonT, menuT }: RouteTitleTranslators, 
     shifts: sidebarT('routes.shifts', { defaultValue: 'Shifts' }),
     payments: sidebarT('salesMenu.transactions', { defaultValue: 'Transactions' }),
     orders: sidebarT('salesMenu.orders', { defaultValue: 'Orders' }),
+    'work-orders': sidebarT('salesMenu.workOrders', { defaultValue: 'Custom orders' }),
     analytics: sidebarT('analytics', { defaultValue: 'Analytics' }),
     'available-balance': sidebarT('availableBalance', { defaultValue: 'Available Balance' }),
     edit: sidebarT('routes.editvenue', { defaultValue: 'Edit Venue' }),
@@ -252,6 +253,10 @@ const resolveVenueTitle = ({ sidebarT, commonT, menuT }: RouteTitleTranslators, 
   if (section === 'settings') {
     if (subsection === 'gift-cards') {
       return sidebarT('customersMenu.giftCards', { defaultValue: 'Gift cards' })
+    }
+
+    if (subsection === 'work-orders') {
+      return sidebarT('salesMenu.workOrders', { defaultValue: 'Custom orders' })
     }
 
     if (subsection === 'role-permissions') {

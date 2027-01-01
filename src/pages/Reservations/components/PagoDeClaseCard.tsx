@@ -1,6 +1,6 @@
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { textoDeLlegadas } from '@/pages/StaffPay/textoDeLlegadas'
-import { AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
+import { Actualizando, AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
@@ -108,9 +108,12 @@ export function PagoDeClaseCard({ sessionId, conSeparador = false }: { sessionId
       <AvisoDeCarga query={pagoQuery} hayDatos />
       <div className="rounded-lg border border-input p-3 space-y-2" data-tour="class-pay-card">
         {/* Ancla del foco: a donde vuelve al cerrar «Liquidar» cuando su botón ya no existe (se liquidó). */}
-        <p className={`text-sm font-semibold ${ANCLA_FOCO}`} tabIndex={-1} data-staffpay-ancla>
-          {t('classCard.title')}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3">
+          <p className={`text-sm font-semibold ${ANCLA_FOCO}`} tabIndex={-1} data-staffpay-ancla>
+            {t('classCard.title')}
+          </p>
+          <Actualizando query={pagoQuery} className="text-xs" />
+        </div>
         {p.llegoTarde && (
           <p className="rounded-md bg-muted/40 p-2 text-xs">
             {diferencia?.periodoOrigen ? t('differences.lateClass', { periodo: nombre(diferencia.periodoOrigen) }) : t('differences.lateClassGeneric')}
@@ -223,11 +226,15 @@ export function PagoDeClaseCard({ sessionId, conSeparador = false }: { sessionId
             )}
           </>
         )}
-        {debeRevisar && dif.isError && (
-          <p className="text-xs text-muted-foreground" role="alert">
-            {t('differences.loadError')}
-          </p>
+        {debeRevisar && (dif.isError || falloDeCarga(dif)) && (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground" role="alert">
+              {t('differences.loadError')}
+            </p>
+            {!dif.isFetching && <BotonReintentar query={dif} />}
+          </div>
         )}
+        {debeRevisar && <Actualizando query={dif} className="text-xs" />}
         {diferencia?.bloqueada && venueId && (
           <div className="space-y-1 rounded-md border border-amber-500/40 p-2">
             <p className="text-xs">{t('differences.blockedCard')}</p>
@@ -246,7 +253,14 @@ export function PagoDeClaseCard({ sessionId, conSeparador = false }: { sessionId
               </div>
             ))}
             {can('staffpay:close') ? (
-              <Button type="button" size="sm" className="cursor-pointer" onClick={abrir(() => setLiquidando(true))} data-tour="class-pay-settle">
+              <Button
+                type="button"
+                size="sm"
+                className="cursor-pointer"
+                disabled={dif.vieja}
+                onClick={abrir(() => setLiquidando(true))}
+                data-tour="class-pay-settle"
+              >
                 {t('differences.settleIn', { periodo: nombre(diferencia.destino) })}
               </Button>
             ) : (
@@ -267,18 +281,19 @@ export function PagoDeClaseCard({ sessionId, conSeparador = false }: { sessionId
             <p className="text-xs text-muted-foreground">{t('classCard.adjusted', { reason: p.ajuste.reason ?? '' })}</p>
           ))}
         {puedeAjustar && (
+          // La ventana arranca con lo que dice la tarjeta: con lo de antes de guardar, guardar otra vez lo desharía (hz:fefe1a4f:D4).
           <div className="flex flex-wrap gap-2 pt-1">
             {/* En una cancelada tarde el conteo no cambia el pago (se paga la fila de 0): no se ofrece corregirlo. */}
             {!canceladaTarde && (
-              <Button type="button" variant="outline" size="sm" className="cursor-pointer" onClick={abrir(() => setModo('conteo'))}>
+              <Button type="button" variant="outline" size="sm" className="cursor-pointer" disabled={pagoQuery.vieja} onClick={abrir(() => setModo('conteo'))}>
                 {t('classCard.fixCount')}
               </Button>
             )}
-            <Button type="button" variant="outline" size="sm" className="cursor-pointer" onClick={abrir(() => setModo('monto'))}>
+            <Button type="button" variant="outline" size="sm" className="cursor-pointer" disabled={pagoQuery.vieja} onClick={abrir(() => setModo('monto'))}>
               {t('classCard.fixAmount')}
             </Button>
             {p.estado !== 'EXCLUIDA' && (
-              <Button type="button" variant="outline" size="sm" className="cursor-pointer" onClick={abrir(() => setModo('excluir'))}>
+              <Button type="button" variant="outline" size="sm" className="cursor-pointer" disabled={pagoQuery.vieja} onClick={abrir(() => setModo('excluir'))}>
                 {t('classCard.exclude')}
               </Button>
             )}

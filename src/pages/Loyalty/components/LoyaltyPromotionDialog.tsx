@@ -11,6 +11,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { ProductMultiSelect } from '@/features/product-variants/components/ProductMultiSelect'
 import { cn } from '@/lib/utils'
 import { getMenuCategories, getProducts } from '@/services/menu.service'
@@ -279,6 +280,7 @@ export function LoyaltyPromotionDialog({ open, onClose, promo, programa, hoy, ve
         </Button>
       }
     >
+      <NoCerrarMientras guarda={saving} />
       <div className="mx-auto max-w-2xl space-y-4 p-4 md:p-6">
         {soloFin && (
           <p className="flex gap-2 rounded-2xl border border-input bg-card px-4 py-3 text-sm text-muted-foreground">

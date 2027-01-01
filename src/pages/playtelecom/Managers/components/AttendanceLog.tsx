@@ -51,12 +51,22 @@ export interface AttendanceEntry {
   venueId?: string
   venueTimezone?: string
   notaSalidaOlvidada?: string | null
+  comida?: ComidaDelTurno | null
+}
+
+/** La comida que marcó en la app de campo (hz:c2377907). `fin` null = está comiendo. `undefined` con un servidor viejo. */
+export interface ComidaDelTurno {
+  inicio: string
+  fin: string | null
+  seCerroSola: boolean
 }
 
 interface AttendanceLogProps {
   entries: AttendanceEntry[]
   /** La lectura de donde salen `entries`: sin ella, una lista vacía no dice que nadie checó. */
   query: EstadoDeCarga & { data: unknown }
+  /** El filtro «Estado» de la página ya quitó filas: vacía no quiere decir que nadie checó. */
+  filtradaDesdeArriba?: boolean
   // `attendance:manage` efectivo de quien mira. Sin él, el servidor rebota aprobar, rechazar y deshacer (403).
   canManage: boolean
   // Quién mira: su propia checada la valida otra persona (SELF_VALIDATION_FORBIDDEN).
@@ -75,6 +85,7 @@ interface AttendanceLogProps {
 export function AttendanceLog({
   entries,
   query,
+  filtradaDesdeArriba = false,
   canManage,
   currentStaffId,
   venueTimezone,
@@ -108,6 +119,13 @@ export function AttendanceLog({
       </div>
     )
   }
+  const comida = ({ comida: c }: AttendanceEntry) =>
+    c && (
+      <p className="mt-1 text-[11px] leading-tight text-muted-foreground">
+        {t('managers.attendance.meal')}: {c.inicio} → {c.fin ?? t('managers.attendance.mealNow')}
+        {c.seCerroSola && ` · ${t('managers.attendance.mealClosedItself')}`}
+      </p>
+    )
   const avisoPropia = (
     <span className="max-w-[160px] text-[10px] leading-tight text-muted-foreground">
       {t('managers.attendance.ownEntryHint', { defaultValue: 'Es tu propia checada: la valida otra persona' })}
@@ -271,7 +289,7 @@ export function AttendanceLog({
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <ClipboardList className="w-10 h-10 mb-3 opacity-40" />
           <p className="text-sm font-medium">
-            {!hasActiveFilters
+            {!hasActiveFilters && !filtradaDesdeArriba
               ? t('managers.attendance.noEntries', { defaultValue: 'Sin asistencia registrada para este periodo' })
               : t('managers.attendance.noFilterResults', { defaultValue: 'Sin resultados para este filtro' })}
           </p>
@@ -484,6 +502,7 @@ export function AttendanceLog({
                           )}
                         </div>
                       )}
+                      {comida(entry)}
                       {salidaOlvidada(entry)}
                     </div>
                   </td>
@@ -560,6 +579,7 @@ export function AttendanceLog({
                   <span className="font-mono">{entry.clockOut || '--:--'}</span>
                 </div>
               </div>
+              {comida(entry)}
               {salidaOlvidada(entry)}
               <div className="flex flex-wrap gap-1.5">
                 {entry.clockInPhotoUrl && (

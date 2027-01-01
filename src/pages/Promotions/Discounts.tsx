@@ -476,7 +476,7 @@ export default function Discounts() {
 							<AlertDialogAction
 								onClick={() => deleteDiscountMutation.mutate(deletingDiscount.id)}
 								disabled={deleteDiscountMutation.isPending}
-								className="bg-red-600 hover:bg-red-700"
+								className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
 							>
 								{deleteDiscountMutation.isPending ? tCommon('deleting') : t('discounts.delete.confirm')}
 							</AlertDialogAction>

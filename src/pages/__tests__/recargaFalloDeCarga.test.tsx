@@ -8,7 +8,7 @@
  * La pantalla y TanStack son de verdad: sólo se finge la red (`@/api`) y quién mira. Hallazgos: docs/audit/2026-11-03-d4-numeros-y-tablas/codex-r5.md.
  */
 import { onlineManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -44,7 +44,8 @@ vi.mock('@/api', () => {
     if (red.colgada?.test(url)) return new Promise(() => {})
     if (red.caida?.test(url)) throw Object.assign(new Error('caída'), { response: { status: red.estatus, data: {} } })
     const ruta = red.rutas.find(([patron]) => patron.test(url))
-    return { data: ruta ? ruta[1] : red.cuerpoVacio }
+    // Una función contesta distinto cada vez, o tarda.
+    return { data: ruta ? (typeof ruta[1] === 'function' ? await ruta[1]() : ruta[1]) : red.cuerpoVacio }
   }
   const cliente = { get: responder, post: responder, put: responder, patch: responder, delete: responder, interceptors: { request: { use() {} }, response: { use() {} } } }
   return { default: cliente, publicApi: cliente, getConnectionStatus: () => ({ isOnline: true, isServerReachable: true }), subscribeToConnection: () => () => {} }
@@ -107,7 +108,6 @@ import BancosReportes from '@/pages/Bancos/BancosReportes'
 import BancosSpei from '@/pages/Bancos/BancosSpei'
 import BancosTransferencias from '@/pages/Bancos/BancosTransferencias'
 import { ModifierInventoryAnalytics } from '@/pages/Inventory/components/ModifierInventoryAnalytics'
-import OrganizationDashboard from '@/pages/Organization/OrganizationDashboard'
 import { PaymentDrawerContent } from '@/pages/Payment/PaymentDrawerContent'
 import PaymentId from '@/pages/Payment/PaymentId'
 import BancosBeneficiarios from '@/pages/Bancos/BancosBeneficiarios'
@@ -355,22 +355,6 @@ describe('Inventario de modificadores conserva su filtro', () => {
     await screen.findByText(SIN_DATOS)
     expect(screen.getByRole('combobox')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument()
-  })
-})
-
-describe('Organización: un resumen que no llega no esconde lo que sí llegó', () => {
-  const rutas: Ruta[] = [
-    [/revenue-trends/, { currentPeriod: { dataPoints: [] }, previousPeriod: { dataPoints: [] }, comparison: { revenueChange: 0, ordersChange: 0 } }],
-    [/top-items/, [{ productId: 'p1', productName: 'Café de olla', categoryName: 'Bebidas', quantitySold: 3, totalRevenue: 90, orderCount: 3, averagePrice: 30, rank: 1 }]],
-  ]
-
-  it('el selector de periodo y los productos siguen mientras espera', async () => {
-    red.colgada = /enhanced-overview/
-    pintar(<OrganizationDashboard />, { rutas, params: { orgId: 'o1' } })
-    await screen.findByText('Café de olla')
-    expect(screen.getByRole('combobox')).toBeInTheDocument()
-    // El resumen sigue sin leerse: sus tarjetas no salen en cero.
-    expect(seVe('dashboard.averageTicketSize')).toBe(false)
   })
 })
 
@@ -628,7 +612,7 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
   const COSTOS = /cost-structures/
   const PRECIOS = /pricing-structures/
   const costo = { accountType: 'PRIMARY', debitRate: 0.01, creditRate: 0.01, amexRate: 0.01, internationalRate: 0.01 }
-  const precio = { accountType: 'PRIMARY', active: true, debitRate: 0.02, creditRate: 0.02, amexRate: 0.02, internationalRate: 0.02, fixedFeePerTransaction: 3 }
+  const precio = { accountType: 'PRIMARY', active: true, effectiveFrom: '2024-01-01T00:00:00.000Z', debitRate: 0.02, creditRate: 0.02, amexRate: 0.02, internationalRate: 0.02, fixedFeePerTransaction: 3 }
   const rutas: Ruta[] = [
     [COSTOS, { data: [costo] }],
     [PRECIOS, { data: [precio] }],
@@ -651,6 +635,95 @@ describe('Configuración de cobros: el margen y la tarifa', () => {
     await sinConsultasEnCamino()
     expect(seVe('0.00%')).toBe(false)
     expect(seVe('$0.00')).toBe(false)
+  })
+
+  // hz:a2645786:D4. Antes decía «Tarifas no configuradas» y su botón abría un alta vacía que reemplazaba la tarifa de hoy.
+  it('hay tarifa y hoy no rige ningún costo: lo dice, sin margen en cero y sin ofrecer configurarlas', async () => {
+    pintar(<VenuePaymentConfig />, { rutas: [[COSTOS, { data: [] }], ...rutas.slice(1)], params: { slug: 'mi-negocio' } })
+    await screen.findByText('venuePaymentConfig.noCostToday')
+    await sinConsultasEnCamino()
+    expect(screen.queryByText('Tarifas no configuradas')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Configurar Tarifas/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'venuePaymentConfig.edit' })).toBeEnabled()
+    expect(seVe('0.00%')).toBe(false)
+  })
+
+  // El formulario lee lo suyo (hz:a2645786:D4): que se caiga la lista de la pantalla no obliga a apagar los botones.
+  it('programadas caídas: avisa; el formulario tampoco las puede leer, lo dice y no deja guardar a ciegas', async () => {
+    red.caida = /venue-pricing\/structures/
+    pintar(<VenuePaymentConfig />, { rutas, params: { slug: 'mi-negocio' } })
+    await screen.findByText(CON_DATOS)
+    await sinConsultasEnCamino()
+    expect(seVe('1.00%')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'venuePaymentConfig.edit' }))
+    const dialogo = within(await screen.findByRole('dialog'))
+    await dialogo.findByText(SIN_DATOS)
+    dialogo.getByRole('button', { name: 'retry' })
+    expect(document.querySelector('form')).toBeNull()
+  })
+
+  it('si la lista de programadas aún no llegaba al guardar una, la que salió antes no la esconde', async () => {
+    const hoy = { ...precio, id: 'p1', venueId: 'v1' }
+    let guardadas = [hoy]
+    let llega = () => {}
+    let pedidas = 0
+    const lista = async () => {
+      const habia = { data: guardadas }
+      if (++pedidas === 1) await new Promise<void>(listo => (llega = listo))
+      return habia
+    }
+    let vigentes = 0
+    const deHoy = () => (vigentes++, { data: [hoy] })
+    pintar(<VenuePaymentConfig />, { rutas: [[/venue-pricing\/structures/, lista], [PRECIOS, deHoy], ...rutas], params: { slug: 'mi-negocio' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'venuePaymentConfig.scheduleAnother' }))
+    fireEvent.change(await screen.findByLabelText(/venuePaymentConfig.effectiveFrom/), { target: { value: '2999-03-01' } })
+    vi.spyOn(api, 'post').mockImplementationOnce(async (_ruta, datos) => {
+      const { effectiveFrom } = datos as { effectiveFrom: string }
+      expect(effectiveFrom).toBe('2999-03-01')
+      guardadas = [{ ...hoy, id: 'p2', effectiveFrom: `${effectiveFrom}T06:00:00.000Z` }, hoy]
+      return { data: { data: {} } }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'common:save' }))
+    await waitFor(() => expect(document.querySelector('form')).toBeNull())
+    llega()
+    await screen.findByRole('button', { name: 'venuePaymentConfig.editScheduled' })
+    await waitFor(() => expect(vigentes).toBe(2))
+  })
+
+  it('la casilla del IVA enseña el de la tarifa y se guarda con ella', async () => {
+    const enviado = vi.spyOn(api, 'put')
+    const conIva = { data: [{ ...precio, id: 'p1', venueId: 'v1', includesTax: false }] }
+    pintar(<VenuePaymentConfig />, { rutas: [[PRECIOS, conIva], [/venue-pricing\/structures/, conIva], ...rutas], params: { slug: 'mi-negocio' } })
+    const editar = await screen.findByRole('button', { name: 'venuePaymentConfig.edit' })
+    await waitFor(() => expect(editar).toBeEnabled())
+    fireEvent.click(editar)
+    const casilla = await screen.findByRole('checkbox', { name: 'venuePaymentConfig.plusTax' })
+    expect(casilla).toBeChecked()
+    fireEvent.click(casilla)
+    fireEvent.click(screen.getByRole('button', { name: 'common:save' }))
+    await waitFor(() => expect(enviado).toHaveBeenCalled())
+    expect(enviado.mock.calls[0]).toEqual([expect.stringMatching(/structures\/p1$/), { includesTax: true }])
+  })
+
+  it('sin tarifa de hoy pero con una programada: dice cuándo empieza y deja corregirla', async () => {
+    const programada = { data: [{ ...precio, id: 'p2', venueId: 'v1', effectiveFrom: '2999-02-01T06:00:00.000Z' }] }
+    const lista: Ruta = [/venue-pricing\/structures/, programada]
+    pintar(<VenuePaymentConfig />, { rutas: [lista, [PRECIOS, { data: [] }], ...rutas], params: { slug: 'mi-negocio' } })
+    await screen.findByText('venuePaymentConfig.noPricingToday')
+    expect(screen.queryByText('Tarifas no configuradas')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'venuePaymentConfig.editScheduled' }))
+    expect(await screen.findByLabelText<HTMLInputElement>(/venuePaymentConfig.debitRate/)).toHaveValue(2)
+  })
+
+  it('al cambiar la cuenta principal se vuelven a pedir sus costos: el margen no es el de la cuenta anterior', async () => {
+    const conCuenta = (id: string) => ({ data: { ...CONFIG, primaryAccountId: id, primaryAccount: { ...CONFIG.primaryAccount, id } } })
+    pintar(<VenuePaymentConfig />, { rutas: [...rutas.slice(0, 2), [/payment-config$/, conCuenta('m1')]], params: { slug: 'mi-negocio' } })
+    await waitFor(() => expect(seVe('1.00%')).toBe(true))
+    red.rutas = [[COSTOS, { data: [] }], rutas[1], [/payment-config$/, conCuenta('m2')]]
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['venue-payment-config'] })
+    })
+    await screen.findByText('venuePaymentConfig.noCostToday')
   })
 
   it('leídas: los números de hoy, sin aviso', async () => {

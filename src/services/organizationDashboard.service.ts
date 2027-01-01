@@ -5,6 +5,7 @@ import type { EnlaceDeRestablecimientoEnviado } from './storesAnalysis.service'
  * for PlayTelecom/White-Label dashboard.
  */
 import api from '@/api'
+import { PLAZO_DE_UN_CAMBIO } from '@/lib/respuestaDudosa'
 import type { DisplayModeRequest, EffectiveDeviceCapabilities } from '@/services/tpv.service'
 
 // ===========================================
@@ -616,8 +617,12 @@ export async function generateOrgTerminalActivationCode(orgId: string, terminalI
   return response.data.data
 }
 
-export async function sendOrgTerminalRemoteActivation(orgId: string, terminalId: string) {
-  const response = await api.post(`/api/v1/dashboard/organizations/${orgId}/terminals/${terminalId}/remote-activate`)
+export async function sendOrgTerminalRemoteActivation(orgId: string, terminalId: string): Promise<{ message?: string } | undefined> {
+  const response = await api.post(
+    `/api/v1/dashboard/organizations/${orgId}/terminals/${terminalId}/remote-activate`,
+    undefined,
+    PLAZO_DE_UN_CAMBIO,
+  )
   return response.data.data
 }
 

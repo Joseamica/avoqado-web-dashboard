@@ -14,7 +14,7 @@ vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
 }))
 vi.mock('@/hooks/use-image-uploader', () => ({
-  useImageUploader: () => ({ uploading: false, imageUrl: null, imageForCrop: null, crop: { x: 0, y: 0 }, zoom: 1, setImageUrl: m.nada, initializeWithExistingUrl: m.nada }),
+  useImageUploader: () => ({ uploading: false, imageUrl: null, imageForCrop: null, crop: { x: 0, y: 0 }, zoom: 1, setImageUrl: m.nada, resetImage: m.nada, initializeWithExistingUrl: m.nada }),
 }))
 vi.mock('@/pages/CreditPacks/PaquetesQueDejanDeVenderse', () => ({ PaquetesQueDejanDeVenderse: () => null }))
 vi.mock('../ClassLayoutEditor', () => ({ ClassLayoutEditor: () => null }))
@@ -49,9 +49,10 @@ it.each(['CLASS', 'APPOINTMENTS_SERVICE'])('%s de un peso se guarda en cero y la
 
 it('una clase que ya es gratis se abre y se guarda sin tocar el precio', async () => {
   await abrir('CLASS', 0)
+  fireEvent.change(screen.getByLabelText(/descriptionLabel/), { target: { value: 'Trae tapete' } })
   guardar()
   await waitFor(() => expect(m.put).toHaveBeenCalled())
-  expect(m.put.mock.calls[0][1]).toMatchObject({ price: 0 })
+  expect(m.put.mock.calls[0][1]).toEqual({ description: 'Trae tapete' })
 })
 
 it.each([
@@ -61,5 +62,13 @@ it.each([
   fireEvent.change(await abrir('CLASS', 100), { target: { value: valor } })
   guardar()
   expect(await screen.findByText(aviso)).toBeInTheDocument()
+  expect(m.put).not.toHaveBeenCalled()
+})
+
+it('🔴 un nombre de puros espacios no se guarda y lo dice (hz:e8fc64b1:D6)', async () => {
+  await abrir('CLASS', 100)
+  fireEvent.change(screen.getByDisplayValue('Yoga'), { target: { value: '    ' } })
+  guardar()
+  expect(await screen.findByText('forms.validation.nameRequired')).toBeInTheDocument()
   expect(m.put).not.toHaveBeenCalled()
 })

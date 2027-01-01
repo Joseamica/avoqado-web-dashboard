@@ -23,9 +23,11 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
+import { useDebounce } from '@/hooks/useDebounce'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -36,9 +38,10 @@ import { AddToAIButton } from '@/components/AddToAIButton'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Pencil, Trash2 } from 'lucide-react'
 import type { ShiftReference } from '@/types/chat-references'
-import { includesNormalized } from '@/lib/utils'
 import { CashDrawerSection } from './components/CashDrawerSection'
 import { recargarTrasAviso } from './recargarTrasAviso'
+import { useAvisoDeTurno } from './useAvisoDeTurno'
+import { motivoParaAviso } from '@/utils/apiError'
 
 export default function Shifts() {
   const { t, i18n } = useTranslation('shifts')
@@ -50,6 +53,7 @@ export default function Shifts() {
   const _navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const avisarTurno = useAvisoDeTurno(venueId)
   const { checkFeatureAccess } = useAuth()
   // 🔴 PERMISO, no ROL. Este candado decía `user?.role === StaffRole.SUPERADMIN` mientras el
   // servidor aceptaba `shifts:update` de un gerente: la columna estaba escondida para quien la
@@ -70,21 +74,35 @@ export default function Shifts() {
   const [shiftToEdit, setShiftToEdit] = useState<any>(null)
   const [editValues, setEditValues] = useState({ totalSales: 0, totalTips: 0 })
 
+  // Busca el SERVIDOR, en todos los cortes: aquí sólo está la página que se ve (hz:fefe1a4f:D8).
+  const [searchTerm, setSearchTerm] = useState('')
+  const search = useDebounce(searchTerm.trim(), 300)
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value)
+    setPagination(prev => ({ ...prev, pageIndex: 0 }))
+  }
+
   const listQuery = useQuery({
-    queryKey: ['shifts', venueId, pagination.pageIndex, pagination.pageSize],
+    queryKey: ['shifts', venueId, pagination.pageIndex, pagination.pageSize, search],
     // `signal`: al salir de la pantalla se corta la petición; si no, la siguiente visita reutilizaba su respuesta vieja.
     queryFn: async ({ signal }) => {
       const response = await api.get(`/api/v1/dashboard/venues/${venueId}/shifts`, {
         params: {
           page: pagination.pageIndex + 1,
           pageSize: pagination.pageSize,
+          search: search || undefined,
         },
         signal,
       })
       return response.data
     },
+    // Mientras llega la búsqueda sigue lo que había, pero nunca los cortes de otra sucursal ni un «sin resultados» de lo que se buscó antes.
+    placeholderData: (previous: any, previousQuery) =>
+      previousQuery?.queryKey[1] === venueId && previous?.data?.length ? previous : undefined,
   })
   const { data, isLoading } = listQuery
+  // También una búsqueda repetida, mientras se vuelve a leer.
+  const searching = listQuery.isPlaceholderData || searchTerm.trim() !== search || (!!search && listQuery.isFetching)
 
   // Real-time shift updates via Socket.IO
   // El aviso no trae importes: el recuadro dice sólo quién, y sale al instante a quien tiene abierta esta pantalla (que ya
@@ -96,14 +114,14 @@ export default function Shifts() {
   useShiftSocketEvents(venueId, {
     onShiftOpened: event => {
       void recargarTrasAviso(queryClient, listaDeTurnos)
-      toast({
+      avisarTurno({
         title: t('notifications.shiftOpened'),
         description: `${event.staffName} - ${formatTime(event.startTime)}`,
       })
     },
     onShiftClosed: event => {
       void recargarTrasAviso(queryClient, listaDeTurnos)
-      toast({
+      avisarTurno({
         title: t('notifications.shiftClosed'),
         description: event.staffName,
       })
@@ -143,7 +161,7 @@ export default function Shifts() {
     onError: (error: Error) => {
       toast({
         title: tCommon('superadmin.delete.error'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     },
@@ -169,7 +187,7 @@ export default function Shifts() {
     onError: (error: Error) => {
       toast({
         title: tCommon('superadmin.edit.error'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     },
@@ -470,22 +488,6 @@ export default function Shifts() {
     [t, tCommon, toShiftReference, formatTime, formatDate, venueTimezoneShort, canEditShift, canDeleteShift, hasChatbot],
   )
 
-  // Search callback for DataTable
-  const handleSearch = useCallback((searchTerm: string, shifts: any[]) => {
-    if (!searchTerm) return shifts
-
-    return shifts.filter(shift => {
-      // Search by shift ID or staff name
-      const shiftIdMatch = includesNormalized(shift.id.toString(), searchTerm)
-      const staffNameMatch = shift.staff
-        ? includesNormalized(`${shift.staff.firstName} ${shift.staff.lastName}`, searchTerm)
-        : false
-      const totalSalesMatch = shift.totalSales.toString().includes(searchTerm)
-
-      return shiftIdMatch || staffNameMatch || totalSalesMatch
-    })
-  }, [])
-
   return (
     <div className="p-4 bg-background text-foreground">
       <div className="flex flex-row items-center justify-between mb-6">
@@ -502,23 +504,27 @@ export default function Shifts() {
         {/* TODO: Add create waiter CTA if needed */}
       </div>
 
-      <DataTable
-        query={listQuery}
-        data={data?.data || []}
-        rowCount={totalShifts}
-        // enableColumnResizing={true}
-        columns={columns}
-        isLoading={isLoading}
-        enableSearch={true}
-        searchPlaceholder={t('common:search')}
-        onSearch={handleSearch}
-        clickableRow={row => ({
-          to: row.id,
-          state: { from: location.pathname },
-        })}
-        pagination={pagination}
-        setPagination={setPagination}
-      />
+      <div aria-busy={searching} className="aria-busy:[&_table]:opacity-50">
+        <DataTable
+          query={listQuery}
+          data={data?.data || []}
+          rowCount={totalShifts}
+          // enableColumnResizing={true}
+          columns={columns}
+          isLoading={isLoading || (searching && !data?.data?.length)}
+          enableSearch={true}
+          searchPlaceholder={t('searchPlaceholder')}
+          searchValue={searchTerm}
+          onSearchChange={handleSearchChange}
+          clickableRow={row => ({
+            to: row.id,
+            state: { from: location.pathname },
+          })}
+          pagination={pagination}
+          // Con la búsqueda en camino, «Siguiente» sería de la lista anterior: pediría una página que la nueva puede no tener.
+          setPagination={searching ? () => {} : setPagination}
+        />
+      </div>
 
       {/* Confirmación de borrado — ADMIN/OWNER */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
@@ -526,7 +532,11 @@ export default function Shifts() {
           <AlertDialogHeader>
             <AlertDialogTitle>{tCommon('superadmin.delete.title')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {tCommon('superadmin.delete.description', { item: shiftToDelete?.id?.slice(-8) || '' })}
+              {tCommon('superadmin.delete.description', {
+                item: shiftToDelete
+                  ? `${t('detail.turnId')} ${formatDate(shiftToDelete.startTime)}, ${formatTime(shiftToDelete.startTime)}`
+                  : '',
+              })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -545,6 +555,7 @@ export default function Shifts() {
       {/* Corregir el turno — gerente para arriba */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-md">
+          <NoCerrarMientras guarda={updateShiftMutation.isPending} />
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Badge className="bg-gradient-to-r from-amber-400 to-pink-500 text-primary-foreground border-0">
@@ -590,7 +601,7 @@ export default function Shifts() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)} disabled={updateShiftMutation.isPending}>
               {tCommon('cancel')}
             </Button>
             <Button
@@ -603,7 +614,7 @@ export default function Shifts() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-          <CashDrawerSection />
+      <CashDrawerSection />
     </div>
   )
 }

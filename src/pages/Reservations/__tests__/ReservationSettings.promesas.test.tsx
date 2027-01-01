@@ -25,7 +25,10 @@ vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'venue-1', fullBasePath: venue.fullBasePath }),
 }))
 vi.mock('@/hooks/use-access', () => ({
-  useAccess: () => ({ can: (permission: string) => grants.list.includes(permission), isLoading: false }),
+  useAccess: () => ({
+    can: (permission: string) => permission === 'reservations:configure' || grants.list.includes(permission),
+    isLoading: false,
+  }),
 }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: avisar }) }))
 vi.mock('@/services/reservation.service', () => ({ default: { getSettings: vi.fn(), updateSettings: vi.fn() } }))
@@ -47,6 +50,8 @@ const abrir = async (ajustes = savedSettings(), pestana = '#general') => {
   updateSettings.mockResolvedValue(ajustes)
   renderSettings([`${SETTINGS_PATH}${pestana}`])
   await screen.findByText('settings.title')
+  // El título sale un instante antes de que el formulario se llene: 75 es lo guardado y 100 lo de fábrica (hz:8095744c:D11).
+  await waitFor(() => expect(select('settings.pacing.onlineCapacity')).toHaveValue('75'))
   return userEvent.setup()
 }
 
@@ -78,7 +83,7 @@ describe('depósito sin monto ni porcentaje (D14)', () => {
 
   it('quien ya lo tenía así ve el aviso y puede guardar otra cosa', async () => {
     const user = await abrir(savedSettings({ deposits: { ...apagado, mode: 'prepaid' } }))
-    expect(screen.getByText('settings.deposits.amountRequired')).toBeVisible()
+    expect(await screen.findByText('settings.deposits.amountRequired')).toBeVisible() // el formulario se llena un instante después del título
     await user.selectOptions(select('settings.scheduling.minNotice'), '240')
     await guardar(user)
     await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1))

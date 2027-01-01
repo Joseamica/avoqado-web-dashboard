@@ -29,7 +29,6 @@ import rolePermissionService, {
 } from '@/services/rolePermission.service'
 import { PERMISSION_CATEGORIES, CRITICAL_PERMISSIONS } from '@/lib/permissions/roleHierarchy'
 import { DEFAULT_PERMISSIONS } from '@/lib/permissions/defaultPermissions'
-import { PERMISSION_DEPENDENCIES, resolvePermissions } from '@/lib/permissions/permissionDependencies'
 import { expandirComodines } from '@/lib/permissions/comodines'
 import { cambiosDelRol, loQueNecesita, losQueLoNecesitan } from '@/lib/permissions/cambiosDelRol'
 import { aplicarNivel, nivelDeLaLista, CASILLAS_DE_DINERO, type NivelDePermisos } from '@/lib/permissions/nivelesDePermisos'
@@ -121,7 +120,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   // La `version` del GET con que se pintó el editor; cada PUT la lleva (r1 #10).
   const [versionAlAbrir, setVersionAlAbrir] = useState<string | undefined>(undefined)
   // Si el puesto estaba personalizado en la lectura del borrador: de ahí sale «Revertir a Predeterminados» (Codex r9 #7).
-  const [personalizadoAlAbrir, setPersonalizadoAlAbrir] = useState(false)
+  const [restableceAlAbrir, setRestableceAlAbrir] = useState(false)
   // «Restablecer» guarda la versión al abrir su confirmación y no la refresca aunque la lista se recargue (r1 #10).
   // Las dos versiones se fijan al abrir la confirmación: una lectura que llegue mientras está abierta no las cambia (Codex r19 #1).
   const [versionDeRestablecer, setVersionDeRestablecer] = useState<{ version?: string; versionApariencia?: string }>({})
@@ -159,7 +158,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const selectedPermissionsSet = useMemo(() => new Set(modifiedPermissions), [modifiedPermissions])
 
   /**
-   * Lo que el rol tendría de fábrica, YA con sus dependencias resueltas. Es la base contra
+   * Lo que el rol tendría de fábrica. Es la base contra
    * la que se calcula qué quitó el admin — no el catálogo completo. Mandar como "excluido"
    * algo que el rol nunca tuvo bloquearía un permiso que quizá le demos por default mañana,
    * o sea que reintroduciría el congelamiento que este diseño existe para evitar.
@@ -167,25 +166,9 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const defaultEfectivos = useMemo(
     // Abiertos igual que llegan los del rol (`expandWildcards` del SERVIDOR): si no, desmarcar un permiso de un rol con
     // comodín mandaba a negar el comodín entero, que el SERVIDOR no aplica.
-    () => expandirComodines(resolvePermissions(DEFAULT_PERMISSIONS[role] || []), allPermissions),
+    () => expandirComodines(DEFAULT_PERMISSIONS[role] || [], allPermissions),
     [role, allPermissions],
   )
-
-  /**
-   * Para cada permiso, cuál de los MARCADOS lo implica. Alimenta el aviso "viene incluido
-   * en X" y bloquea su casilla: el backend lo repone automáticamente, así que dejar
-   * desmarcarlo sería mentirle al admin (se destapó el 2026-08-18 con la auditoría).
-   */
-  const impliedMap = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const marcado of modifiedPermissions) {
-      for (const dep of PERMISSION_DEPENDENCIES[marcado] ?? []) {
-        if (dep === marcado) continue
-        if (!m.has(dep)) m.set(dep, marcado)
-      }
-    }
-    return m
-  }, [modifiedPermissions])
 
   // Fetch role permissions
   const rolePermissionsQuery = useQuery({
@@ -197,7 +180,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
     retry: false,
   })
 
-  // Las dependencias del editor vienen del SERVIDOR (`dependenciasDelEditor`), no del mapa viejo de este repo.
+  // Las dependencias del editor vienen del SERVIDOR (`dependenciasDelEditor`).
   const jerarquiaQuery = useQuery({
     queryKey: ['roleHierarchyInfo'],
     queryFn: leerConPlazoTotal(config => rolePermissionService.getRoleHierarchyInfo(config)),
@@ -274,7 +257,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
       setPendiente(null)
       setModoAlAbrir(modo)
       setDependenciasAlAbrir(deps)
-      setPersonalizadoAlAbrir(rp.isCustom)
+      setRestableceAlAbrir(rp.puedeRestablecer ?? rp.isCustom)
       setVersionAlAbrir(rp.version)
       // La Apariencia, de la MISMA lectura (rumbo C).
       setAparienciaAlAbrir(rp.apariencia)
@@ -903,7 +886,7 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
   const headerActions = (
     <div className="flex items-center gap-2">
       {/* Sale de la lectura con que se armó el borrador (Codex r9 #7) y sólo con el editor ya cargado (r9 #4). */}
-      {permisosListos && !lecturaEnPausa && personalizadoAlAbrir && !soloLectura && (
+      {permisosListos && !lecturaEnPausa && restableceAlAbrir && !soloLectura && (
         <Button
           variant="ghost"
           size="sm"
@@ -1246,7 +1229,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                             superCategory={superCategory}
                             selectedPermissions={selectedPermissionsSet}
                             defaultPermissions={defaultPermissions}
-                            impliedMap={modoNuevo ? undefined : impliedMap}
                             onChange={handlePermissionChange}
                             searchTerm={debouncedSearchTerm}
                             isExpanded={expandedCategories.has(superCategory.id)}
@@ -1265,7 +1247,6 @@ export function PermissionEditorModal({ open, onClose, role, venueId }: Permissi
                           categoryKey={selectedCategoryKey}
                           selectedPermissions={selectedPermissionsSet}
                           defaultPermissions={defaultPermissions}
-                          impliedMap={modoNuevo ? undefined : impliedMap}
                           onChange={handlePermissionChange}
                           disabled={casillasBloqueadas}
                           isOwnRole={isOwnRole}

@@ -63,6 +63,7 @@ describe('Menus: «¿En qué aparatos se ve?»', () => {
   })
 
   it('sin tpv:read no lo enseña (la ruta de Dispositivos lo pide)', () => {
+    acceso.permisos = ['menu:create']
     render(<Menus />)
     acciones()
     expect(screen.queryByText('menus.dondeSeUsa.enQueAparatos')).not.toBeInTheDocument()

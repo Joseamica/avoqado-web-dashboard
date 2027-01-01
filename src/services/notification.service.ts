@@ -151,6 +151,8 @@ export enum NotificationType {
   // Reservation notifications (D4: «Sí llegó»)
   RESERVATION_NO_SHOW_SUMMARY = 'RESERVATION_NO_SHOW_SUMMARY',
   RESERVATION_NEEDS_REVIEW = 'RESERVATION_NEEDS_REVIEW',
+  // hz:dfe25992:D34: reservaron, cambiaron o cancelaron una mesa en línea.
+  RESERVATION_ONLINE_TABLE = 'RESERVATION_ONLINE_TABLE',
 
   // Admin notifications
   VENUE_APPROVAL_NEEDED = 'VENUE_APPROVAL_NEEDED',
@@ -221,7 +223,8 @@ export async function getUnreadCount(venueId?: string): Promise<{ count: number 
  * Mark notification as read
  */
 export async function markAsRead(notificationId: string): Promise<Notification> {
-  const response = await api.patch(`/api/v1/dashboard/notifications/${notificationId}/read`)
+  // `repetible`: pasa solo al abrir la campana o un aviso; si se pierde, no hay nada que decirle a la persona.
+  const response = await api.patch(`/api/v1/dashboard/notifications/${notificationId}/read`, undefined, { repetible: true })
   return response.data.data
 }
 
@@ -229,7 +232,10 @@ export async function markAsRead(notificationId: string): Promise<Notification> 
  * Mark all notifications as read
  */
 export async function markAllAsRead(venueId?: string): Promise<{ count: number }> {
-  const response = await api.patch('/api/v1/dashboard/notifications/mark-all-read', undefined, { headers: headerDeNegocio(venueId) })
+  const response = await api.patch('/api/v1/dashboard/notifications/mark-all-read', undefined, {
+    headers: headerDeNegocio(venueId),
+    repetible: true,
+  })
   return response.data.data
 }
 
@@ -378,14 +384,6 @@ export function formatNotificationType(type: NotificationType): string {
 }
 
 /**
- * Format notification priority for display
- */
-export function formatNotificationPriority(priority: NotificationPriority): string {
-  // Convert enum to readable format (e.g., HIGH -> High)
-  return priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase()
-}
-
-/**
  * Get notification priority color
  */
 export function getNotificationPriorityColor(priority: NotificationPriority): string {
@@ -460,10 +458,13 @@ export function destinoDelAviso(
   actual: { venueBasePath: string; fullBasePath: string; venueSlug: string | null },
   slugDeId: (venueId: string) => string | null,
 ): string {
-  if (actionUrl.startsWith('http') || actionUrl.startsWith('/')) return actionUrl
+  // hz:dffff673:D2: estas dos llegan con «/» (avisos ya guardados, y el de insumo lo sigue mandando así por las apps
+  // del POS) pero sólo existen dentro de una sucursal.
+  const ruta = /^\/(reviews|inventory\/raw-materials)(\?|$)/.test(actionUrl) ? actionUrl.slice(1) : actionUrl
+  if (ruta.startsWith('http') || ruta.startsWith('/')) return ruta
   const slug = aviso.venue?.slug || (aviso.venueId ? slugDeId(aviso.venueId) : null)
-  if (slug) return `${actual.venueBasePath}/${slug}/${actionUrl}`
-  return actual.venueSlug ? `${actual.fullBasePath}/${actionUrl}` : `/${actionUrl}`
+  if (slug) return `${actual.venueBasePath}/${slug}/${ruta}`
+  return actual.venueSlug ? `${actual.fullBasePath}/${ruta}` : `/${ruta}`
 }
 
 /**

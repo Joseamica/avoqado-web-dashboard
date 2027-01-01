@@ -28,6 +28,7 @@ import { useToast } from '@/hooks/use-toast'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
 import { useMemo, useState, useCallback } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
+import { motivoParaAviso } from '@/utils/apiError'
 
 export default function SuppliersPage() {
   const { venueId } = useCurrentVenue()
@@ -92,7 +93,7 @@ export default function SuppliersPage() {
     onError: (error: Error) => {
       toast({
         title: t('delete.error'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     },

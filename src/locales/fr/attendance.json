@@ -9,6 +9,7 @@
   "breakMinutes": "{{count}} min de pause",
   "locationCaptured": "Position enregistrée",
   "autoClosed": "Sortie automatique",
+  "deviceTime": "Heure de l'appareil, non confirmée",
   "photoAlt": "Photo d'arrivée de {{name}}",
   "pendingReview": "{{count}} à vérifier",
   "onShift": {

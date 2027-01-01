@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCancelCfdi } from '@/hooks/use-cfdi'
 import type { Cfdi, CancelMotivo } from '@/services/cfdi.service'
 
@@ -61,6 +62,7 @@ export function CancelCfdiDialog({ cfdi, onOpenChange }: CancelCfdiDialogProps) 
   return (
     <AlertDialog open={!!cfdi} onOpenChange={onOpenChange}>
       <AlertDialogContent>
+        <NoCerrarMientras guarda={cancelMutation.isPending} />
         <AlertDialogHeader>
           <AlertDialogTitle>{t('cancelDialog.title')}</AlertDialogTitle>
           <AlertDialogDescription>{t('cancelDialog.description')}</AlertDialogDescription>

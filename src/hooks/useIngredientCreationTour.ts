@@ -195,7 +195,7 @@ export function useIngredientCreationTour() {
             title: t('tourIngredient.step7.title', { defaultValue: 'Costo por unidad' }),
             description: t('tourIngredient.step7.description', {
               defaultValue:
-                'Cuánto pagas por cada unidad al proveedor. Ejemplo: <b>$45</b> por litro de leche. Usaremos este dato para calcular el costo de cada producto y tu <b>Food Cost %</b>.',
+                'Cuánto pagas por cada unidad al proveedor. Ejemplo: <b>$45</b> por litro de leche. Usaremos este dato para calcular el costo de cada producto y tu <b>Costo %</b>.',
             }),
             side: 'top',
             align: 'start',

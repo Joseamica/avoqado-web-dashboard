@@ -71,44 +71,7 @@ async function setupOrgMocks(page: Page, options: { whiteLabelEnabled: boolean }
     }),
   )
 
-  // 2. Organization analytics endpoints (return proper shapes to avoid crashes)
-  await page.route(`**/api/v1/organizations/${TEST_ORG_ID}/analytics/top-items*`, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify([]),
-    }),
-  )
-
-  await page.route(`**/api/v1/organizations/${TEST_ORG_ID}/analytics/revenue-trends*`, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        currentPeriod: { from: '2026-03-01', to: '2026-03-26', dataPoints: [], totals: { revenue: 0, orders: 0 } },
-        previousPeriod: { from: '2026-02-01', to: '2026-02-26', dataPoints: [], totals: { revenue: 0, orders: 0 } },
-        changes: { revenueChange: 0, ordersChange: 0 },
-      }),
-    }),
-  )
-
-  await page.route(`**/api/v1/organizations/${TEST_ORG_ID}/analytics/enhanced-overview*`, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        totalRevenue: 0,
-        totalOrders: 0,
-        totalPayments: 0,
-        averageTicketSize: 0,
-        previousPeriod: { totalRevenue: 0, totalOrders: 0, totalPayments: 0, averageTicketSize: 0 },
-        changes: { revenueChange: 0, ordersChange: 0, ticketSizeChange: 0, paymentsChange: 0 },
-        topVenues: [],
-      }),
-    }),
-  )
-
-  // 3. Organization stats + venues
+  // 2. Organization stats + venues
   await page.route(`**/api/v1/dashboard/organizations/${TEST_ORG_ID}/stats`, (route) =>
     route.fulfill({
       status: 200,
@@ -131,7 +94,7 @@ async function setupOrgMocks(page: Page, options: { whiteLabelEnabled: boolean }
     }),
   )
 
-  // 4. Notifications (expects data array)
+  // 3. Notifications (expects data array)
   await page.route('**/api/v1/notifications*', (route) =>
     route.fulfill({
       status: 200,
@@ -140,7 +103,7 @@ async function setupOrgMocks(page: Page, options: { whiteLabelEnabled: boolean }
     }),
   )
 
-  // 5. Role config
+  // 4. Role config
   await page.route('**/api/v1/dashboard/venues/*/role-config', (route) =>
     route.fulfill({
       status: 200,
@@ -149,7 +112,7 @@ async function setupOrgMocks(page: Page, options: { whiteLabelEnabled: boolean }
     }),
   )
 
-  // 6. User access
+  // 5. User access
   await page.route('**/api/v1/me/access*', (route) =>
     route.fulfill({
       status: 200,
@@ -167,7 +130,7 @@ async function setupOrgMocks(page: Page, options: { whiteLabelEnabled: boolean }
     }),
   )
 
-  // 7. Auth status (highest priority — registered last)
+  // 6. Auth status (highest priority — registered last)
   await page.route('**/api/v1/dashboard/auth/status', (route) =>
     route.fulfill({
       status: 200,

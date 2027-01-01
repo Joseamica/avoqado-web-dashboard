@@ -11,7 +11,9 @@
     "inTransitCount": "in {{count}} deposit",
     "inTransitCount_other": "in {{count}} deposits",
     "noUpcoming": "No deposits scheduled",
-    "noUpcomingHint": "Take card payments and you'll see here when your money arrives."
+    "noUpcomingHint": "Take card payments and you'll see here when your money arrives.",
+    "alreadyDeducted": "{{amount}} from earlier refunds or fees is already deducted.",
+    "willDeduct": "{{amount}} in refunds or fees still has to be deducted. It will come out of your next deposit."
   },
 
   "calendar": {
@@ -56,6 +58,8 @@
   "breakdown": {
     "title": "Breakdown by Card Type",
     "description": "Settlement details by payment method",
+    "uncosted_one": "Doesn't include {{count}} transaction (for example, an online payment) that adds {{amount}} to your balance.",
+    "uncosted_other": "Doesn't include {{count}} transactions (for example, online payments) that add {{amount}} to your balance.",
     "table": {
       "cardType": "Card Type",
       "transactions": "Transactions",
@@ -110,7 +114,7 @@
     "daysSummary_other": "{{count}} days · {{net}} net",
     "txns_one": "{{count}} txn",
     "txns_other": "{{count}} txns",
-    "estimatedNote": "Settlement dates are estimates based on each merchant's rules (business days and holidays). Nothing here is a confirmed deposit."
+    "estimatedNote": "Settlement dates are estimates based on each merchant's rules. Nothing here is a confirmed deposit."
   },
 
   "status": {

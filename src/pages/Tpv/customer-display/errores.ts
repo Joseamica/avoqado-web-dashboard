@@ -1,3 +1,4 @@
+import { guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
 import { textoDelServidor } from '@/utils/apiError'
 
 type RespuestaDeError = {
@@ -43,9 +44,9 @@ export function mensajeDelServidor(error: unknown, respaldo: string): string {
 /**
  * Los rechazos que PRUEBAN que no se escribió nada: validación (400), sesión (401), permiso (403), no existe (404),
  * conflicto de CAS u ocupado (409), regla de negocio (422) y límite de peticiones (429). El server decide todos ANTES de
- * escribir.
+ * escribir. El 424 lo pone el panel cuando no mandó el cambio (`guardadoSeguro.ts`).
  */
-const RECHAZOS_CONFIRMADOS: ReadonlySet<number> = new Set([400, 401, 403, 404, 409, 422, 429])
+const RECHAZOS_CONFIRMADOS: ReadonlySet<number> = new Set([400, 401, 403, 404, 409, 422, 424, 429])
 
 /**
  * Los rechazos que dejan de probarlo cuando la petición fue el REINTENTO automático de `src/api.ts` (`config._retry`, tras un
@@ -66,6 +67,6 @@ const DEPENDEN_DEL_PRIMER_INTENTO: ReadonlySet<number> = new Set([409, 429])
  */
 export function resultadoIncierto(error: unknown): boolean {
   const status = respuesta(error)?.status
-  if (status === undefined || !RECHAZOS_CONFIRMADOS.has(status)) return true
+  if (status === undefined || guardadoSinConfirmar(error) || !RECHAZOS_CONFIRMADOS.has(status)) return true
   return fueReintentoAutomatico(error) && DEPENDEN_DEL_PRIMER_INTENTO.has(status)
 }

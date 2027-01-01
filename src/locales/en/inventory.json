@@ -1,4 +1,29 @@
 {
+  "adjustOnce": {
+    "repeatedTitle": "Is this another adjustment?",
+    "someone": "someone",
+    "repeated": "At {{time}}, {{who}} already saved the same adjustment for {{item}} ({{quantity}}).",
+    "repeatedMany": "That makes {{count}} equal ones in the last few hours.",
+    "repeatedHint": "If it's the same one, there's no need to save it again.",
+    "no": "No, it was already there",
+    "yes": "Yes, save another",
+    "notAddedTitle": "It wasn't saved again",
+    "notAdded": "There was already an equal adjustment for {{item}} ({{quantity}}).",
+    "unsureTitle": "We couldn't confirm the adjustment was saved",
+    "unsure": "We didn't get the confirmation for {{item}} ({{quantity}}). Tap \"Retry\": if it was already saved, it won't be saved twice.",
+    "retry": "Retry",
+    "close": "Close",
+    "unsureClosed": "Check the stock of {{item}} before adjusting it again.",
+    "failed": "The stock couldn't be adjusted. Try again.",
+    "alreadySavedTitle": "The previous adjustment had been saved",
+    "alreadySaved": "What you just changed wasn't saved. Check the stock of {{item}} and, if something is missing, adjust it again.",
+    "changedTitle": "The stock changed",
+    "changed": "The screen showed {{before}} of {{item}} and now there are {{now}}: someone sold or adjusted it in the meantime. If your count of {{counted}} already includes that change, leave it at {{counted}}. If you counted before it, count again.",
+    "recount": "Count again",
+    "keepCounted": "Leave it at {{counted}}",
+    "recountNotSavedTitle": "The recount wasn't saved",
+    "recountNotSaved": "The recorded stock of {{item}} is no longer what the screen showed. Count again and, before saving, check that the new total is what you counted."
+  },
   "productTypes": {
     "recommended": "Recommended",
     "recommendedHint": "Recommended for your business type",
@@ -37,7 +62,9 @@
       "ingredients": "Ingredient Breakdown",
       "required": "Required per portion",
       "portions": "portions",
-      "cost": "Recipe Cost per Portion"
+      "cost": "Recipe Cost per Portion",
+      "limitedBy": "Limited by {{name}} (enough for {{portions}})",
+      "noIngredients": "The recipe still needs ingredients."
     }
   },
   "tabs": {
@@ -189,8 +216,6 @@
       "activated": "Raw material activated successfully",
       "deactivated": "Raw material deactivated successfully",
       "stockAdjusted": "Stock adjusted successfully",
-      "stockAdjustEnDudaTitle": "We couldn't confirm the adjustment was saved",
-      "stockAdjustEnDuda": "We couldn't confirm it was saved. Tap Save again: it won't be added twice. If you close the window, check the stock before adjusting again.",
       "skuGenerationFailed": "Could not generate unique SKU. Please try again or enter manually.",
       "supplierPriceNotSaved": "The ingredient was saved, but not the price of: {{suppliers}}",
       "supplierPriceRetry": "Open it again and save that price again.",
@@ -395,7 +420,10 @@
       "substituteNotes": "Substitute Notes",
       "variableIngredient": "Variable Ingredient",
       "variableIngredientDesc": "Allow customers to substitute this ingredient via modifier selection",
+      "optionalNotVariable": "An optional ingredient isn’t deducted from inventory, so it can’t be substituted. Turn off “Optional” to use it.",
+      "variableNotOptional": "An ingredient that can be substituted is always deducted, so it can’t be optional.",
       "linkedModifierGroup": "Linked Modifier Group",
+      "linkedModifierGroupRequired": "Choose the modifier group that can replace it, or turn off “Variable Ingredient”.",
       "linkedModifierGroupDesc": "When a customer selects a modifier from this group, it will replace this ingredient",
       "selectModifierGroup": "Select a modifier group...",
       "noSubstitutionGroups": "No modifier groups with substitution modifiers found. Create modifiers with SUBSTITUTION inventory mode first.",
@@ -410,6 +438,10 @@
       "noRecipe": "This product doesn't have a recipe yet",
       "noRecipeShort": "No recipe",
       "productsWithoutRecipes": "{{count}} products without recipes",
+      "ingredientAddUnknown": "Check the ingredient list before adding the ingredient again.",
+      "saveUnknownShown": "This is how it looks now: check it before repeating the change.",
+      "saveUnknownLines": "These are the ingredients as they are now: check them before repeating the change.",
+      "quantityNeeded": "Type a quantity greater than 0, with up to 3 decimals",
       "ingredientAddFailed": "Could not add the ingredient",
       "selectIngredientFirst": "Select an ingredient first",
       "ingredientAddFailedFallback": "Check your connection and try again."
@@ -507,7 +539,7 @@
       "currentPrice": "Current Price",
       "suggestedPrice": "Suggested Price",
       "recipeCost": "Recipe Cost",
-      "foodCostPercentage": "Food Cost %",
+      "foodCostPercentage": "Cost %",
       "markupPercentage": "Markup %",
       "contribution": "Contribution Margin",
       "estatus": "Status"
@@ -722,9 +754,14 @@
     }
   },
   "wizard": {
-    "savingPrevious": "Saving the previous change to this product…",
-    "inventoryNotSavedAfterClose": "“{{name}}” was saved, but its inventory wasn't. Open it and save again.",
-    "productNotSavedAfterClose": "“{{name}}” wasn't saved. Open it and try again.",
+    "offline": {
+      "title": "No internet: it wasn’t saved",
+      "description": "What you typed is still here. Tap “Save” again when the connection is back."
+    },
+    "saveUnknown": {
+      "title": "We don’t know if the change to “{{name}}” was saved",
+      "description": "Open it again and check how it looks before repeating the change."
+    },
     "title": "Product Wizard",
     "subtitle": "Create a new product with optional inventory tracking",
     "progress": "Step {{current}} of {{total}}",
@@ -783,6 +820,9 @@
       "noModifierGroupsAvailable": "No modifier groups available",
       "skuTooltip": "Internal product code. If you leave it empty, it is generated automatically.",
       "skuPlaceholder": "Auto-generated if left empty",
+      "skuTooltipEdit": "Internal product code. Each product has its own.",
+      "skuPlaceholderEdit": "Product code (e.g., TACO-001)",
+      "skuRequired": "The product needs a SKU. Enter one.",
       "barcode": "Barcode",
       "gtinTooltip": "Universal barcode (UPC/EAN). Optional.",
       "optional": "Optional"
@@ -852,9 +892,10 @@
       "costPerKg": "Cost per kilogram",
       "costPerKgHelp": "What one kilogram costs you. Each sale adds the kilograms sold times this cost to your cost of sales.",
       "costPerKgRequired": "Enter the cost per kilogram",
+      "costCleared": "You changed how it is sold: the previous cost no longer applies. Enter it again.",
       "costChanged": "You changed how it is sold: the previous cost ({{costo}}) no longer applies. Enter it again.",
       "reorderPoint": "Reorder Point",
-      "reorderPointHelp": "Stock level that triggers a reorder alert. Should be higher than your minimum stock.",
+      "reorderPointHelp": "At this number, the product is marked as low stock in the Products list.",
       "notesPlaceholder": "Preparation instructions, cooking notes, etc.",
       "ingredientsNote": "You can add ingredients after creating the product",
       "successSimple": "Simple stock setup completed!",
@@ -894,6 +935,7 @@
     "discard": {
       "title": "Discard changes?",
       "description": "What you entered for this product will be lost.",
+      "editDescription": "Your changes haven't been saved. The product will stay as it was.",
       "confirm": "Discard",
       "keepEditing": "Keep editing"
     },
@@ -911,7 +953,7 @@
       },
       "inventory": {
         "title": "Inventory",
-        "description": "Track how many items you have and get low stock alerts"
+        "description": "Track how many items you have and see in the list what is running low"
       },
       "recipe": {
         "title": "Recipe and ingredients",
@@ -956,9 +998,7 @@
       "title": "Switch to Quantity Tracking?",
       "message": "To use quantity tracking, we'll update your configuration. Your current recipe and its ingredients will be removed and switched to unit tracking.",
       "confirm": "Yes, switch",
-      "cancel": "Cancel",
-      "success": "Configuration updated to quantity tracking",
-      "error": "Failed to change configuration"
+      "cancel": "Cancel"
     },
     "confirmationNeeded": "Confirmation Required",
     "convertNow": "Convert Now"
@@ -1265,6 +1305,7 @@
     "largeAdjustmentWarning": "This is a large adjustment ({{percentage}}% of current stock). Please verify the amount is correct.",
     "cannotReduceBelowZero": "Cannot reduce stock below 0. Current stock is {{amount}} {{unit}}. Minimum adjustment: {{minimum}}",
     "negativeStockWarning": "This adjustment will result in negative stock. Stock cannot be negative.",
+    "usageAddsStock": "“Usage” removes stock: enter the quantity with a minus sign. To add stock, choose “Adjustment” or “Purchase”.",
     "optionalPriceFloor": "Optional price floor - suggested price will not go below this value",
     "invalidStockLevels": "Invalid stock levels",
     "minimumStockMustBeLessOrEqualToReorderPoint": "Minimum stock must be less than or equal to reorder point. The reorder point is when a purchase order is triggered, so it should be higher than minimum stock to account for delivery time.",
@@ -1359,7 +1400,8 @@
     },
     "step1": {
       "title": "The table",
-      "description": "Each row is a movement. Key columns:<br/><br/>• <b>Date</b> · when it happened<br/>• <b>Name</b> · which item or ingredient<br/>• <b>Supplier</b> · if involved<br/>• <b>Total cost</b> · economic impact<br/>• <b>Adjustment</b> · how many units added or subtracted<br/><br/>Click any row for full detail."
+      "description": "Each row is a movement. Key columns:<br/><br/>• <b>Date</b> · when it happened<br/>• <b>Name</b> · which item or ingredient<br/>• <b>Supplier</b> · if involved{{costo}}<br/>• <b>Adjustment</b> · how many units added or subtracted<br/><br/>Click any row for full detail.",
+      "cost": "<br/>• <b>Total cost</b> · economic impact"
     },
     "step2": {
       "title": "Filters to investigate",
@@ -1394,15 +1436,15 @@
     },
     "step2": {
       "title": "Pick the movement type",
-      "description": "6 types. The rule is simple — pick the one that describes what actually happened:<br/><br/>• <b>Stock received</b>: arrived from supplier (adds)<br/>• <b>Inventory count</b>: correct with physical count (sets total)<br/>• <b>Damage</b>: broken/unusable product (subtracts)<br/>• <b>Theft</b>: missing due to theft/loss (subtracts)<br/>• <b>Loss</b>: expiration or waste (subtracts)<br/>• <b>Return</b>: returned to supplier (subtracts)"
+      "description": "6 types. The rule is simple — pick the one that describes what actually happened:<br/><br/>• <b>Stock received</b>: arrived from supplier (adds)<br/>• <b>Inventory count</b>: correct with physical count (sets total)<br/>• <b>Damage</b>: broken/unusable product (subtracts)<br/>• <b>Theft</b>: missing due to theft/loss (subtracts)<br/>• <b>Loss</b>: expiration or waste (subtracts)<br/>• <b>Return</b>: returned by a customer (adds)"
     },
     "step3": {
       "title": "Enter the amount",
-      "description": "For <b>Stock received</b> or <b>Return</b>: the amount adds or subtracts.<br/>For <b>Inventory count</b>: enter the new total after the physical count — the system calculates the delta.<br/><br/>The <b>New total</b> shows automatically below."
+      "description": "For <b>Stock received</b> or <b>Return</b>: the amount is added. For <b>Damage</b>, <b>Theft</b> or <b>Loss</b>: it is subtracted.<br/>For <b>Inventory count</b>: enter the new total after the physical count — the system calculates the delta.<br/><br/>Below you see the result: the <b>New total</b> or, for a count, the <b>Difference</b>."
     },
     "step4": {
       "title": "Save the adjustment",
-      "description": "When you save, stock updates and a <b>permanent record</b> appears in <b>History</b> with who, when and why. Audit trail is immutable."
+      "description": "When you save, stock updates and a <b>permanent record</b> appears in <b>History</b> with who, when and why. Audit trail is immutable.<br/><br/>Damage, Theft and Loss also appear in <b>Waste</b>, even if there was no stock to subtract."
     },
     "complete": {
       "title": "🎉 That's it!",
@@ -1440,7 +1482,7 @@
     },
     "step7": {
       "title": "Cost per unit",
-      "description": "What you pay per unit to the supplier. Example: <b>$45</b> per liter of milk. We use this to compute each product's cost and your <b>Food Cost %</b>."
+      "description": "What you pay per unit to the supplier. Example: <b>$45</b> per liter of milk. We use this to compute each product's cost and your <b>Cost %</b>."
     },
     "step8": {
       "title": "Save the ingredient",
@@ -1894,6 +1936,8 @@
     },
     "reasons": {
       "costCorrection": "Cost correction: the stock on hand was worth {{before}} and is now worth {{after}}",
+      "costCorrectionShortfall": "Cost correction: what went out without stock cost {{real}}, not {{before}}",
+      "costCorrectionUndo": "Cost correction: undoing a production took from another lot what was worth {{real}} and had been recorded at {{before}}",
       "initialStock": "initial stock",
       "received": "received",
       "damaged": "damaged",
@@ -1955,6 +1999,9 @@
       "fallbackTitle": "Details",
       "pointOfSale": "Point of sale",
       "valueChange": "Change in value",
+      "costOfSales": "Cost of sales",
+      "costOfSalesUp": "Up {{amount}}",
+      "costOfSalesDown": "Down {{amount}}",
       "unchanged": "{{label}} (still {{value}})",
       "moreThan": "{{quantity}} {{label}} (more than {{value}})",
       "lessThan": "{{quantity}} {{label}} (less than {{value}})",
@@ -1983,6 +2030,8 @@
     "navTitle": "Waste",
     "title": "Waste",
     "subtitle": "Everything your team logged as waste: what, how much, why and what it cost.",
+    "subtitleSinCostos": "Everything your team logged as waste: what, how much and why.",
+    "infoSinCostos": "\"Logged\" is what was declared. \"Not in stock\" is the part that couldn't be deducted because there was none.",
     "info": "\"Logged\" is what was declared. \"Not in stock\" is the part that couldn't be deducted because there was none. The cost comes from the batch that was deducted; anything without a known cost shows \"Not valued\".",
     "searchPlaceholder": "Search by item or SKU",
     "dateFilter": "Date",
@@ -2262,6 +2311,8 @@
       "available": "Available",
       "availableTitle": "Filter by: available quantity",
       "outOfStock": "Out of stock (0)",
+      "upTo10": "Up to 10",
+      "from10To50": "More than 10, up to 50",
       "price": "Price",
       "priceTitle": "Filter by: price",
       "selected": "{{count}} selected"
@@ -2298,5 +2349,12 @@
   },
   "filters": {
     "reset": "Clear filters"
+  },
+  "costosOcultos": {
+    "proveedores": "Adding a supplier needs its purchase price. Ask someone who can see costs.",
+    "piezas": "Tracking stock needs what each piece costs you. Ask someone who can see costs.",
+    "pantalla": "Your role can't see costs",
+    "pantallaAyuda": "This screen shows what products cost you and their margin. Ask the owner or an admin to turn on “See costs and margins” for your role.",
+    "recibir": "Receiving or returning without a purchase order needs the cost. If the goods come from an order, receive them in Purchase orders."
   }
 }

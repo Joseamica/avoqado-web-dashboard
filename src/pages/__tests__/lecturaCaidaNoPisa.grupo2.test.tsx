@@ -62,6 +62,7 @@ vi.mock('@/hooks/use-image-uploader', () => ({
     crop: { x: 0, y: 0 },
     zoom: 1,
     setImageUrl: m.sinNada,
+    resetImage: m.sinNada,
     initializeWithExistingUrl: m.sinNada,
   }),
 }))
@@ -79,7 +80,8 @@ configure({ asyncUtilTimeout: 10_000 })
 const TASAS = { debitRate: 0.02, creditRate: 0.03, amexRate: 0.04, internationalRate: 0.05 }
 const CONFIG_DE_PAGOS = { id: 'cfg1', primaryAccount: { id: 'a1', displayName: 'Cuenta', provider: { name: 'Blumon' } } }
 const LECTURAS: [RegExp, unknown][] = [
-  [/pricing-structures/, { data: [{ id: 'ps1', accountType: 'PRIMARY', active: true, fixedFeePerTransaction: 1, ...TASAS }] }],
+  [/pricing-structures/, { data: [{ id: 'ps1', accountType: 'PRIMARY', active: true, effectiveFrom: '2024-01-01T00:00:00.000Z', fixedFeePerTransaction: 1, ...TASAS }] }],
+  [/venue-pricing\/structures/, { data: [] }],
   [/cost-structures/, { data: [{ id: 'cs1', accountType: 'PRIMARY', ...TASAS }] }],
   [/venues\/v1\/payment-config$/, { data: CONFIG_DE_PAGOS }],
   [/organizations\/org1$/, { id: 'org1', name: 'Org Real', email: 'org@real.mx', phone: '5551234567', taxId: 'RFC123', billingEmail: 'fac@real.mx' }],
@@ -173,6 +175,8 @@ type Caso = {
   tocar?: () => void
   /** Lo que ya estaba en caché al abrir. */
   cache?: [unknown[], unknown]
+  /** Ya abierta no se vuelve a leer (founder, 29-dic: precedentes.md): no hay recarga que falle ni aviso que dar. */
+  quedaComoAbrio?: true
 }
 
 const CASOS: Caso[] = [
@@ -184,8 +188,8 @@ const CASOS: Caso[] = [
     lectura: /pricing-structures/,
     // Las tarifas sólo se leen con la configuración de pagos a la mano: sin ella la pantalla ni llega a ofrecerlas.
     cache: [['venue-payment-config', 'v1'], CONFIG_DE_PAGOS],
-    dato: () => screen.findByRole('button', { name: /Editar Tarifas/ }),
-    guardar: () => boton(/Editar Tarifas/),
+    dato: () => screen.findByRole('button', { name: 'venuePaymentConfig.edit' }),
+    guardar: () => boton(/venuePaymentConfig\.edit$/),
     formulario: () => boton(/Configurar Tarifas/),
   },
   {
@@ -230,6 +234,7 @@ const CASOS: Caso[] = [
     lectura: /products\/svc1/,
     dato: valor('Servicio Real'),
     guardar: () => boton(/^save$/),
+    quedaComoAbrio: true,
   },
   {
     nombre: 'Grupo de modificadores',
@@ -408,7 +413,8 @@ describe('Con la lectura sana, igual que hoy', () => {
     await c.dato()
     leeAsi(c.lectura, () => Promise.reject(new Error('500')))
     await client.refetchQueries()
-    await hayAviso()
+    if (c.quedaComoAbrio) sinAviso()
+    else await hayAviso()
     await c.dato()
     c.tocar?.()
     await waitFor(() => expect(c.guardar()).toBeEnabled())

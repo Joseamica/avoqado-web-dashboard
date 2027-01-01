@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useAccess } from '@/hooks/use-access'
+import { guardadoSinConfirmar } from '@/lib/sinRespuestaClara'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -79,7 +80,13 @@ export function TableTimeColorsSetting({ venueId, stored }: { venueId: string; s
     onError: (e: any) => {
       const status = e?.response?.status
       setOutcome(
-        status === 409 ? 'conflict' : e?.response ? 'saveError' : e?.message === 'respuesta-sin-confirmar' ? 'saveError' : 'unconfirmed',
+        status === 409
+          ? 'conflict'
+          : !guardadoSinConfirmar(e)
+            ? 'saveError'
+            : e?.message === 'respuesta-sin-confirmar'
+              ? 'saveError'
+              : 'unconfirmed',
       )
     },
   })

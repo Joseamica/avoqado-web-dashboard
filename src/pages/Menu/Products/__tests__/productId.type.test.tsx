@@ -119,13 +119,13 @@ beforeEach(() => {
 })
 
 describe('ficha de producto: el tipo (W1)', () => {
-  it('un producto REGULAR se ve como «Producto regular» y se guarda sin error conservando REGULAR', async () => {
+  it('un producto REGULAR se ve como «Producto regular» y se guarda sin error conservando REGULAR (no lo manda)', async () => {
     svc.getProduct.mockResolvedValue(producto('REGULAR'))
     pintar()
     expect(await screen.findByRole('combobox', { name: 'products.create.type' })).toHaveTextContent('Producto regular')
     await guardarSinTocarElTipo()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
-    expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ type: 'REGULAR', price: 520 })
+    expect(svc.updateProduct.mock.calls[0][2]).toEqual({ price: 520, expectedSoldByWeight: false })
     expect(screen.queryByText('products.create.typeRequired')).not.toBeInTheDocument()
   })
 
@@ -152,7 +152,7 @@ describe('ficha de producto: el tipo (W1)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'modifiers.forms.save' }))
     if (seGuarda) {
       await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
-      expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ type: codigo, price: 0 })
+      expect(svc.updateProduct.mock.calls[0][2]).toEqual({ price: 0, expectedSoldByWeight: false })
     } else {
       expect(await screen.findByText('products.create.pricePositive')).toBeInTheDocument()
       expect(svc.updateProduct).not.toHaveBeenCalled()
@@ -162,25 +162,25 @@ describe('ficha de producto: el tipo (W1)', () => {
   it.each([
     ['APPOINTMENTS_SERVICE', 'Servicio con cita'],
     ['CLASS', 'Clase / Taller'],
-  ])('un producto guardado como %s lo sigue mostrando, lo ofrece SÓLO a él y lo conserva al guardar', async (codigo, nombre) => {
+    ['EVENT', 'Evento'],
+    ['SERVICE', 'products.create.types.service'],
+  ])('hz:3b3000c9:D4 — un %s muestra su tipo en gris, dice por qué y lo conserva al guardar lo demás', async (codigo, nombre) => {
     svc.getProduct.mockResolvedValue({ ...producto(codigo), trackInventory: false, inventoryMethod: null })
     pintar()
     const tipo = await screen.findByRole('combobox', { name: 'products.create.type' })
     await waitFor(() => expect(tipo).toHaveTextContent(nombre))
+    expect(tipo).toBeDisabled()
+    expect(screen.getByText('products.detail.tipoFijo')).toBeInTheDocument()
     await guardarSinTocarElTipo()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
-    expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ type: codigo })
-    await userEvent.click(tipo)
-    const opciones = (await screen.findAllByRole('option')).map(o => o.textContent)
-    expect(opciones).toEqual([
-      'Producto regular',
-      'Bebidas y alimentos preparados',
-      'Evento',
-      'Producto digital',
-      'Donación',
-      'Otro',
-      nombre,
-    ])
+    expect(svc.updateProduct.mock.calls[0][2]).toEqual({ price: 520, expectedSoldByWeight: false })
+  })
+
+  it('un producto que no se agenda sí cambia de tipo, y no sale la explicación', async () => {
+    svc.getProduct.mockResolvedValue(producto('REGULAR'))
+    pintar()
+    expect(await screen.findByRole('combobox', { name: 'products.create.type' })).toBeEnabled()
+    expect(screen.queryByText('products.detail.tipoFijo')).toBeNull()
   })
 
   it('un producto con un tipo VIEJO (RETAIL) lo sigue mostrando y, sin tocarlo, lo conserva al guardar', async () => {
@@ -190,7 +190,7 @@ describe('ficha de producto: el tipo (W1)', () => {
     await waitFor(() => expect(tipo).toHaveTextContent('products.create.types.retail'))
     await guardarSinTocarElTipo()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
-    expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ type: 'RETAIL' })
+    expect(svc.updateProduct.mock.calls[0][2]).toEqual({ price: 520, expectedSoldByWeight: false })
   })
 
   it('los demás tipos viejos también se ven con su nombre (FOOD ⇒ Comida)', async () => {
@@ -239,13 +239,13 @@ describe('las listas de la ficha si falla su lectura', () => {
     expect(screen.getByRole('button', { name: 'modifiers.forms.save' })).toBeDisabled()
   })
 
-  it('con la lista sana se guarda como hoy, con sus modificadores', async () => {
+  it('con la lista sana se guarda, y los modificadores que no tocó no viajan', async () => {
     conModificadores()
     svc.getModifierGroups.mockResolvedValue([{ id: 'mg1', name: 'Extras' }])
     pintar()
     await guardarSinTocarElTipo()
     await waitFor(() => expect(svc.updateProduct).toHaveBeenCalledTimes(1))
-    expect(svc.updateProduct.mock.calls[0][2]).toMatchObject({ modifierGroupIds: ['mg1'] })
+    expect(svc.updateProduct.mock.calls[0][2]).toEqual({ price: 520, expectedSoldByWeight: false })
     expect(screen.queryByText('loadFailure.empty')).toBeNull()
   })
 

@@ -23,7 +23,8 @@ vi.mock('@/components/billing/FeatureGate', () => ({ FeatureGate: ({ children }:
 const socket = new EventEmitter()
 vi.mock('@/context/SocketContext', () => ({ useSocket: () => ({ socket }) }))
 const canEdit = vi.hoisted(() => vi.fn(() => true))
-vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: canEdit }) }))
+const ve = vi.hoisted(() => ({ costos: true }))
+vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: canEdit, access: { costosOcultos: !ve.costos } }) }))
 vi.mock('@/context/BreadcrumbContext', () => ({ useBreadcrumb: () => ({ setCustomSegment: vi.fn(), clearCustomSegment: vi.fn() }) }))
 const toast = vi.hoisted(() => vi.fn())
 // D54: el aviso «Ya pedido» hace su propia lectura y tiene su prueba (components/__tests__/YaPedido.test.tsx).
@@ -41,7 +42,7 @@ vi.mock('./components/InvoiceSection', () => ({ InvoiceSection: () => null }))
 // Sólo se finge la hora; lo demás del módulo queda de verdad (otros componentes de la página lo usan).
 vi.mock('@/utils/datetime', async importOriginal => ({
   ...(await importOriginal<typeof import('@/utils/datetime')>()),
-  useVenueDateTime: () => ({ formatTime: () => '10:32' }),
+  useVenueDateTime: () => ({ formatTime: () => '10:32', formatDateTime: () => '26 dic, 10:32' }),
 }))
 
 const order: PurchaseOrder = {
@@ -118,6 +119,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   toast.mockReset()
   canEdit.mockReturnValue(true)
+  ve.costos = true
 })
 function mount(value: PurchaseOrder | Error = order) {
   vi.spyOn(purchaseOrderService, 'recalculateStatus').mockResolvedValue({})
@@ -136,6 +138,57 @@ function mount(value: PurchaseOrder | Error = order) {
   )
   return client
 }
+
+// hz:e255fb63:D1 · Sin «Ver costos» la ficha es una lista de lo pedido: ni columnas de precio ni totales, y nunca «$0.00».
+it('sin ver costos no pinta ningún importe y se sigue viendo lo pedido', async () => {
+  ve.costos = false
+  const nada = null as unknown as string
+  mount({
+    ...order,
+    subtotal: nada,
+    total: nada,
+    taxAmount: nada,
+    commission: nada,
+    items: [{ ...order.items[0], unitPrice: nada, total: nada }],
+  })
+  expect(await screen.findByText('Harina')).toBeInTheDocument()
+  expect(screen.queryByText('details.unitPrice')).toBeNull()
+  expect(document.body.textContent).not.toMatch(/\$|NaN/)
+})
+
+// hz:bac16d16:D1 · «Crear Orden» manda el correo por detrás: la ficha lo dice sola, sin recargar, y deja de preguntar.
+it.each([
+  ['va en camino', true],
+  // La orden se lee antes de que el SERVIDOR anote su correo (Codex r2 #3).
+  ['todavía ni se anota', false],
+])('el correo que %s se pone al día solo y ya no se vuelve a preguntar', async (_caso, enCamino) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const correo = { correo: 'a@b.mx', puedeMandar: true, motivo: null, motivoClave: null, revision: 1, pudoLlegar: null }
+  const ultimo = { estado: 'EN_DUDA' as const, correo: 'a@b.mx', fecha: '2026-12-26T20:30:00.000Z' }
+  const orden = {
+    ...order,
+    status: PurchaseOrderStatus.CONFIRMED,
+    correoAlProveedor: { ...correo, ultimo: enCamino ? ultimo : null, enCamino, porSaberse: true },
+  }
+  mount(orden)
+  expect(await screen.findByText(enCamino ? /correo.enCamino/ : 'correo.mandarPorCorreo')).toBeInTheDocument()
+  const leer = vi.mocked(purchaseOrderService.getPurchaseOrder)
+  const lecturas = leer.mock.calls.length
+  // Una lectura que falla no la deja diciendo «Mandando…» para siempre (Codex r1 #3).
+  leer.mockRejectedValueOnce(new Error('503'))
+  leer.mockResolvedValue({
+    data: {
+      ...orden,
+      correoAlProveedor: { ...correo, ultimo: { ...ultimo, estado: 'ENVIADO' as const }, enCamino: false, porSaberse: false },
+    },
+  } as any)
+  await act(() => vi.advanceTimersByTimeAsync(3_000))
+  expect(leer).toHaveBeenCalledTimes(lecturas + 1)
+  await act(() => vi.advanceTimersByTimeAsync(10_000))
+  expect(await screen.findByText(/correo.enviado/)).toBeInTheDocument()
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(leer).toHaveBeenCalledTimes(lecturas + 2)
+})
 
 it.each(['FAILED', 'SENT'] as const)('b17: refreshes an open order when the email becomes %s and stops polling', async state => {
   vi.useFakeTimers()
@@ -2266,4 +2319,46 @@ it('renglón con lo que falta cerrado: junto a lo pedido dice «pediste 10 (1 ce
   const harina = (await screen.findByText('Harina')).closest('tr')!
   expect(within(harina).getByText('details.closedNote {"original":10,"cerrado":1}')).toBeInTheDocument()
   expect(within(screen.getByText('Azucar').closest('tr')!).queryByText(/details\.closedNote/)).toBeNull()
+})
+
+// hz:77bc0e80:D45: con «Dañado» o «No se tramitará» la orden pasaba a «Recibida Parcialmente» sin haberle avisado al proveedor.
+it.each([PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.APPROVED])(
+  'en %s nadie le ha pedido la orden al proveedor: se puede recibir, pero no ofrece «Dañado» ni «No se tramitará»',
+  async status => {
+    mount({ ...order, orderNumber: 'PO-1', status })
+    const renglonDeHarina = (await screen.findByText('Harina')).closest('tr')!
+    const botones = within(renglonDeHarina).getAllByRole('button')
+    expect(botones.map(b => b.textContent)).toEqual(['actions.receive'])
+  },
+)
+
+it.each([
+  ['PO-1', PurchaseOrderStatus.SENT],
+  ['PO-1', PurchaseOrderStatus.CONFIRMED],
+  ['PO-1', PurchaseOrderStatus.SHIPPED],
+  ['PO-1', PurchaseOrderStatus.PARTIAL],
+  ['XML-cfactura', PurchaseOrderStatus.APPROVED],
+])('%s en %s: el proveedor ya sabe del pedido, y sí ofrece los tres puntos', async (orderNumber, status) => {
+  mount({ ...order, orderNumber, status })
+  const renglonDeHarina = (await screen.findByText('Harina')).closest('tr')!
+  expect(within(renglonDeHarina).getAllByRole('button')).toHaveLength(2)
+})
+
+it('hz:77bc0e80:D45 · si la orden se cancela con algo capturado sin guardar, la ficha no enseña mercancía que nunca se recibió', async () => {
+  const dosRenglones = { ...order, items: [renglon('a', 'Harina'), renglon('b', 'Azucar')] } as PurchaseOrder
+  const client = mount(dosRenglones)
+  await screen.findByText('Azucar')
+  recibirEnDialogo('Harina', '10')
+  fireEvent.pointerDown(screen.getByText('Azucar').closest('tr')!.querySelectorAll('button')[1], { button: 0, ctrlKey: false })
+  fireEvent.click(await screen.findByText('actions.markAsDamaged'))
+  expect(screen.getByText('details.received')).toBeInTheDocument()
+  expect(screen.getByText('details.replacementHint')).toBeInTheDocument()
+
+  vi.mocked(purchaseOrderService.getPurchaseOrder).mockResolvedValue({
+    data: { ...dosRenglones, status: PurchaseOrderStatus.CANCELLED },
+  } as any)
+  await act(() => client.refetchQueries({ queryKey: ['purchase-order', 'venue', 'po'] }))
+  expect(await screen.findByText('statuses.CANCELLED')).toBeInTheDocument()
+  expect(screen.queryByText('details.received')).toBeNull()
+  expect(screen.queryByText('details.replacementHint')).toBeNull()
 })

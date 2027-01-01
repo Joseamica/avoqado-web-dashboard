@@ -29,6 +29,8 @@ export interface PeriodLockResult {
   needsFiscalSetup: boolean
   period: string
   status: PeriodLockStatus | null
+  /** El mes ya estaba cerrado: el SERVIDOR no cambió nada. */
+  sinCambios?: boolean
 }
 
 const base = (venueId: string) => `/api/v1/dashboard/venues/${venueId}/accounting/period-locks`

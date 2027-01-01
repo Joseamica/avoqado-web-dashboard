@@ -7,6 +7,7 @@ import { AutoReorderReviewPanel } from './components/AutoReorderReviewPanel'
 import { InvoiceSection } from './components/InvoiceSection'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAccess } from '@/hooks/use-access'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useSocket } from '@/context/SocketContext'
@@ -21,6 +22,7 @@ import {
   nombreDelRenglon,
   waitingForPurchaseOrderDelivery,
   cerradoDelRenglon,
+  vieneDeUnaFactura,
 } from '@/services/purchaseOrder.service'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -68,8 +70,10 @@ import {
 } from './recepcionDelPanel'
 import { PesarEnBascula } from './components/PesarEnBascula'
 import { diaDeLaOrden, formatoDelDiaMx } from './fechasDeLaOrden'
+import { CorreoAlProveedor } from './components/CorreoAlProveedor'
 import { AvisoYaPedido, useYaPedido } from './components/YaPedido'
 import { zonaValida } from '@/utils/datetime'
+import { motivoParaAviso } from '@/utils/apiError'
 
 /**
  * Las pesadas del renglón con la de esta captura: cada captura conserva la suya (con su nota). Sólo si TODO lo capturado del renglón
@@ -84,6 +88,7 @@ function pesadasDeLaCaptura(previo: RenglonDelEnvio | undefined, nueva: Pesada |
 // (`ordenPorRenglon`): el 16 % de respaldo no se alcanza. `PurchaseOrderItem.ivaCompra` admite null y no tiene valor de fábrica.
 const ivaDelRenglon = (item: { ivaCompra?: IvaCompra | null }): IvaCompra => item.ivaCompra ?? 'IVA_16'
 type EstadoLocal = 'damaged' | 'not_processed' | null
+const SIN_CAPTURA: Record<string, never> = {}
 const estadoGuardado = (receiveStatus: PurchaseOrderItemStatus): EstadoLocal =>
   receiveStatus === PurchaseOrderItemStatus.DAMAGED
     ? 'damaged'
@@ -146,6 +151,7 @@ export default function PurchaseOrderDetailPage() {
   const venueId = venue?.id
   const { toast } = useToast()
   const { can } = useAccess()
+  const veCostos = useVerCostos()
 
   const orderScope = `${venue?.id}:${poId}`
   const [feesScope, setFeesScope] = useState<string>()
@@ -156,8 +162,8 @@ export default function PurchaseOrderDetailPage() {
   // ninguno») o un guardado confirmado: una recarga de la orden no los toca (Codex r3 #5).
   // hz:b269897f:D1 · Cada uno guarda también el «Ya recibidos» que la pantalla enseñaba AL CAPTURARLO (`quantityReceivedBefore` /
   // `vi`), y una recarga tampoco lo cambia: si lo cambiara, el SERVIDOR aceptaría en silencio una captura hecha sobre otro número.
-  const [porGuardar, setPorGuardar] = useState<Record<string, RenglonDelEnvio>>({})
-  const [cambiosDeEstado, setCambiosDeEstado] = useState<Record<string, { estado: 'damaged' | 'not_processed'; vi: number }>>({})
+  const [capturado, setPorGuardar] = useState<Record<string, RenglonDelEnvio>>({})
+  const [estadosCapturados, setCambiosDeEstado] = useState<Record<string, { estado: 'damaged' | 'not_processed'; vi: number }>>({})
   const deshacer = (itemId: string) =>
     setPorGuardar(prev => {
       const resto = { ...prev }
@@ -195,6 +201,9 @@ export default function PurchaseOrderDetailPage() {
     networkMode: 'always',
     retry: false,
     refetchInterval: query => {
+      // hz:bac16d16:D1: «Crear Orden» y «Enviar a Proveedor» mandan el correo por detrás; en segundos se sabe cómo terminó.
+      // Si una lectura falla sigue preguntando, más despacio: si no, se quedaba diciendo «Mandando…».
+      if (query.state.data?.data.correoAlProveedor?.porSaberse) return query.state.status === 'error' ? 10_000 : 3_000
       const email = query.state.data?.data.autoReorderReview
       if (query.state.data?.data.status !== PurchaseOrderStatus.SENT) return false
       if (email?.state === 'SENDING') return 3_000
@@ -205,6 +214,10 @@ export default function PurchaseOrderDetailPage() {
   const { data: response, isLoading } = purchaseOrderQuery
 
   const purchaseOrder = response?.data
+  // hz:77bc0e80:D45: una orden cancelada ya no recibe nada; lo capturado sin guardar no se pinta como «Recibido».
+  const cancelada = purchaseOrder?.status === PurchaseOrderStatus.CANCELLED
+  const porGuardar = cancelada ? SIN_CAPTURA : capturado
+  const cambiosDeEstado = cancelada ? SIN_CAPTURA : estadosCapturados
   // D54: antes de aprobar, enviar o confirmar esta orden, avisa si OTRA orden abierta ya trae alguno de sus artículos.
   const yaPedido = useYaPedido(
     venue?.id,
@@ -614,7 +627,7 @@ export default function PurchaseOrderDetailPage() {
     },
     // Sólo llega aquí lo que truena fuera del envío: la captura se queda.
     onError: (error: Error) => {
-      toast({ variant: 'destructive', title: t('actions.receiveError'), description: error.message })
+      toast({ variant: 'destructive', title: t('actions.receiveError'), description: motivoParaAviso(error) })
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders', venue?.id] })
@@ -715,6 +728,11 @@ export default function PurchaseOrderDetailPage() {
   // D56: «Recibir» sólo donde hay «Guardar» (los estados que acepta receive-delivery) y con permiso: en una cancelada, por
   // aprobar o rechazada se capturaba la cantidad y no había cómo guardarla.
   const puedeRecibir = can('inventory:update') && !['PENDING_APPROVAL', 'REJECTED', 'RECEIVED', 'CANCELLED'].includes(purchaseOrder.status)
+  // hz:77bc0e80:D45: todavía no se le pide al proveedor. «Dañado» o «No se tramitará» la pasaban a «Recibida Parcialmente» y él nunca se
+  // enteraba; el renglón que no se quiere se quita con «Editar» en el borrador.
+  const sinPedir =
+    purchaseOrder.status === PurchaseOrderStatus.DRAFT ||
+    (purchaseOrder.status === PurchaseOrderStatus.APPROVED && !vieneDeUnaFactura(purchaseOrder))
   if (autoReview?.state === 'PENDING') {
     return (
       <AutoReorderReviewPanel
@@ -734,7 +752,7 @@ export default function PurchaseOrderDetailPage() {
       (autoReview.state === 'SENT' && purchaseOrder.status !== PurchaseOrderStatus.CANCELLED))
 
   // Un borrador cancelado antes de enviarse nunca tuvo correo: ahí «sólo puedes reenviar mientras siga Enviada» confunde.
-  const resend = can('inventory:update') && !cancelledBeforeSending ? purchaseOrder.autoReorderResend : undefined
+  const resend = veCostos && can('inventory:update') && !cancelledBeforeSending ? purchaseOrder.autoReorderResend : undefined
   const canResend = resend?.blockedReason === null && purchaseOrder.status === PurchaseOrderStatus.SENT
   // Esta confirmación ya no sirve (venció, cambió el correo, la orden ya no admite reenvío o ya no hay permiso): sólo queda cerrarla.
   const resendSoloCerrar =
@@ -862,6 +880,7 @@ export default function PurchaseOrderDetailPage() {
             {purchaseOrder.supplier.contactName && <p className="text-sm text-muted-foreground">{purchaseOrder.supplier.contactName}</p>}
             {purchaseOrder.supplier.email && <p className="text-sm text-muted-foreground">{purchaseOrder.supplier.email}</p>}
             {purchaseOrder.supplier.phone && <p className="text-sm text-muted-foreground">{purchaseOrder.supplier.phone}</p>}
+            <CorreoAlProveedor key={`${purchaseOrder.venueId}:${purchaseOrder.id}`} purchaseOrder={purchaseOrder} />
           </div>
         </div>
 
@@ -918,9 +937,9 @@ export default function PurchaseOrderDetailPage() {
                   <TableRow className="hover:bg-transparent border-border/50">
                     <TableHead className="pl-8 py-5">{t('details.item')}</TableHead>
                     <TableHead className="text-right py-5">{t('details.quantity')}</TableHead>
-                    <TableHead className="text-right py-5">{t('details.unitPrice')}</TableHead>
-                    <TableHead className="text-right py-5">{t('details.subtotal')}</TableHead>
-                    {porRenglon && <TableHead className="text-right py-5">{t('details.tax')}</TableHead>}
+                    {veCostos && <TableHead className="text-right py-5">{t('details.unitPrice')}</TableHead>}
+                    {veCostos && <TableHead className="text-right py-5">{t('details.subtotal')}</TableHead>}
+                    {veCostos && porRenglon && <TableHead className="text-right py-5">{t('details.tax')}</TableHead>}
                     <TableHead className="text-right w-[180px] py-5 pr-8">{t('details.status')}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -975,9 +994,11 @@ export default function PurchaseOrderDetailPage() {
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right py-6">{formatPrice(item.unitPrice, 8)}</TableCell>
-                        <TableCell className="text-right py-6 font-medium">{formatPrice(item.total)}</TableCell>
-                        {porRenglon && <TableCell className="text-right py-6">{t(`wizard.ivaCompra.${ivaDelRenglon(item)}`)}</TableCell>}
+                        {veCostos && <TableCell className="text-right py-6">{formatPrice(item.unitPrice, 8)}</TableCell>}
+                        {veCostos && <TableCell className="text-right py-6 font-medium">{formatPrice(item.total)}</TableCell>}
+                        {veCostos && porRenglon && (
+                          <TableCell className="text-right py-6">{t(`wizard.ivaCompra.${ivaDelRenglon(item)}`)}</TableCell>
+                        )}
                         <TableCell className="text-right py-6 pr-8">
                           {/* Split item: received portion - show received with undo option */}
                           {cancelledBeforeSending ? (
@@ -1078,36 +1099,38 @@ export default function PurchaseOrderDetailPage() {
                               <Button variant="ghost" size="sm" className="underline" onClick={() => openReceiveDialog(item)}>
                                 {t('actions.receive')}
                               </Button>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-8 w-8">
-                                    <MoreHorizontal className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                  {/* Cada uno guarda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1). */}
-                                  <DropdownMenuItem
-                                    onClick={() =>
-                                      setCambiosDeEstado(prev => ({
-                                        ...prev,
-                                        [item.id]: { estado: 'damaged', vi: Number(item.quantityReceived || 0) },
-                                      }))
-                                    }
-                                  >
-                                    {t('actions.markAsDamaged')}
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() =>
-                                      setCambiosDeEstado(prev => ({
-                                        ...prev,
-                                        [item.id]: { estado: 'not_processed', vi: Number(item.quantityReceived || 0) },
-                                      }))
-                                    }
-                                  >
-                                    {t('actions.markAsNotProcessed')}
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                              {!sinPedir && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {/* Cada uno guarda el «Ya recibidos» que se veía al marcarlo (hz:b269897f:D1). */}
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        setCambiosDeEstado(prev => ({
+                                          ...prev,
+                                          [item.id]: { estado: 'damaged', vi: Number(item.quantityReceived || 0) },
+                                        }))
+                                      }
+                                    >
+                                      {t('actions.markAsDamaged')}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        setCambiosDeEstado(prev => ({
+                                          ...prev,
+                                          [item.id]: { estado: 'not_processed', vi: Number(item.quantityReceived || 0) },
+                                        }))
+                                      }
+                                    >
+                                      {t('actions.markAsNotProcessed')}
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
                             </div>
                           ) : (
                             <span className="text-sm text-muted-foreground">-</span>
@@ -1138,153 +1161,155 @@ export default function PurchaseOrderDetailPage() {
           </div>
 
           <div className="space-y-4">
-            {(() => {
-              // Calculate adjusted totals based on item statuses
-              const damagedItems = purchaseOrder.items.filter(item => localItemStatuses[item.id] === 'damaged')
-              const notProcessedItems = purchaseOrder.items.filter(item => localItemStatuses[item.id] === 'not_processed')
+            {veCostos &&
+              (() => {
+                // Calculate adjusted totals based on item statuses
+                const damagedItems = purchaseOrder.items.filter(item => localItemStatuses[item.id] === 'damaged')
+                const notProcessedItems = purchaseOrder.items.filter(item => localItemStatuses[item.id] === 'not_processed')
 
-              const damagedTotal = damagedItems.reduce((sum, item) => sum + parseFloat(item.total), 0)
-              const notProcessedTotal = notProcessedItems.reduce((sum, item) => sum + parseFloat(item.total), 0)
+                const damagedTotal = damagedItems.reduce((sum, item) => sum + parseFloat(item.total), 0)
+                const notProcessedTotal = notProcessedItems.reduce((sum, item) => sum + parseFloat(item.total), 0)
 
-              const removedTotal = damagedTotal + notProcessedTotal
-              const hasRemovedItems = removedTotal > 0
+                const removedTotal = damagedTotal + notProcessedTotal
+                const hasRemovedItems = removedTotal > 0
 
-              // D8: en una orden por renglón, el IVA de lo que queda se cuenta renglón por renglón con SU tasa (no subtotal × tasa
-              // mezclada de la cabecera). Sin renglones quitados se enseña lo guardado: importes y filas por tasa del SERVIDOR.
-              const lineasQueQuedan = hasRemovedItems
-                ? purchaseOrder.items.filter(item => !localItemStatuses[item.id])
-                : purchaseOrder.items
-              const cuentaPorRenglon =
-                porRenglon && hasRemovedItems
-                  ? totalesPorRenglon(
+                // D8: en una orden por renglón, el IVA de lo que queda se cuenta renglón por renglón con SU tasa (no subtotal × tasa
+                // mezclada de la cabecera). Sin renglones quitados se enseña lo guardado: importes y filas por tasa del SERVIDOR.
+                const lineasQueQuedan = hasRemovedItems
+                  ? purchaseOrder.items.filter(item => !localItemStatuses[item.id])
+                  : purchaseOrder.items
+                const cuentaPorRenglon =
+                  porRenglon && hasRemovedItems
+                    ? totalesPorRenglon(
+                        lineasQueQuedan.map(item => ({
+                          cantidad: Number(item.quantityOrdered),
+                          precio: Number(item.unitPrice),
+                          iva: ivaDelRenglon(item),
+                        })),
+                        purchaseOrder.commissionRate,
+                      )
+                    : undefined
+                const adjustedSubtotal = cuentaPorRenglon ? cuentaPorRenglon.subtotal : parseFloat(purchaseOrder.subtotal) - removedTotal
+                // Con la misma cuenta que el SERVIDOR: cada parte al centavo y el total es su suma (D51 r3).
+                const ajustados =
+                  cuentaPorRenglon ?? totalesDeLaOrden(adjustedSubtotal, purchaseOrder.taxRate, purchaseOrder.commissionRate)
+                const adjustedTaxAmount = ajustados.impuesto
+                const adjustedCommission = ajustados.comision
+                const adjustedTotal = ajustados.total
+
+                // Filas del desglose: lo del SERVIDOR (o, si no las mandó, la misma cuenta aquí) y, con renglones quitados, la de los que quedan.
+                const filasPorTasa = !porRenglon
+                  ? []
+                  : (cuentaPorRenglon?.porTasa ??
+                    purchaseOrder.ivaPorTasa?.map(f => ({ tasa: Number(f.tasa), base: Number(f.base), impuesto: Number(f.importe) })) ??
+                    totalesPorRenglon(
                       lineasQueQuedan.map(item => ({
                         cantidad: Number(item.quantityOrdered),
                         precio: Number(item.unitPrice),
                         iva: ivaDelRenglon(item),
                       })),
-                      purchaseOrder.commissionRate,
-                    )
-                  : undefined
-              const adjustedSubtotal = cuentaPorRenglon ? cuentaPorRenglon.subtotal : parseFloat(purchaseOrder.subtotal) - removedTotal
-              // Con la misma cuenta que el SERVIDOR: cada parte al centavo y el total es su suma (D51 r3).
-              const ajustados = cuentaPorRenglon ?? totalesDeLaOrden(adjustedSubtotal, purchaseOrder.taxRate, purchaseOrder.commissionRate)
-              const adjustedTaxAmount = ajustados.impuesto
-              const adjustedCommission = ajustados.comision
-              const adjustedTotal = ajustados.total
+                    ).porTasa)
+                // La fila de tasa 0 junta «Tasa 0 %» y «Exento», como el SERVIDOR: su nombre sale de los renglones de ese grupo.
+                const deTasaCero = lineasQueQuedan.map(ivaDelRenglon).filter(iva => iva !== 'IVA_16')
+                const etiquetaTasaCero =
+                  deTasaCero.includes('IVA_0') && deTasaCero.includes('EXENTO')
+                    ? t('details.zeroAndExempt')
+                    : t(`wizard.ivaCompra.${deTasaCero.includes('EXENTO') ? 'EXENTO' : 'IVA_0'}`)
 
-              // Filas del desglose: lo del SERVIDOR (o, si no las mandó, la misma cuenta aquí) y, con renglones quitados, la de los que quedan.
-              const filasPorTasa = !porRenglon
-                ? []
-                : (cuentaPorRenglon?.porTasa ??
-                  purchaseOrder.ivaPorTasa?.map(f => ({ tasa: Number(f.tasa), base: Number(f.base), impuesto: Number(f.importe) })) ??
-                  totalesPorRenglon(
-                    lineasQueQuedan.map(item => ({
-                      cantidad: Number(item.quantityOrdered),
-                      precio: Number(item.unitPrice),
-                      iva: ivaDelRenglon(item),
-                    })),
-                  ).porTasa)
-              // La fila de tasa 0 junta «Tasa 0 %» y «Exento», como el SERVIDOR: su nombre sale de los renglones de ese grupo.
-              const deTasaCero = lineasQueQuedan.map(ivaDelRenglon).filter(iva => iva !== 'IVA_16')
-              const etiquetaTasaCero =
-                deTasaCero.includes('IVA_0') && deTasaCero.includes('EXENTO')
-                  ? t('details.zeroAndExempt')
-                  : t(`wizard.ivaCompra.${deTasaCero.includes('EXENTO') ? 'EXENTO' : 'IVA_0'}`)
-
-              return (
-                <>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">{t('details.subtotal')}</span>
-                    <span className="font-medium">{formatPrice(purchaseOrder.subtotal)}</span>
-                  </div>
-
-                  {/* Show removed items in red */}
-                  {hasRemovedItems && (
-                    <>
-                      {damagedItems.length > 0 && (
-                        <div className="flex justify-between text-sm">
-                          <span className="text-red-600 dark:text-red-500">
-                            {t('details.damaged')} ({damagedItems.length})
-                          </span>
-                          <span className="text-red-600 dark:text-red-500">-{formatPrice(damagedTotal)}</span>
-                        </div>
-                      )}
-                      {notProcessedItems.length > 0 && (
-                        <div className="flex justify-between text-sm">
-                          <span className="text-red-600 dark:text-red-500">
-                            {t('details.notProcessed')} ({notProcessedItems.length})
-                          </span>
-                          <span className="text-red-600 dark:text-red-500">-{formatPrice(notProcessedTotal)}</span>
-                        </div>
-                      )}
-                      <div className="h-px bg-border my-2" />
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">{t('details.adjustedSubtotal')}</span>
-                        <span className="font-medium">{formatPrice(adjustedSubtotal)}</span>
-                      </div>
-                    </>
-                  )}
-
-                  <div className="flex justify-between text-sm items-center">
-                    <span className="text-muted-foreground">
-                      {porRenglon ? (
-                        t('details.taxEstimated') // la tasa de la cabecera es una mezcla: no se enseña como si fuera una tasa real
-                      ) : (
-                        <>
-                          {t('details.tax')}
-                          {(Number(purchaseOrder.taxRate) !== 0 || parseFloat(purchaseOrder.taxAmount) === 0) &&
-                            ` (${Number((purchaseOrder.taxRate * 100).toFixed(2))}%)`}
-                        </>
-                      )}
-                    </span>
-                    <span className="font-medium">{formatPrice(hasRemovedItems ? adjustedTaxAmount : purchaseOrder.taxAmount)}</span>
-                  </div>
-                  {filasPorTasa.length >= 2 && (
-                    <div className="space-y-1 text-xs text-muted-foreground">
-                      {filasPorTasa.map(fila => (
-                        <p key={fila.tasa}>
-                          {fila.tasa > 0
-                            ? t('details.taxOnBase', {
-                                tasa: String(Number((fila.tasa * 100).toFixed(2))),
-                                base: formatPrice(fila.base),
-                                importe: formatPrice(fila.impuesto),
-                              })
-                            : t('details.zeroRateOnBase', { etiqueta: etiquetaTasaCero, base: formatPrice(fila.base) })}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-
-                  {purchaseOrder.commission && parseFloat(purchaseOrder.commission) > 0 && (
+                return (
+                  <>
                     <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Comisión ({(purchaseOrder.commissionRate * 100).toFixed(2)}%)</span>
-                      <span className="font-medium">{formatPrice(hasRemovedItems ? adjustedCommission : purchaseOrder.commission)}</span>
+                      <span className="text-muted-foreground">{t('details.subtotal')}</span>
+                      <span className="font-medium">{formatPrice(purchaseOrder.subtotal)}</span>
                     </div>
-                  )}
 
-                  {/* D43 (Codex r3 #4): sólo donde el SERVIDOR acepta el cambio (borrador y enviada); antes se ofrecía y rebotaba. */}
-                  {can('inventory:update') && tarifasEditables(purchaseOrder.status) && (
-                    <div className="flex items-center justify-end">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 text-xs"
-                        onClick={() => setFeesScope(orderScope)}
-                        disabled={recargando}
-                      >
-                        <Edit className="w-3 h-3 mr-1" />
-                        {t('actions.editFees')}
-                      </Button>
+                    {/* Show removed items in red */}
+                    {hasRemovedItems && (
+                      <>
+                        {damagedItems.length > 0 && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-red-600 dark:text-red-500">
+                              {t('details.damaged')} ({damagedItems.length})
+                            </span>
+                            <span className="text-red-600 dark:text-red-500">-{formatPrice(damagedTotal)}</span>
+                          </div>
+                        )}
+                        {notProcessedItems.length > 0 && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-red-600 dark:text-red-500">
+                              {t('details.notProcessed')} ({notProcessedItems.length})
+                            </span>
+                            <span className="text-red-600 dark:text-red-500">-{formatPrice(notProcessedTotal)}</span>
+                          </div>
+                        )}
+                        <div className="h-px bg-border my-2" />
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">{t('details.adjustedSubtotal')}</span>
+                          <span className="font-medium">{formatPrice(adjustedSubtotal)}</span>
+                        </div>
+                      </>
+                    )}
+
+                    <div className="flex justify-between text-sm items-center">
+                      <span className="text-muted-foreground">
+                        {porRenglon ? (
+                          t('details.taxEstimated') // la tasa de la cabecera es una mezcla: no se enseña como si fuera una tasa real
+                        ) : (
+                          <>
+                            {t('details.tax')}
+                            {(Number(purchaseOrder.taxRate) !== 0 || parseFloat(purchaseOrder.taxAmount) === 0) &&
+                              ` (${Number((purchaseOrder.taxRate * 100).toFixed(2))}%)`}
+                          </>
+                        )}
+                      </span>
+                      <span className="font-medium">{formatPrice(hasRemovedItems ? adjustedTaxAmount : purchaseOrder.taxAmount)}</span>
                     </div>
-                  )}
+                    {filasPorTasa.length >= 2 && (
+                      <div className="space-y-1 text-xs text-muted-foreground">
+                        {filasPorTasa.map(fila => (
+                          <p key={fila.tasa}>
+                            {fila.tasa > 0
+                              ? t('details.taxOnBase', {
+                                  tasa: String(Number((fila.tasa * 100).toFixed(2))),
+                                  base: formatPrice(fila.base),
+                                  importe: formatPrice(fila.impuesto),
+                                })
+                              : t('details.zeroRateOnBase', { etiqueta: etiquetaTasaCero, base: formatPrice(fila.base) })}
+                          </p>
+                        ))}
+                      </div>
+                    )}
 
-                  <div className="border-t pt-4 mt-4 flex justify-between items-end">
-                    <span className="font-bold text-lg">{t('details.grandTotal')}</span>
-                    <span className="font-bold text-xl">{formatPrice(hasRemovedItems ? adjustedTotal : purchaseOrder.total)}</span>
-                  </div>
-                </>
-              )
-            })()}
+                    {purchaseOrder.commission && parseFloat(purchaseOrder.commission) > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Comisión ({(purchaseOrder.commissionRate * 100).toFixed(2)}%)</span>
+                        <span className="font-medium">{formatPrice(hasRemovedItems ? adjustedCommission : purchaseOrder.commission)}</span>
+                      </div>
+                    )}
+
+                    {/* D43 (Codex r3 #4): sólo donde el SERVIDOR acepta el cambio (borrador y enviada); antes se ofrecía y rebotaba. */}
+                    {can('inventory:update') && tarifasEditables(purchaseOrder.status) && (
+                      <div className="flex items-center justify-end">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => setFeesScope(orderScope)}
+                          disabled={recargando}
+                        >
+                          <Edit className="w-3 h-3 mr-1" />
+                          {t('actions.editFees')}
+                        </Button>
+                      </div>
+                    )}
+
+                    <div className="border-t pt-4 mt-4 flex justify-between items-end">
+                      <span className="font-bold text-lg">{t('details.grandTotal')}</span>
+                      <span className="font-bold text-xl">{formatPrice(hasRemovedItems ? adjustedTotal : purchaseOrder.total)}</span>
+                    </div>
+                  </>
+                )
+              })()}
           </div>
         </div>
       </div>
@@ -1473,7 +1498,7 @@ export default function PurchaseOrderDetailPage() {
 
       {/* Facturas del proveedor sobre esta orden. Comprueban lo cobrado contra lo pedido;
           nunca cambian el costo de la mercancía. */}
-      {venue?.id && poId && <InvoiceSection venueId={venue.id} purchaseOrderId={poId} renglonesEnCero={renglonesEnCero} />}
+      {veCostos && venue?.id && poId && <InvoiceSection venueId={venue.id} purchaseOrderId={poId} renglonesEnCero={renglonesEnCero} />}
     </div>
   )
 }

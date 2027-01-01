@@ -1,9 +1,10 @@
 import React, { createContext, useContext, useReducer, useEffect, useRef, ReactNode, useCallback } from 'react'
-import { matchPath, useLocation } from 'react-router-dom'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import * as notificationService from '@/services/notification.service'
 import { Notification, NotificationFilters, PaginationOptions } from '@/services/notification.service'
 import { useSocket } from '@/context/SocketContext'
+import { useVenueDeLaRuta } from '@/hooks/useVenueDeLaRuta'
+import { sinNingunPanel } from '@/lib/sinPanel'
 import { useAuth } from '@/context/AuthContext'
 import { showBrowserNotification, getNotificationOptions, avisoEnVivoANotificacion } from '@/utils/notification.utils'
 import type { EstadoDeCarga } from '@/lib/falloDeCarga'
@@ -152,15 +153,11 @@ interface NotificationProviderProps {
 export function NotificationProvider({ children }: NotificationProviderProps) {
   const [state, dispatch] = useReducer(notificationReducer, initialState)
   const { socket, isConnected } = useSocket()
-  const { isAuthenticated, allVenues } = useAuth()
+  const { isAuthenticated: conSesion, user } = useAuth()
+  const isAuthenticated = conSesion && !sinNingunPanel(user) // sus avisos los ve en la caja
 
-  // Este provider está por ENCIMA del Outlet: useParams no ve `:slug`. Se saca de la ruta (normal y marca blanca).
-  const { pathname } = useLocation()
-  const slug =
-    matchPath('/venues/:slug/*', pathname)?.params.slug ?? matchPath('/wl/venues/:slug/*', pathname)?.params.slug
-  const venueId = slug ? allVenues?.find(v => v.slug === slug)?.id : undefined
-  // Hay slug pero su negocio aún no está en la lista (cargando): no se pide sin header, sería la lista de TODOS los negocios.
-  const venuePendiente = Boolean(slug) && !venueId
+  // Con `venuePendiente` no se pide sin header: sería la lista de TODOS los negocios.
+  const { venueId, venuePendiente } = useVenueDeLaRuta()
   const negocioRef = useRef({ venueId, venuePendiente })
   negocioRef.current = { venueId, venuePendiente }
 

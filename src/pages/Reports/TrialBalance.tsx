@@ -15,11 +15,12 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useTrialBalance } from '@/hooks/useTrialBalance'
 import type { TrialBalanceResponse, TrialBalanceRow } from '@/services/fiscal/trialBalance.service'
+import { mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
 import { cn } from '@/lib/utils'
 
 const SAMPLE: TrialBalanceResponse = {
-  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: new Date().toISOString().slice(0, 7),
+  needsFiscalSetup: false, organizationId: null, rfc: 'TESC900101AAA', period: mesFiscal(),
   rows: [
     { code: '101.01', name: 'Caja general', type: 'ACTIVO', nature: 'DEUDORA', saldoInicialCents: 0, debeCents: 1094000, haberCents: 0, saldoFinalCents: 1094000 },
     { code: '102.01', name: 'Bancos nacionales', type: 'ACTIVO', nature: 'DEUDORA', saldoInicialCents: 0, debeCents: 8700, haberCents: 0, saldoFinalCents: 8700 },
@@ -37,9 +38,9 @@ function Saldo({ cents }: { cents: number }) {
 
 function TrialBalanceInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
   const { hasAccess } = useTierFeatureAccess('CFDI')
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
 
   const query = useTrialBalance(period, { enabled: hasAccess })
   const data = hasAccess ? query.data : SAMPLE

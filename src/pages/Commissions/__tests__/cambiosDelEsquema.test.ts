@@ -19,7 +19,7 @@ const sinTocar = (): PropuestaDelEditor => ({
   name: 'Fijo 10', recipient: 'SERVER', calcType: 'PERCENTAGE', defaultRate: 0.1, minAmount: null, maxAmount: null,
   includeTips: false, includeDiscount: false, includeTax: false, roleRates: null, filterByCategories: true, categoryIds: ['a', 'b'],
   filterByStaff: false, staffIds: [], useGoalAsTier: false, goalBonusRate: null, attendanceLinked: false, attendanceLatePenaltyRate: null,
-  aggregationPeriod: 'MONTHLY', priority: 1, desde: '2026-10-08', hasta: null,
+  priority: 1, desde: '2026-10-08', hasta: null,
 })
 
 describe('cambiosAGuardar', () => {

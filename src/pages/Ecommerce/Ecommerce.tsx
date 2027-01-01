@@ -90,7 +90,8 @@ const Ecommerce: React.FC = () => {
 
   const statusBadge = (m: EcommerceMerchant) => {
     if (isUsable(m)) return <Badge variant="default">{t('paymentWidget.statusActive')}</Badge>
-    return <Badge variant="secondary">{t('paymentWidget.statusPending')}</Badge>
+    // hz:5889992b:D1: uno desactivado no está «Pendiente»: lo apagó el dueño.
+    return <Badge variant="secondary">{t(m.active ? 'paymentWidget.statusPending' : 'paymentWidget.statusInactive')}</Badge>
   }
 
   return (

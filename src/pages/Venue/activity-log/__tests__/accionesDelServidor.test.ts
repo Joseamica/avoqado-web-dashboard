@@ -46,6 +46,29 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
     }
   })
 
+  it('la checada guardada sin internet que no se pudo registrar dice cuál era y por qué, en español y en inglés', () => {
+    // `checadorDelPos.service.ts` guarda `{ tipo, razon, hora, llave, aparato }` (hz:45c542ef:D4).
+    for (const b of [es, en]) {
+      const { detailKeys, detailValues } = b.activityLog
+      for (const texto of [
+        ...['tipo', 'razon', 'hora', 'llave', 'aparato'].map(k => (detailKeys as Record<string, string>)[k]),
+        ...['ENTRADA', 'SALIDA', 'FIN_DESCANSO'].map(v => (detailValues.tipo_TimeEntry as Record<string, string>)[v]),
+        ...[
+          'DESCANSO_POR_REVISAR',
+          'YA_TIENE_SALIDA',
+          'SALIDA_SE_ENCIMA',
+          'SALIDA_ANTES_DE_ENTRADA',
+          'HORA_FUERA_DE_RANGO',
+          'PERSONA_DADA_DE_BAJA',
+          'ATTENDANCE_DISABLED',
+          'LLAVE_REUSADA',
+        ].map(v => (detailValues.razon_TimeEntry as Record<string, string>)[v]),
+      ]) {
+        expect(texto).toEqual(expect.stringMatching(/\S/))
+      }
+    }
+  })
+
   it('el dinero que siguió a sus productos y la cuenta que se juntó sola se leen en español y en inglés', () => {
     // `cuentaUnida.ts` guarda `{ cuentaPedida, paymentId, importe }` (pesos); `mergeOrders`, `{ sourceOrderNumber, deshacerSeparacion, motivo }` (hz:14c40593:D4).
     for (const b of [es, en]) {
@@ -141,5 +164,37 @@ describe('bitácora: cada acción del servidor tiene su texto', () => {
       for (const t of ['ENTER', 'EXIT', 'DWELL']) expect(b.detailValues.triggerType[t]).toEqual(expect.stringMatching(/\S/))
     }
     expect((es as unknown as ConValores).activityLog.detailValues.command.LOCK).toBe('Bloquear')
+  })
+
+  it('Encargos: acciones, entidades y datos se leen en los dos idiomas, y nunca «orden de trabajo»', () => {
+    // `anotarPaso` (`services/workOrders/candado.ts`) recibe la acción por posición: el script sólo ve la de los ajustes; las otras 11 salen de
+    // `git grep WORK_ORDER_`.
+    for (const b of [es, en]) {
+      const { actions, entities, detailKeys, detailValues } = b.activityLog as unknown as {
+        actions: Record<string, string>
+        entities: Record<string, string>
+        detailKeys: Record<string, string>
+        detailValues: Record<string, Record<string, string> | undefined>
+      }
+      const suyas = Object.entries(actions).filter(([accion]) => accion.startsWith('WORK_ORDER_'))
+      expect(suyas).toHaveLength(12)
+      const textos = [
+        ...suyas.map(([, texto]) => texto),
+        ...['WorkOrder', 'WorkOrderSettings'].map(k => entities[k]),
+        ...['quoteNumber', 'draftNumber', 'piece', 'photoId', 'promisedOn', 'promisedTime'].map(k => detailKeys[k]),
+        ...['LINK', 'STAFF'].map(k => detailValues.via?.[k]),
+        // `loQueCambio` (`ajustes.service.ts`) guarda los nombres de los campos que cambiaron.
+        ...(
+          'enabled preset itemNoun depositPercent markupPercent validityDays ivaTratamiento terms howToPay contactPhone ' +
+          'satProductKey satUnitKey fields stages'
+        )
+          .split(' ')
+          .map(k => detailValues.cambios_WorkOrderSettings?.[k]),
+      ]
+      for (const texto of textos) {
+        expect(texto).toEqual(expect.stringMatching(/\S/))
+        expect(texto).not.toMatch(/work order|orden de trabajo/i)
+      }
+    }
   })
 })

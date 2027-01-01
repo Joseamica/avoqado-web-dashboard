@@ -2,6 +2,7 @@
   "title": "Cortes de caja",
   "open": "Abierto",
   "closed": "Cerrado",
+  "searchPlaceholder": "Persona, subtotal o ID",
   "columns": {
     "status": "Estado",
     "shiftId": "ID del corte",
@@ -60,7 +61,7 @@
       "subtotal": "Subtotal",
       "tips": "Propinas",
       "payments": "Pagos",
-      "orders": "Ordenes",
+      "orders": "Cuentas",
       "products": "Productos",
       "avgOrder": "Ticket Promedio",
       "avgTip": "Propina Promedio"
@@ -82,8 +83,8 @@
       "shiftInfoDesc": "Detalles y tiempos del corte",
       "staff": "Ventas por Empleado",
       "staffDesc": "Rendimiento del equipo durante el corte",
-      "orders": "Ordenes",
-      "ordersDesc": "{{count}} orden(es) en este corte",
+      "orders": "Cuentas",
+      "ordersDesc": "{{count}} cuenta(s) en este corte",
       "products": "Productos Vendidos",
       "productsDesc": "Top productos del corte",
       "viewAll": "Ver todo"
@@ -93,20 +94,22 @@
       "card": "Tarjeta",
       "cardTypes": "Tipos de Tarjeta",
       "byCardBrand": "Por marca de tarjeta",
-      "payments": "pagos",
+      "payments_one": "pago",
+      "payments_other": "pagos",
       "noPayments": "Sin pagos registrados"
     },
     "staffBreakdown": {
       "sales": "Ventas",
       "tips": "Propinas",
-      "orders": "ordenes",
+      "orders_one": "cuenta",
+      "orders_other": "cuentas",
       "noStaff": "Sin datos de empleados"
     },
     "ordersList": {
       "table": "Mesa",
       "items": "productos",
-      "noOrders": "Sin ordenes registradas",
-      "viewOrder": "Ver orden"
+      "noOrders": "Sin cuentas registradas",
+      "viewOrder": "Ver cuenta"
     },
     "productsList": {
       "sold": "vendidos",
@@ -145,14 +148,13 @@
       "endTime": "Hora de Fin",
       "venueId": "ID de la sucursal",
       "createdAt": "Creado",
-      "updatedAt": "Ultima Actualizacion"
+      "updatedAt": "Última actualización"
     },
     "sidebar": {
       "status": "Estado",
-      "lastUpdate": "Ultima actualizacion",
+      "lastUpdate": "Última actualización",
       "financialSummary": "Resumen Financiero",
       "shiftInfo": "Info del corte",
-      "turnId": "ID del corte",
       "payments": "Pagos",
       "duration": "Duración",
       "additionalInfo": "Info Adicional"
@@ -201,6 +203,23 @@
     "shiftClosed": "Caja cerrada"
   },
   "drawer": {
+    "noSale": {
+      "arrivalOnly": "Hora en que llegó el registro",
+      "arrivedLate": "Llegó el {{time}}",
+      "title": "«Abrir cajón» sin una venta",
+      "subtitle": "Cada vez que alguien lo tocó en tu punto de venta sin cobrar nada. No dice si el cajón se abrió: dos toques seguidos pueden ser porque la impresora no contestó. No cuenta cuando se abre solo al cobrar en efectivo ni con la llave, ni en una caja con la app anterior a la 2.25.88.",
+      "empty": "Aún no hay registros. Los de una caja sin internet llegan cuando se reconecta.",
+      "total_one": "{{count}} vez en total",
+      "total_other": "{{count}} veces en total",
+      "col": {
+        "time": "Hora",
+        "by": "Quién tocó «Abrir cajón»",
+        "authorizedBy": "Lo autorizó"
+      },
+      "uploadedBy": "Se registró después, con la sesión de {{name}}",
+      "previous": "Página anterior",
+      "next": "Página siguiente"
+    },
     "title": "Caja",
     "subtitle": "El efectivo que abren y cierran tu POS y tu terminal: fondo, ventas en efectivo, entradas, retiros y el conteo al cerrar. Los cortes de arriba son las ventas de cada jornada; esto es el efectivo.",
     "now": "La caja de ahora",

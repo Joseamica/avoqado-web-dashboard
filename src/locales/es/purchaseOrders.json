@@ -167,6 +167,31 @@
     "checkLine": "Revisa la cantidad y el precio del renglón {{n}}",
     "invalidFees": "Revisa el impuesto y la comisión: entre 0 y 100 %, sin comas y con punto decimal"
   },
+  "correo": {
+    "mandarPorCorreo": "Mandar por correo",
+    "pregunta": "¿Mandar el pedido a {{proveedor}} por correo?",
+    "detalle": "Se lo mandamos a {{correo}} con los productos y precios de esta orden.",
+    "mandar": "Mandar",
+    "ahoraNo": "Ahora no",
+    "enviado": "Correo enviado a {{correo}}",
+    "noSalio": "El correo a {{correo}} no salió",
+    "enDuda": "No sabemos si salió el correo a {{correo}}",
+    "yaMandado": "Ya se le había mandado a {{correo}}",
+    "ninguno": "No hay ningún correo anotado de esta orden.",
+    "enCamino": "Mandando el correo a {{correo}}…",
+    "tituloEnDuda": "El correo no se confirmó",
+    "tituloNoSalio": "No se pudo mandar el correo",
+    "tituloYaEstaba": "No se mandó otro correo",
+    "yaEstaba": "Revisa cómo terminó el último, junto al proveedor.",
+    "sinConfirmar": "No pudimos confirmar si el correo salió. Toca «Reintentar»: si ya le llegó, no se le manda otro.",
+    "primeroEnDuda": "No pudimos confirmar si salió el correo de tu primer intento.",
+    "sinInternet": "Sin internet: el correo no se mandó. Toca «Reintentar» cuando vuelva.",
+    "sinInternetEnDuda": "Sin internet para confirmarlo. El correo pudo haber salido: toca «Reintentar» cuando vuelva y, si ya le llegó, no se le manda otro.",
+    "noSePudo": "No se pudo mandar el correo. Vuelve a intentarlo en un momento.",
+    "cambio": "La orden o el correo del proveedor cambiaron. Revísala y toca «Mandar por correo» otra vez.",
+    "SIN_CORREO": "El proveedor no tiene correo. Agrégalo en Proveedores para mandarle la orden.",
+    "PROVEEDOR_INACTIVO": "El proveedor está dado de baja: no se le manda la orden."
+  },
   "details": {
     "title": "Detalles de Orden",
     "orderInfo": "Información de la Orden",
@@ -216,7 +241,6 @@
     "generatingPDF": "Generando PDF…",
     "saveAsCSV": "Guardar como archivo CSV",
     "csvDownloaded": "CSV descargado",
-    "sendEmail": "Enviar como correo electrónico",
     "cancelOrder": "Cancelar pedido",
     "printLabels": "Imprimir etiquetas",
     "printLabelsComingSoon": "Funcionalidad de impresión de etiquetas próximamente",
@@ -289,9 +313,11 @@
     "cancelSuccess": "Orden cancelada correctamente",
     "cancelError": "Error al cancelar la orden",
     "approveError": "Error al aprobar la orden",
-    "sendSuccess": "Orden enviada al proveedor exitosamente",
+    "sendSuccess": "Orden enviada. Junto al proveedor verás si salió el correo.",
+    "sendWithoutEmail": "Orden marcada como enviada. No salió correo: el proveedor no tiene correo en su ficha o está dado de baja. Avísale tú.",
     "sendError": "Error al enviar la orden",
     "confirmSuccess": "Orden confirmada exitosamente",
+    "statusUnconfirmed": "No pudimos confirmar el cambio. Revisa tu conexión: aquí verás cómo quedó la orden.",
     "confirmError": "Error al confirmar la orden",
     "shipSuccess": "Orden marcada como enviada exitosamente",
     "shipError": "Error al marcar la orden como enviada",
@@ -375,6 +401,7 @@
     "labelDetails": "Detalles de la Etiqueta",
     "details": {
       "itemName": "Nombre del producto o insumo",
+      "variantName": "Nombre de la variante",
       "price": "Precio",
       "unitAbbr": "Abreviatura de Unidad"
     },
@@ -410,7 +437,7 @@
     "createDuplicateAnyway": "Sí, crear otra",
     "savedOrderDeleted": "La orden que guardaste se eliminó después. Revisa la lista.",
     "operationConflict": "Esta captura ya se guardó con otros datos. Ábrela de nuevo.",
-    "detailReloadFailed": "No pudimos actualizar la orden. Reintenta para habilitar «Editar» y «Editar tarifas».",
+    "detailReloadFailed": "No pudimos actualizar la orden. Reintenta para poder cambiarla.",
     "loadingOrderForEdit": "Consultando la orden vigente…",
     "couldNotReadCurrentOrder": "No pudimos consultar la orden vigente.",
     "orderCanNoLongerBeEdited": "Esta orden ya no se puede editar",
@@ -470,7 +497,7 @@
     },
     "step6": {
       "title": "Guardar o enviar",
-      "description": "<b>Guardar como borrador</b>: la orden queda lista pero aún no se aprueba.<br/><b>Crear orden</b>: la envía al flujo de aprobación (si aplica) o queda lista para enviar al proveedor.<br/><br/>⚠️ El <b>inventario se actualiza al recibirla</b>, no al crearla."
+      "description": "<b>Guardar como Borrador</b>: la guardas para después y a tu proveedor no le llega nada.<br/><b>Crear Orden</b>: queda confirmada y, si tu proveedor tiene correo, le llega por correo.<br/><br/>⚠️ El <b>inventario se actualiza al recibirla</b>, no al crearla."
     },
     "complete": {
       "title": "🎉 ¡Ya sabes pedir mercancía!",
@@ -607,7 +634,8 @@
     "cancelHelp": "La orden se quitará de los recordatorios y el proveedor no recibirá este correo.",
     "cancelReason": "Borrador automático cancelado antes de enviar",
     "page_one": "Página {{page}} de {{pages}} · {{count}} orden",
-    "page_other": "Página {{page}} de {{pages}} · {{count}} órdenes"
+    "page_other": "Página {{page}} de {{pages}} · {{count}} órdenes",
+    "needsCosts": "Para enviarla al proveedor hay que ver los costos. Pídeselo a un gerente."
   },
   "closeRemaining": {
     "title": "Cerrar lo que falta",
@@ -629,6 +657,7 @@
     "done": "Listo: la orden quedó en {{total}}.",
     "closedColumn": "Cantidad cerrada",
     "discardedNote": "Lo marcado como Dañado o No se tramitará también se cierra y deja de contar en el total.",
-    "offline": "Sin conexión: no se envió el cierre. Vuelve a intentar."
+    "offline": "Sin conexión: no se envió el cierre. Vuelve a intentar.",
+    "doneNoAmount": "Listo: la orden quedó con lo que sí llegó."
   }
 }

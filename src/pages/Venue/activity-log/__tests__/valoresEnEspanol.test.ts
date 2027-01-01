@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import i18n from '@/i18n'
-import { detailValueOf, toDetailRows } from '../formatActivity'
+import { datosDe, detailValueOf, toDetailRows } from '../formatActivity'
 
 // hz:bbceb700:D11 — los nombres de los datos ya se leían en español (D8), pero los valores salían en código:
 // «Unidad: KILOGRAM», «Motivo: DROPPED», «Hecho sin internet: true».
-const filas = (entidad: string, data: Record<string, unknown>) => {
+const renglones = (entidad: string, data: Record<string, unknown>) => {
   const t = i18n.getFixedT(i18n.language, 'organization') as unknown as (k: string, o?: Record<string, unknown>) => string
-  const rows = toDetailRows(
+  return toDetailRows(
     data,
     key => {
       const full = `activityLog.detailKeys.${key}`
@@ -16,8 +16,8 @@ const filas = (entidad: string, data: Record<string, unknown>) => {
     word => t(`activityLog.words.${word}`),
     detailValueOf(t, entidad),
   )
-  return Object.fromEntries(rows.map(r => [r.key, r.value]))
 }
+const filas = (entidad: string, data: Record<string, unknown>) => Object.fromEntries(renglones(entidad, data).map(r => [r.key, r.value]))
 
 const ID = 'cmx9tv3rs004uwaplusmb9w42'
 
@@ -25,6 +25,17 @@ describe('bitácora: los valores se leen sin códigos', () => {
   const antes = i18n.language
   beforeAll(() => i18n.changeLanguage('es'))
   afterAll(() => i18n.changeLanguage(antes))
+
+  it.each([
+    ['es', 'Listo'],
+    ['en', 'Ready'],
+  ])('una pieza movida a «Listo» o de regreso, con la palabra de la ficha (%s)', (idioma, listo) => {
+    const t = i18n.getFixedT(idioma, 'organization') as unknown as (k: string) => string
+    const de = (data: object, action = 'WORK_ORDER_PIECE_MOVED') => datosDe({ action, data }, t)
+    expect(de({ piece: 'Mesa', from: 'En taller', to: null })).toEqual({ piece: 'Mesa', from: 'En taller', to: listo })
+    expect(de({ piece: 'Mesa', from: null, to: 'En taller' })).toEqual({ piece: 'Mesa', from: listo, to: 'En taller' })
+    expect(de({ from: null, to: null }, 'ORDER_MOVED')).toEqual({ from: null, to: null })
+  })
 
   it('corte de caja cerrado', () => {
     expect(
@@ -87,6 +98,81 @@ describe('bitácora: los valores se leen sin códigos', () => {
   it('cocina: cada producto dice cómo estaba y cómo quedó', () => {
     const items = [{ id: ID, before: { PREPARING: 1, READY: 0 }, after: { PREPARING: 0, READY: 1 }, orderItemId: ID }]
     expect(filas('KdsOrder', { items }).items).toBe('Antes (En preparación: 1 · Listos: 0) · Después (En preparación: 0 · Listos: 1)')
+  })
+
+  // hz:2eb4740a:D3 — el SERVIDOR anota qué cambió en un descuento o un cupón; estos datos salían con su nombre de programa.
+  it.each([
+    [
+      'es',
+      'Se aplica a: Productos Específicos; Usos totales máximos: 5 → —; Usos máximos: — → 50; Usos máximos por cliente: — → 1; ' +
+        'Requiere aprobación: Sí; Se pone solo en la tienda en línea: No; Grupo de clientes: Frecuentes; Cantidad a comprar: 1 → 2; ' +
+        'Cantidad a recibir: 1 → 2; Descuento en productos recibidos: 100 % → 50 %; Comprar de productos: 0 → 1 (+1); ' +
+        'Recibir de productos: 2 → 1 (−1); Acumulable: Sí; Aplicar antes de impuestos: No',
+    ],
+    [
+      'en',
+      'Applies to: Specific Products; Maximum total uses: 5 → —; Maximum uses: — → 50; Maximum uses per customer: — → 1; ' +
+        'Requires approval: Yes; Applies by itself in the online store: No; Customer group: Frecuentes; Buy quantity: 1 → 2; ' +
+        'Get quantity: 1 → 2; Discount on get items: 100 % → 50 %; Buy from products: 0 → 1 (+1); ' +
+        'Get from products: 2 → 1 (−1); Stackable: Yes; Apply before tax: No',
+    ],
+  ])('un descuento cambiado dice qué cambió, sin nombres de programa (%s)', async (idioma, leido) => {
+    await i18n.changeLanguage(idioma)
+    const cambio = {
+      scope: 'ITEM',
+      maxTotalUses: '5 → —',
+      maxUses: '— → 50',
+      maxUsesPerCustomer: '— → 1',
+      requiresApproval: true,
+      isAutomatic: false,
+      customerGroup: 'Frecuentes',
+      buyQuantity: '1 → 2',
+      getQuantity: '1 → 2',
+      getDiscountPercent: '100 % → 50 %',
+      buyItemIds: '0 → 1 (+1)',
+      getItemIds: '2 → 1 (−1)',
+      isStackable: true,
+      applyBeforeTax: false,
+    }
+    const changes = Object.entries(cambio).map(([campo, valor]) => ({ [campo]: valor }))
+    expect(filas('Discount', { changes }).changes).toBe(leido)
+    for (const scope of ['ORDER', 'ITEM', 'CATEGORY', 'MODIFIER', 'MODIFIER_GROUP', 'CUSTOMER_GROUP', 'QUANTITY'])
+      expect(filas('Discount', { scope }).scope).not.toBe(scope)
+    await i18n.changeLanguage('es')
+  })
+
+  // hz:2eb4740a:D1 — `DISCOUNT_DELETED` guarda cómo era el descuento, con las llaves en el orden en que las devuelve Postgres.
+  it.each([
+    [
+      'es',
+      'Nombre: Martes | Monto máximo (MXN): 200 | Tipo: Porcentaje | Se aplica a: Orden Completa | Valor: 10 | ' +
+        'Razón de cortesía: Cliente frecuente | Requiere aprobación: Sí',
+      ['Porcentaje', 'Monto Fijo', 'Cortesía'],
+    ],
+    [
+      'en',
+      'Name: Martes | Maximum amount (MXN): 200 | Type: Percentage | Applies to: Entire Order | Value: 10 | ' +
+        'Comp reason: Cliente frecuente | Requires approval: Yes',
+      ['Percentage', 'Fixed Amount', 'Comped'],
+    ],
+  ])('un descuento borrado dice cómo era, sin nombres de programa (%s)', async (idioma, leido, tipos) => {
+    await i18n.changeLanguage(idioma)
+    const borrado = {
+      name: 'Martes',
+      tope: 200,
+      type: 'PERCENTAGE',
+      scope: 'ORDER',
+      value: 10,
+      compReason: 'Cliente frecuente',
+      requiresApproval: true,
+    }
+    expect(
+      renglones('Discount', borrado)
+        .map(r => `${r.label}: ${r.value}`)
+        .join(' | '),
+    ).toBe(leido)
+    expect(['PERCENTAGE', 'FIXED_AMOUNT', 'COMP'].map(type => filas('Discount', { type }).type)).toEqual(tipos)
+    await i18n.changeLanguage('es')
   })
 
   it('una lista que sólo trae ids dice cuántos son', () => {

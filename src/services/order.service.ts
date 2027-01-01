@@ -1,4 +1,5 @@
 import api from '@/api'
+import type { AmountFilter } from '@/components/filters'
 import { Order } from '@/types'
 
 export interface OrderFilters {
@@ -20,30 +21,44 @@ export interface OrderFilters {
    * deja fuera canceladas y borradas. Un SERVIDOR anterior lo ignora: por eso el resumen contesta `withVoids: true` cuando sí lo aplicó.
    */
   withVoids?: boolean
+  /** Importe y propina (hz:0dc01bdd:D7): los aplica el SERVIDOR en la lista y en el archivo. */
+  total?: AmountFilter | null
+  tip?: AmountFilter | null
 }
 
-export const getOrders = async (venueId: string, pagination: { pageIndex: number; pageSize: number }, filters?: OrderFilters) => {
+/** La que se pide junto con otra (Historial de ventas: la lista con sus números, hz:15ec4b14:D2) la repite quien la pide. Y con tiempo
+ *  máximo: si una de las dos no contesta nunca, la otra no la espera para siempre (Codex D2 r5 · H5). */
+const seRepite = (repetible: boolean) => (repetible ? {} : { repetible: false, timeout: 30_000 })
+
+export const getOrders = async (
+  venueId: string,
+  /**
+   * `orden: 'creacion'`: por la fecha que enseña la lista, y cada página trae `meta.nextCursor`. `despuesDe` es el de la anterior: el
+   * SERVIDOR sigue desde ahí y no salta por número (hz:15ec4b14:D2). Uno de antes no conoce ninguno de los dos y los ignora.
+   */
+  pagination: { pageIndex: number; pageSize: number; orden?: 'creacion'; despuesDe?: string },
+  filters?: OrderFilters,
+  repetible = true,
+) => {
   const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders`, {
+    ...seRepite(repetible),
     params: {
       page: pagination.pageIndex + 1,
       pageSize: pagination.pageSize,
+      ...(pagination.orden && { orden: pagination.orden }),
+      ...(pagination.despuesDe && { despuesDe: pagination.despuesDe }),
       responseMode: 'paginated-v1',
-      ...(filters?.statuses && filters.statuses.length > 0 && { statuses: filters.statuses.join(',') }),
-      ...(filters?.types && filters.types.length > 0 && { types: filters.types.join(',') }),
-      ...(filters?.tableIds && filters.tableIds.length > 0 && { tableIds: filters.tableIds.join(',') }),
-      ...(filters?.staffIds && filters.staffIds.length > 0 && { staffIds: filters.staffIds.join(',') }),
-      ...(filters?.search && { search: filters.search }),
-      ...(filters?.startDate && { startDate: filters.startDate }),
-      ...(filters?.endDate && { endDate: filters.endDate }),
+      ...orderListFilterParams(filters),
+      ...orderAmountFilterParams('total', filters?.total),
+      ...orderAmountFilterParams('tip', filters?.tip),
       ...(filters?.conFactura && { conFactura: '1' }),
-      ...(filters?.withVoids && { withVoids: '1' }),
     },
   })
   return response.data
 }
 
-export const getOrder = async (venueId: string, orderId: string) => {
-  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}`)
+export const getOrder = async (venueId: string, orderId: string, config?: { timeout?: number; repetible?: boolean }) => {
+  const response = await api.get(`/api/v1/dashboard/venues/${venueId}/orders/${orderId}`, config)
   return response.data
 }
 
@@ -61,7 +76,6 @@ export const deleteOrder = async (venueId: string, orderId: string) => {
 // La pantalla pedía el listado con pageSize 10000 para contar pestañas y sumar tarjetas
 // en el navegador; ahora lo contesta el servidor con un GROUP BY.
 
-import type { AmountFilter } from '@/components/filters'
 import type { OrdersSummaryData } from '@/pages/Order/orderSummary'
 
 export interface OrderClientFilters {
@@ -90,7 +104,7 @@ function orderListFilterParams(filters?: OrderFilters): Record<string, string> {
   }
 }
 
-function orderAmountFilterParams(prefix: string, filter: AmountFilter | null | undefined): Record<string, string> {
+export function orderAmountFilterParams(prefix: string, filter: AmountFilter | null | undefined): Record<string, string> {
   if (!filter) return {}
   const out: Record<string, string> = { [`${prefix}Op`]: filter.operator }
   if (filter.value !== undefined && filter.value !== null) out[`${prefix}Value`] = String(filter.value)
@@ -98,8 +112,9 @@ function orderAmountFilterParams(prefix: string, filter: AmountFilter | null | u
   return out
 }
 
-export const getOrdersSummary = async (venueId: string, filters: OrderFilters, client: OrderClientFilters) => {
+export const getOrdersSummary = async (venueId: string, filters: OrderFilters, client: OrderClientFilters, repetible = true) => {
   const response = await api.get<{ success: boolean; data: OrdersSummaryData }>(`/api/v1/dashboard/venues/${venueId}/orders/summary`, {
+    ...seRepite(repetible),
     params: {
       ...orderListFilterParams(filters),
       ...orderAmountFilterParams('total', client.total),

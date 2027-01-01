@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { cn } from '@/lib/utils'
 import type { CancellationInput, CancellationReason } from '@/services/features.service'
 
@@ -105,6 +106,7 @@ export function CancelPlanDialog({
   return (
     <Dialog open={open} onOpenChange={value => !busy && onOpenChange(value)}>
       <DialogContent className="max-w-md">
+        <NoCerrarMientras guarda={busy} />
         <DialogHeader>
           <DialogTitle>{t('plan.cancel.reason.title')}</DialogTitle>
           <DialogDescription>{subtitle}</DialogDescription>

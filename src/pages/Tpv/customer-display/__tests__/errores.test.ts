@@ -31,6 +31,13 @@ describe('errores de la pantalla del cliente', () => {
     for (const s of [500, 502, 503, 504, 524, 408, 418]) expect(resultadoIncierto(conEstado(s)), String(s)).toBe(true)
     for (const s of [400, 401, 403, 404, 409, 422, 429]) expect(resultadoIncierto(conEstado(s)), String(s)).toBe(false)
   })
+  // hz:dffff673:D9, Codex código r3 #3: el panel averigua solo si se guardó, y dice «no» con 424 y «no sabemos» con su código.
+  it('lo que contesta el panel: «no se mandó» es confirmado; «no sabemos» no, aunque venga con el 401 de la sesión vencida', () => {
+    const delPanel = (status: number, code: string) => ({ response: { status, data: { code, message: 'x' } } })
+    expect(resultadoIncierto(delPanel(424, 'GUARDADO_NO_LLEGO'))).toBe(false)
+    expect(resultadoIncierto(delPanel(503, 'GUARDADO_POR_CONFIRMAR'))).toBe(true)
+    expect(resultadoIncierto(delPanel(401, 'GUARDADO_POR_CONFIRMAR'))).toBe(true)
+  })
   describe('🔴 reintento automático de `src/api.ts` (marca `config._retry`): el PRIMER intento pudo haber guardado', () => {
     const reintentado = <T extends object>(error: T, retry: unknown = true) => Object.assign(error, { config: { _retry: retry } })
     it('un 409 de un reintento es INCIERTO: el token cambió por nuestra propia escritura perdida', () => {

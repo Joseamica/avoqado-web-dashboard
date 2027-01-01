@@ -12,7 +12,6 @@ import {
   Package,
   Plus,
   Smartphone,
-  TriangleAlert,
   Users,
   UserRound,
   Vault,
@@ -22,6 +21,9 @@ import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { AvisoCobrosQrIncompletos } from '@/components/AvisoCobrosQrIncompletos'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
 import { KYCStatusBanner } from '@/components/KYCStatusBanner'
+import { useAuth } from '@/context/AuthContext'
+import { readTrialWelcome, trialWelcomeKey } from '@/lib/trialWelcome'
+import { TrialChatWelcome } from '@/components/home/TrialChatWelcome'
 import { McpAnnouncementBanner } from '@/components/home/McpAnnouncementBanner'
 import { McpConnectCard } from '@/components/home/McpConnectCard'
 import { AnnouncementBanner } from '@/components/announcements/AnnouncementBanner'
@@ -36,7 +38,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDashboardData } from '@/hooks/useDashboardData'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useVenueTier } from '@/hooks/use-tier-feature-access'
@@ -49,6 +51,8 @@ import { getRoleHierarchyLevel, ROLE_HIERARCHY } from '@/lib/permissions/roleHie
 import { HAYCASH_ONBOARDING_URL, openPartner } from '@/config/partners'
 import { StaffRole } from '@/types'
 import { PerformanceChart } from '@/components/home/PerformanceChart'
+import { VentasDeHoyCard } from '@/components/home/VentasDeHoyCard'
+import { TrendBadge } from '@/components/home/TrendBadge'
 import { Currency } from '@/utils/currency'
 import { buildCompareOptions, detectRangeKind, periodoEnCurso, type CompareOption } from '@/utils/dashboard-comparison'
 import { useVenueDateTime } from '@/utils/datetime'
@@ -67,11 +71,14 @@ const dinero = (n: number | null | undefined) => (n == null ? '—' : Currency(n
 export default function Home() {
   const { t, i18n } = useTranslation('home')
   const location = useLocation()
-  const { role, can } = useAccess()
+  const { role, can, isLoading: permisosCargando } = useAccess()
   // hz:117e7d39:D5 (founder «a», 2-dic): «Ventas por hora laboral» es una fila más de «Rendimiento», sólo en restaurantes y para quien
   // ve Asistencia (las horas salen del checador). Sin eso no se pinta ni se pide.
   const { category } = useDashboardSector()
-  const conVentasPorHora = category === 'FOOD_SERVICE' && can('analytics:read') && can('attendance:read')
+  // hz:e255fb63:D1: `analytics:read` son las ventas de cualquier día; `sales:view-today`, sólo las de hoy. Sin ninguna, el Inicio no trae ventas.
+  // Mientras llegan los permisos se pinta y se pide como siempre: el SERVIDOR decide, y la dueña no espera una vuelta más.
+  const conVentas = permisosCargando || can('analytics:read')
+  const conVentasPorHora = category === 'FOOD_SERVICE' && conVentas && can('attendance:read')
   // Con «Centro de negocios» a la vista nadie ve la comparación: el reloj de «Rendimiento» no pide nada (hz:117e7d39:D9, Codex r3 #7).
   // hz:117e7d39:D6: el Inicio corta el día a las 4:00 a. m. (`conDiaDeNegocio`); «Liquidación de hoy» sigue con el día del banco.
   const dashboardData = useDashboardData({
@@ -79,16 +86,22 @@ export default function Home() {
     relojEnPausa: location.hash === '#business',
     conVentasPorHora,
     conDiaDeNegocio: true,
+    sinVentas: !conVentas,
   })
+  // Un «sin permiso» que llega antes que los permisos no se enseña: en cuanto lleguen, esa sección se cambia o se va.
+  const lecturaBasica = permisosCargando ? null : dashboardData.basicQuery
   const { selectedRange, compareRange, setSelectedRange, setCompareRange, setCompareType, setComparisonLabel, setActiveFilter } =
     dashboardData
   const localeCode = getIntlLocale(i18n.language)
   const { venueTimezone } = useVenueDateTime()
   const { fullBasePath, venueId, venue } = useCurrentVenue()
+  const { user } = useAuth()
+  const welcomeKey = (role ?? venue?.role) === StaffRole.OWNER ? trialWelcomeKey(user?.id, venueId) : null
+  const welcome = readTrialWelcome(welcomeKey)
   // Available Balance (incl. the "today settlement" widget) is a PRO feature (ADVANCED_REPORTS).
   // Gate the query + the widget so free venues don't fire a now-403 request or see a dead card.
   const { hasFeatureAccess } = useVenueTier()
-  const hasAvailableBalance = hasFeatureAccess('ADVANCED_REPORTS')
+  const hasAvailableBalance = hasFeatureAccess('ADVANCED_REPORTS', 'AVOQADO_BALANCE')
   // El financiamiento es decisión del dueño: la tarjeta de HayCash se muestra a ADMIN+,
   // el mismo umbral que protege la sección de Integraciones donde también vive.
   const isAdmin = role != null && getRoleHierarchyLevel(role) >= ROLE_HIERARCHY[StaffRole.ADMIN]
@@ -490,7 +503,11 @@ export default function Home() {
             dentro del dashboard, algo que un anuncio de plataforma todavía no sabe hacer
             (los suyos abren contenido o un enlace). Por eso convive en vez de migrar.
             Decisión del founder, 2026-08-27. */}
-        <McpAnnouncementBanner />
+        {welcomeKey && welcome ? (
+          <TrialChatWelcome key={welcomeKey} storageKey={welcomeKey} initial={welcome} />
+        ) : (
+          <McpAnnouncementBanner />
+        )}
         <AnnouncementBanner />
 
         <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-5">
@@ -529,10 +546,12 @@ export default function Home() {
                 La tarjeta era el chatbot legacy — su burbuja está apagada desde
                 junio de 2026 y el input mandaba una señal que nadie escuchaba;
                 ahora abre la guía Claude / Codex (decisión del founder, 15-sep). */}
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-              <div className={hasAvailableBalance ? 'xl:col-span-9' : 'xl:col-span-12'}>
-                <McpConnectCard />
-              </div>
+            <div className={welcome ? 'empty:hidden' : 'grid grid-cols-1 gap-4 xl:grid-cols-12'}>
+              {!welcome && (
+                <div className={hasAvailableBalance ? 'xl:col-span-9' : 'xl:col-span-12'}>
+                  <McpConnectCard />
+                </div>
+              )}
 
               {/* Liquidación de hoy — celda hermana del chatbot. PRO (Available Balance):
                   oculta para venues sin acceso, para no dejar una card muerta ni disparar
@@ -587,6 +606,8 @@ export default function Home() {
                 Performance es naturalmente alto; usamos `self-start` en
                 Acciones para que no se estire artificialmente. */}
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+              {!conVentas && can('sales:view-today') && venueId && <VentasDeHoyCard venueId={venueId} venueTimezone={venueTimezone} />}
+              {conVentas && (
               <Card className="rounded-2xl border-input xl:col-span-9" data-tour="home-performance-section">
                 <CardContent className="space-y-5 p-6">
                   <h2 className="text-2xl font-semibold tracking-tight">{t('newHome.performance.title')}</h2>
@@ -641,8 +662,8 @@ export default function Home() {
                   </div>
 
                   {/* Sin la lectura no hay «$0»: al dueño le parecería que no vendió nada. Los filtros de arriba siguen. */}
-                  <AvisoDeCarga query={dashboardData.basicQuery} hayDatos={dashboardData.basicData !== undefined} />
-                  {dashboardData.basicData === undefined && !falloDeCarga(dashboardData.basicQuery) && <Skeleton className="h-64 w-full" />}
+                  <AvisoDeCarga query={lecturaBasica} hayDatos={dashboardData.basicData !== undefined} />
+                  {dashboardData.basicData === undefined && !falloDeCarga(lecturaBasica) && <Skeleton className="h-64 w-full" />}
                   {dashboardData.basicData !== undefined && (
                     <>
                   {dashboardData.comparacionCaida && (
@@ -769,13 +790,14 @@ export default function Home() {
                   )}
                 </CardContent>
               </Card>
+              )}
 
               <div className="space-y-4 self-start xl:col-span-3">
                 <Card className="rounded-2xl border-input">
                   <CardContent className="space-y-3 p-5">
                     <p className="text-sm text-muted-foreground">{t('newHome.side.quickActions')}</p>
                     <div className="space-y-1">
-                      {quickActions.map(({ key, icon: Icon, path }) => (
+                      {quickActions.filter(({ key }) => key !== 'reports' || conVentas || can('reports:read')).map(({ key, icon: Icon, path }) => (
                         <button
                           key={key}
                           type="button"
@@ -810,12 +832,14 @@ export default function Home() {
                   </Card>
                 )}
 
+                {conVentas && (
                 <Card className="rounded-2xl border-input">
                   <CardContent className="space-y-2 p-5">
                     <p className="text-sm text-muted-foreground">{t('newHome.side.context')}</p>
                     <p className="text-sm text-muted-foreground">{t('newHome.side.contextDescription', { date: selectedDateLabel })}</p>
                   </CardContent>
                 </Card>
+                )}
               </div>
             </div>
           </TabsContent>
@@ -854,7 +878,7 @@ export default function Home() {
               <BusinessCard
                 icon={CreditCard}
                 title={t('newHome.businessCenter.payments')}
-                subtitle={dashboardData.basicData === undefined && falloDeCarga(dashboardData.basicQuery) ? '—' : t('newHome.businessCenter.paymentsSubCount', { count: dashboardData.totalTransactions })}
+                subtitle={!conVentas ? t('newHome.side.actions.viewPayments') : dashboardData.basicData === undefined && falloDeCarga(dashboardData.basicQuery) ? '—' : t('newHome.businessCenter.paymentsSubCount', { count: dashboardData.totalTransactions })}
                 isLoading={dashboardData.isBasicLoading}
                 onClick={() => navigate(`${fullBasePath}/payments`)}
               />
@@ -898,61 +922,6 @@ interface FilaDeRendimiento {
   neutral?: boolean
   nota?: ReactNode
   testId?: string
-}
-
-function TrendBadge({
-  value,
-  tooltipLabel,
-  ndLabel,
-  nuevoLabel,
-  sinCambioLabel,
-  neutral = false,
-  sinDato = false,
-  esperando = false,
-}: {
-  /** hz:117e7d39:D8: de `cambioDeCifra`: `'nuevo'` si antes era 0, `null` si llegó sin ese dato. */
-  value: Cambio
-  tooltipLabel: string
-  ndLabel: string
-  nuevoLabel: string
-  /** Lo mismo que antes: «Sin cambios», igual que las tarjetas de «Gráficas (Home)» (Codex r3 #5 de D8). */
-  sinCambioLabel: string
-  /** Más descuentos o más devoluciones no es «bueno» ni «malo»: sin verde ni rojo. */
-  neutral?: boolean
-  /** Sin el dato de hoy, o sin el periodo anterior leído (cargando, caído o reintentando), no hay insignia. */
-  sinDato?: boolean
-  /** Se vuelven a pedir los números: pulso gris en lugar de la flecha (founder «A», hz:117e7d39:D8). */
-  esperando?: boolean
-}) {
-  if (esperando) return <Skeleton data-testid="flecha-esperando" className="h-6 w-14 shrink-0 rounded-full" />
-  if (sinDato) return null
-  if (value === null) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-flex shrink-0 cursor-help items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
-            <TriangleAlert className="h-3 w-3" />
-            {ndLabel}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-[220px] text-center">
-          {tooltipLabel}
-        </TooltipContent>
-      </Tooltip>
-    )
-  }
-
-  const sube = value === 'nuevo' || value > 0
-  const colorClass =
-    neutral || value === 0 ? 'text-muted-foreground' : sube ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
-
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-      <span className={colorClass}>
-        {value === 'nuevo' ? nuevoLabel : value === 0 ? sinCambioLabel : value > 0 ? `+${value}%` : `${value}%`}
-      </span>
-    </span>
-  )
 }
 
 function BusinessCard({

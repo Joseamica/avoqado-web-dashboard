@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 import type {
 	CommissionConfig,
 	CommissionTier,
@@ -21,16 +22,13 @@ import type {
 	SalesGoal,
 	CreateSalesGoalInput,
 	UpdateSalesGoalInput,
-	OrgPayoutConfig,
-	OrgPayoutConfigInput,
-	ResolvedPayoutConfig,
 } from '@/types/commission'
 
 const BASE_URL = '/api/v1/dashboard/commissions'
 
 // `Idempotency-Key` de lo que crea algo (ft-graves, D-D1): la misma clave + el mismo cuerpo devuelve lo ya creado, nunca un segundo.
 // Sin clave, la petición es la de siempre. El reintento de red de `api.ts` reenvía esta misma config, con la misma clave.
-const conClave = (clave?: string) => (clave ? { headers: { 'Idempotency-Key': clave } } : undefined)
+const conClave = (clave?: string) => (clave ? { headers: { 'Idempotency-Key': clave }, ...PLAZO_CON_LLAVE } : undefined)
 
 const normalizeArrayResponse = <T>(payload: unknown): T[] => {
 	if (Array.isArray(payload)) return (payload as T[]).filter(item => item != null)
@@ -81,7 +79,7 @@ export const commissionService = {
 	async replaceConfig(
 		venueId: string,
 		configId: string,
-		cambios: Omit<UpdateCommissionConfigInput, 'active' | 'aggregationPeriod'>,
+		cambios: Omit<UpdateCommissionConfigInput, 'active'>,
 		clave?: string,
 	): Promise<CommissionConfig & { reemplazado?: { id: string; active: boolean } }> {
 		const response = await api.post(`${BASE_URL}/venues/${venueId}/configs/${configId}/copy`, { replace: true, ...cambios }, conClave(clave))
@@ -127,8 +125,8 @@ export const commissionService = {
 	},
 
 	// Update a tier
-	async updateTier(venueId: string, tierId: string, data: UpdateCommissionTierInput): Promise<CommissionTier> {
-		const response = await api.patch(`${BASE_URL}/venues/${venueId}/tiers/${tierId}`, data)
+	async updateTier(venueId: string, tierId: string, data: UpdateCommissionTierInput, clave?: string): Promise<CommissionTier> {
+		const response = await api.put(`${BASE_URL}/venues/${venueId}/tiers/${tierId}`, data, conClave(clave))
 		return response.data
 	},
 
@@ -171,8 +169,8 @@ export const commissionService = {
 	},
 
 	// Update an override
-	async updateOverride(venueId: string, overrideId: string, data: UpdateCommissionOverrideInput): Promise<CommissionOverride> {
-		const response = await api.patch(`${BASE_URL}/venues/${venueId}/overrides/${overrideId}`, data)
+	async updateOverride(venueId: string, overrideId: string, data: UpdateCommissionOverrideInput, clave?: string): Promise<CommissionOverride> {
+		const response = await api.put(`${BASE_URL}/venues/${venueId}/overrides/${overrideId}`, data, conClave(clave))
 		return response.data
 	},
 
@@ -373,33 +371,6 @@ export const commissionService = {
 	// Delete org-level commission config
 	async deleteOrgConfig(venueId: string, configId: string): Promise<void> {
 		await api.delete(`${BASE_URL}/venues/${venueId}/org-configs/${configId}`)
-	},
-
-	// ==========================================
-	// ORG-LEVEL PAYOUT CONFIG
-	// ==========================================
-
-	// Get org-level payout config
-	async getOrgPayoutConfig(venueId: string): Promise<OrgPayoutConfig | null> {
-		const response = await api.get(`${BASE_URL}/venues/${venueId}/org-payout-config`)
-		return response.data?.data || null
-	},
-
-	// Get effective payout config (resolved: venue or org fallback)
-	async getEffectivePayoutConfig(venueId: string): Promise<ResolvedPayoutConfig> {
-		const response = await api.get(`${BASE_URL}/venues/${venueId}/effective-payout-config`)
-		return response.data?.data
-	},
-
-	// Create or update org-level payout config (upsert)
-	async upsertOrgPayoutConfig(venueId: string, data: OrgPayoutConfigInput): Promise<OrgPayoutConfig> {
-		const response = await api.put(`${BASE_URL}/venues/${venueId}/org-payout-config`, data)
-		return response.data?.data || response.data
-	},
-
-	// Delete org-level payout config
-	async deleteOrgPayoutConfig(venueId: string): Promise<void> {
-		await api.delete(`${BASE_URL}/venues/${venueId}/org-payout-config`)
 	},
 }
 

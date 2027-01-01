@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCurrentVenue } from './use-current-venue'
 import { conCancelarEnPausa } from './staffPayPausa'
+import { marcarViejas, useConVieja, useLecturasViejas } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { rhService } from '@/services/rh.service'
 
 export const rhKeys = {
@@ -17,14 +19,23 @@ export const rhKeys = {
 export const esPayOverviewDe = (staffId?: string) => (q: { queryKey: readonly unknown[] }) =>
   q.queryKey[0] === 'rh' && q.queryKey[2] === 'pay-overview' && (staffId === undefined || q.queryKey[3] === staffId)
 const pesado = { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } as const
+/** Lo que apaga botones mientras se relee (`useConVieja`): los reintentos y el tope de 30 s son de `leerConPlazoTotal`. */
+const conPlazo = { ...pesado, retry: false } as const
 
 export function usePositions(o: { includeArchived?: boolean; limit?: number; offset?: number } = {}, enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useQuery({ queryKey: rhKeys.positions(venueId, o), queryFn: () => rhService.positions(venueId!, o), enabled: !!venueId && enabled, ...pesado })
+  const queryKey = rhKeys.positions(venueId, o)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => rhService.positions(venueId!, o, c)), enabled: !!venueId && enabled, ...conPlazo }), queryKey)
 }
 export function usePositionSuggestions(enabled = true) {
   const { venueId } = useCurrentVenue()
-  return useQuery({ queryKey: rhKeys.suggestions(venueId), queryFn: () => rhService.suggestions(venueId!), enabled: !!venueId && enabled, ...pesado })
+  const queryKey = rhKeys.suggestions(venueId)
+  return useConVieja(useQuery({ queryKey, queryFn: leerConPlazoTotal(c => rhService.suggestions(venueId!, c)), enabled: !!venueId && enabled, ...conPlazo }), queryKey)
+}
+/** Para el aviso de una pantalla de RH: cada página de puestos y los sugeridos son consultas distintas, y cualquiera apaga sus botones (hz:fefe1a4f:D4). */
+export function useRhPorActualizar() {
+  const { venueId } = useCurrentVenue()
+  return useLecturasViejas(rhKeys.all(venueId))
 }
 export function useStaffAssignments(staffId?: string, page = 0) {
   const { venueId } = useCurrentVenue()
@@ -38,17 +49,12 @@ export function usePayOverview(staffId?: string, enabled = true) {
 /**
  * Un puesto nuevo, editado o archivado, o una asignación, cambia lo que leen las pantallas de RH (`['rh', sede]`), la lista
  * del equipo (`['team-members', sede, …]`, que trae `currentAssignments`) y la ficha (`['team-member', sede, miembro]`,
- * TeamId.tsx): se refrescan las tres y sólo de ESTA sede.
+ * TeamId.tsx): se refrescan las tres y sólo de ESTA sede. No se espera: la ventana se cierra y lo de atrás queda `vieja` hasta que llega.
  */
 function useInvalidarRh() {
   const qc = useQueryClient()
   const { venueId } = useCurrentVenue()
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: rhKeys.all(venueId) }),
-      qc.invalidateQueries({ queryKey: ['team-members', venueId] }),
-      qc.invalidateQueries({ queryKey: ['team-member', venueId] }),
-    ])
+  return () => marcarViejas(qc, { queryKey: rhKeys.all(venueId) }, { queryKey: ['team-members', venueId] }, { queryKey: ['team-member', venueId] })
 }
 /**
  * Activar, desactivar o dar de baja a una persona cambia cuántas personas vigentes tiene cada puesto (los chips de Personas y

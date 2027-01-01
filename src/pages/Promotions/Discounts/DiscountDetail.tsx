@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
 
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { PermissionGate } from '@/components/PermissionGate'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { detalleNoCargo } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
 import discountService from '@/services/discount.service'
 import type { Discount } from '@/types/discount'
@@ -99,11 +101,12 @@ export default function DiscountDetail() {
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
 
   // Fetch discount data
-  const { data: discount, isLoading } = useQuery({
+  const discountQuery = useQuery({
     queryKey: ['discount', venueId, discountId],
     queryFn: () => discountService.getDiscount(venueId, discountId!),
     enabled: !!venueId && !!discountId,
   })
+  const { data: discount, isLoading } = discountQuery
 
   // Set breadcrumb to show discount name instead of ID
   useEffect(() => {
@@ -165,7 +168,11 @@ export default function DiscountDetail() {
   if (!discount) {
     return (
       <div className="p-4">
-        <p className="text-muted-foreground">{t('discounts.detail.notFound')}</p>
+        {detalleNoCargo(discountQuery) ? (
+          <AvisoDeCarga query={discountQuery} hayDatos={false} />
+        ) : (
+          <p className="text-muted-foreground">{t('discounts.detail.notFound')}</p>
+        )}
         <Button variant="outline" onClick={() => navigate(-1)} className="mt-4">
           <ChevronLeft className="mr-2 h-4 w-4" />
           {tCommon('back')}
@@ -178,12 +185,12 @@ export default function DiscountDetail() {
     <>
       {/* Sticky Header */}
       <div className="sticky top-0 z-10 bg-background border-b">
-        <div className="flex justify-between items-center p-4">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap justify-between items-center gap-3 p-4">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
               <ChevronLeft className="h-5 w-5" />
             </Button>
-            <h1 className="text-xl font-semibold">{discount.name}</h1>
+            <h1 className="text-xl font-semibold break-words min-w-0">{discount.name}</h1>
             <Badge variant={discount.active ? 'default' : 'secondary'}>
               {discount.active ? t('discounts.status.active') : t('discounts.status.inactive')}
             </Badge>
@@ -198,7 +205,7 @@ export default function DiscountDetail() {
         </div>
 
         {/* Horizontal Tabs (pill-style) */}
-        <div className="px-4 pb-3">
+        <div className="px-4 pb-3 overflow-x-auto">
           <div className="flex gap-1 p-1 bg-muted rounded-lg w-fit">
             {tabs.map(tab => (
               <button

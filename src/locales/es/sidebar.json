@@ -54,13 +54,14 @@
     "back": "Ventas",
     "ecommerce": "E-commerce",
     "delivery": "Delivery",
-    "onlineOrdering": "Pedidos en línea"
+    "onlineOrdering": "Pedidos en línea",
+    "workOrders": "Encargos"
   },
   "growth": "Crecimiento",
   "paymentProviders": "Proveedores de pago",
   "merchantAccounts": "Cuentas de comercio",
   "costStructures": "Estructuras de costos",
-  "settlementTerms": "Plazos de liquidacion",
+  "settlementTerms": "Plazos de liquidación",
   "venuePricing": "Precios por sucursal",
   "paymentAnalytics": "Análisis de pagos",
   "creditAssessment": "Evaluación de Crédito",
@@ -293,5 +294,20 @@
     "transfers": "Transferencias",
     "pendingRestocks": "Reabastecimientos pendientes"
   },
-  "searchTrigger": "Buscar..."
+  "searchTrigger": "Buscar...",
+  "businessSwitcher": {
+    "search": "Buscar negocio o sucursal…",
+    "noResults": "No encontramos ese negocio o sucursal.",
+    "businesses_one": "{{count}} negocio",
+    "businesses_other": "{{count}} negocios",
+    "more": "y {{count}} más",
+    "otherVenues": "Otras sucursales",
+    "adminSuspended": "Suspendida por Admin",
+    "showVenues": "Ver sucursales de {{name}}",
+    "hideVenues": "Ocultar sucursales de {{name}}",
+    "sessionFailed": "No terminamos de cambiar a {{name}}",
+    "sessionFailedHint": "Las cifras y los avisos que ves sí son de {{name}}, pero el Asistente Avoqado puede contestarte con los de otra sucursal.",
+    "notYet": "Todavía no podemos abrir esa sucursal",
+    "notYetHint": "Estamos actualizando tu sesión. Inténtalo de nuevo en unos segundos."
+  }
 }

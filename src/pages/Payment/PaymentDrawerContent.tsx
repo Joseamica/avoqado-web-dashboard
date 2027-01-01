@@ -7,13 +7,15 @@
  */
 
 import api from '@/api'
+import { CardRefundNotices } from './components/CardRefundNotices'
+import { CorreoDelTicket } from './components/CorreoDelTicket'
 import { ExchangeLinksCard } from './components/ExchangeLinksCard'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
 import { Badge } from '@/components/ui/badge'
+import { useContacto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { RECEIPT_PATHS } from '@/constants/receipt'
@@ -21,21 +23,29 @@ import { accessQueryKey } from '@/hooks/access-query-key'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { Currency } from '@/utils/currency'
+import { aCentavos, Currency } from '@/utils/currency'
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Send } from 'lucide-react'
 import { DateTime } from 'luxon'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
+import { aBancos, diceSuComision } from './aBancos'
 import { AddCustomerSheet, Customer, CustomerFormSheet } from './CustomerSheets'
+import { casoDelReembolso } from './casoDelReembolso'
 import { IssueRefundSheet } from './IssueRefundSheet'
 import { RefundCreditNotePanel } from './RefundCreditNotePanel'
 import { refundableItemsFromOrder } from './refundAmount'
+import { correoValido } from '@/pages/GiftCards/giftCardText'
 import { useEstadoDelPaquete } from '@/pages/Order/paqueteDelFolio'
+import type { PaymentCardRefund } from '@/services/payment.service'
+import { fallo } from './paymentSummary'
+import { cadaCuantoReleer, releerElCobro } from './reembolsoALaTarjeta'
 import { restanteTotal, saldosPorDevolver } from './refundTip'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
 import { juntarExtrasRepetidos, nombreConVeces } from '@/lib/juntarExtrasRepetidos'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
 import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 import { totalesDelPedido } from '@/lib/pedidoDeApp'
 import { fechaEnSuIdioma } from '@/utils/i18n-locale'
@@ -55,6 +65,8 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const queryClient = useQueryClient()
 
   const [email, setEmail] = useState('')
+  const { nombre } = useContacto()
+  const [correoMalo, setCorreoMalo] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
 
   // Customer flow state
@@ -86,6 +98,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     queryKey: ['payment', paymentId],
     queryFn: async () => (await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}`)).data,
     enabled: !!paymentId && !!venueId,
+    refetchInterval: q => cadaCuantoReleer(q.state.data?.cardRefund?.refunds),
   })
   const { data: payment, isLoading } = paymentQuery
 
@@ -103,17 +116,32 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     enabled: !!paymentId && !!venueId,
   })
 
-  const refundsQuery = useQuery<any[]>({
+  const refundsQuery = useQuery<{ refunds: any[]; devolucionesDelFolio?: string[] }>({
     queryKey: ['refunds', paymentId],
     queryFn: async () => {
-      const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`)
-      return res.data?.data ?? []
+      const res = await api.get(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/refunds`, {
+        // La primera vez, y al reintentar tras un fallo, se espera más: una lista lenta que sí llega no se tira dos veces.
+        timeout: queryClient.getQueryState(['refunds', paymentId])?.status === 'success' ? 30_000 : 60_000,
+      })
+      return { refunds: res.data?.data ?? [], devolucionesDelFolio: res.data?.devolucionesDelFolio }
     },
+    // hz:801a9cf9:D2: mientras se lee, «Emitir reembolso» espera; con la red muda no puede esperar para siempre. Al vencer no se repite
+    // sola: el botón se prende con lo ya leído y sale «Reintentar».
+    retry: (veces, error) => veces < 3 && (error as { code?: string }).code !== 'ECONNABORTED',
     enabled: !!paymentId && !!venueId,
   })
-  const { data: refunds = [] } = refundsQuery
+  const refunds = refundsQuery.data?.refunds ?? []
   // Sin leer los reembolsos, «lo que queda» saldría igual al total: no se ofrece reembolsar.
   const reembolsosSinLeer = refundsQuery.data === undefined
+
+  // hz:866db0a4:D5: con un reembolso en camino a la tarjeta no se ofrece otro. Cuando termina, sus reembolsos y la lista de Pagos cambian.
+  const cardRefund: PaymentCardRefund | undefined = payment?.cardRefund
+  const reembolsoEnCamino = cadaCuantoReleer(cardRefund?.refunds) !== false
+  const ibaEnCamino = useRef(false)
+  useEffect(() => {
+    if (ibaEnCamino.current && !reembolsoEnCamino && venueId) void releerElCobro(queryClient, venueId, paymentId)
+    ibaEnCamino.current = reembolsoEnCamino
+  }, [reembolsoEnCamino, queryClient, venueId, paymentId])
 
   const orderIdForCustomer: string | undefined = payment?.order?.id
 
@@ -137,11 +165,11 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
     },
   })
 
+  // Doble toque o doble Enter: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
+  const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendReceiptMutation = useMutation({
-    mutationFn: async ({ recipientEmail }: { recipientEmail: string }) => {
-      const res = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, {
-        recipientEmail,
-      })
+    mutationFn: async (destino: { recipientEmail: string } | { recipientCustomerId: string }) => {
+      const res = await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, destino)
       return res.data
     },
     onSuccess: () => {
@@ -206,6 +234,13 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const total = amount + tip
   // Redondeo de efectivo (27-nov): fuera de la venta. Se enseña aparte con el efectivo que entró; el reembolso sigue sobre `total`.
   const redondeo = payment.type === 'REFUND' ? 0 : redondeoDe(payment.cashRoundingAmount)
+  const alBanco = aCentavos(aBancos(payment)) || 0 // «|| 0» quita el −0, que se pinta «-$0.00»
+  const esReembolso = payment.type === 'REFUND'
+  const pagoFallido = fallo(payment)
+  const comision = aCentavos(alBanco - total) || 0
+  // Los textos siguen al signo: si la comisión pasa del cobro ($4 con cuota fija de $4), el dinero va al revés. En $0 manda el tipo.
+  const llegaAlBanco = alBanco > 0 || (alBanco === 0 && !esReembolso)
+  const comisionDevuelta = comision > 0 || (comision === 0 && esReembolso)
   const methodLabel = formatMethod(payment.method, t, payment.tenderSystemKind)
   const createdAt = DateTime.fromISO(payment.createdAt, { zone: 'utc' }).setZone(venueTimezone)
   const dateShort = fechaEnSuIdioma(createdAt, i18n?.language, "d 'de' LLL. yyyy HH:mm", 'LLL d, yyyy HH:mm')
@@ -234,17 +269,19 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             })),
           }
         })
-      : [
-          {
-            name: t('detail.customAmount', { defaultValue: 'Importe personalizado' }),
-            quantity: 1,
-            unitPrice: amount,
-            total: amount,
-            isCustom: true,
-            isCourtesy: false,
-            modifiers: [],
-          },
-        ]
+      : pagoFallido
+        ? [] // sin productos sólo diría otra vez su importe
+        : [
+            {
+              name: t('detail.customAmount', { defaultValue: 'Importe personalizado' }),
+              quantity: 1,
+              unitPrice: amount,
+              total: amount,
+              isCustom: true,
+              isCourtesy: false,
+              modifiers: [],
+            },
+          ]
 
   const staffName = payment.processedBy
     ? `${payment.processedBy.firstName ?? ''} ${payment.processedBy.lastName ?? ''}`.trim()
@@ -268,7 +305,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const cardBrand = payment.cardBrand || payment.processorData?.cardBrand || null
   const last4Raw = payment.last4 || payment.processorData?.last4 || payment.processorData?.maskedPan || ''
   const last4Digits = last4Raw ? String(last4Raw).replace(/\D/g, '').slice(-4) : ''
-  const methodSuffix = [cardBrand, last4Digits].filter(Boolean).join(' ')
+  const methodSuffix = [nombreDeMarca(cardBrand, t), last4Digits].filter(Boolean).join(' ')
   const meses = payment.processorData?.installments
   const methodDisplay = [methodLabel, methodSuffix, meses > 1 && t('receipt.labels.installments', { meses })].filter(Boolean).join(' · ')
 
@@ -282,9 +319,9 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
   const isFullyRefunded = remainingRefundable <= 0 && total > 0
 
   const linkedCustomer: Customer | null = payment.order?.customer ?? null
-  const linkedCustomerName = linkedCustomer
-    ? `${linkedCustomer.firstName ?? ''} ${linkedCustomer.lastName ?? ''}`.trim() || linkedCustomer.email || linkedCustomer.phone || '—'
-    : null
+  const linkedCustomerName = linkedCustomer ? nombre(linkedCustomer) || '—' : null
+  // Sin ver su correo se manda la ficha y el SERVIDOR pone el correo; uno escrito a mano gana (hz:e255fb63:D1).
+  const deCorreoOculto = linkedCustomer?.contactoOculto?.correo ? linkedCustomer : null
   const canAttachCustomer = !!orderIdForCustomer
   // D34: «Eliminar de la transacción» sólo con el «sí» del SERVIDOR (`customerUnlink`, la misma regla que su PUT) y el permiso de
   // editar órdenes. Sin el «sí» (venta cobrada o cancelada, o un SERVIDOR que no manda el campo) no se ofrece; va la razón si la hay.
@@ -306,7 +343,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
       <div className="sticky top-0 z-10 flex items-center gap-3 px-6 py-4 bg-background border-b border-border/60">
         <Popover open={sendOpen} onOpenChange={setSendOpen}>
           <PopoverTrigger asChild>
-            <Button variant="secondary" className="rounded-full px-6 flex-1 h-10 gap-2">
+            <Button variant="secondary" className="rounded-full px-6 flex-1 h-10 gap-2" disabled={pagoFallido}>
               <Send className="h-4 w-4" />
               {t('detail.actions.sendReceipt', { defaultValue: 'Enviar ticket' })}
             </Button>
@@ -314,23 +351,31 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           <PopoverContent className="w-80" align="start">
             <form
               className="space-y-3"
+              noValidate
               onSubmit={e => {
                 e.preventDefault()
-                if (email && !sendReceiptMutation.isPending) {
-                  sendReceiptMutation.mutate({ recipientEmail: email })
-                }
+                const suFicha = email.trim() ? null : deCorreoOculto
+                if (!suFicha && !correoValido(email)) return setCorreoMalo(true)
+                const destino = suFicha ? { recipientCustomerId: suFicha.id } : { recipientEmail: email.trim() }
+                // El error ya lo avisa `onError`.
+                enviarUnaVez(() => sendReceiptMutation.mutateAsync(destino)).catch(() => undefined)
               }}
             >
               <Label htmlFor="email">{t('detail.fields.email', { defaultValue: 'Correo electrónico' })}</Label>
-              <Input
+              <CorreoDelTicket
                 id="email"
-                type="email"
                 placeholder="cliente@ejemplo.com"
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={e => {
+                  setEmail(e.target.value)
+                  setCorreoMalo(false)
+                }}
+                malo={correoMalo}
+                aSuCorreo={deCorreoOculto && linkedCustomerName}
+                readOnly={sendReceiptMutation.isPending}
                 autoFocus
               />
-              <Button type="submit" className="w-full" disabled={!email || sendReceiptMutation.isPending}>
+              <Button type="submit" className="w-full" disabled={!(email || deCorreoOculto) || sendReceiptMutation.isPending}>
                 {sendReceiptMutation.isPending
                   ? tCommon('sending', { defaultValue: 'Enviando...' })
                   : tCommon('send', { defaultValue: 'Enviar' })}
@@ -346,18 +391,30 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              disabled={reembolsosSinLeer || isFullyRefunded || remainingRefundable <= 0}
-              onClick={() => {
-                if (remainingRefundable <= 0) {
-                  toast({ title: t('refund.nothingLeft', { defaultValue: 'Este pago ya fue reembolsado por completo' }) })
-                  return
+            {/* Lo mismo que pide la ruta del SERVIDOR (una venta de la máquina de efectivo se devuelve con billetes de la caja): sin ese
+                permiso, la ventana se llenaba para acabar en un 403 (hz:866db0a4:D7). */}
+            {can(payment.cashMachineRef ? 'payments:refund-to-cash' : 'payments:refund') && (
+              <DropdownMenuItem
+                disabled={
+                  pagoFallido ||
+                  reembolsosSinLeer ||
+                  isFullyRefunded ||
+                  remainingRefundable <= 0 ||
+                  reembolsoEnCamino ||
+                  // La ventana se queda con los reembolsos que se ven al abrirla: nunca con los de antes de una relectura.
+                  refundsQuery.isFetching
                 }
-                setRefundOpen(true)
-              }}
-            >
-              {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
-            </DropdownMenuItem>
+                onClick={() => {
+                  if (remainingRefundable <= 0) {
+                    toast({ title: t('refund.nothingLeft', { defaultValue: 'Este pago ya fue reembolsado por completo' }) })
+                    return
+                  }
+                  setRefundOpen(true)
+                }}
+              >
+                {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
+              </DropdownMenuItem>
+            )}
             {linkedCustomer ? (
               <DropdownMenuItem onClick={() => abrirFichaDelCliente(linkedCustomer)}>
                 {t('detail.actions.editCustomer', { defaultValue: 'Editar cliente' })}
@@ -390,15 +447,29 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
       <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
         <AvisoDeCarga query={paymentQuery} hayDatos />
         <AvisoDeCarga query={refundsQuery} hayDatos={!reembolsosSinLeer} />
+        {cardRefund && (
+          <CardRefundNotices
+            venueId={venueId}
+            paymentId={paymentId}
+            refunds={cardRefund.refunds}
+            puedeReembolsar={can('payments:refund')}
+            puedeEnEfectivo={can('payments:refund-to-cash')}
+            venueTimezone={venueTimezone}
+          />
+        )}
         {/* Refund cards (one per refund) — stacked above original payment */}
         {refunds.map(r => (
           <RefundCard
             key={r.id}
             refundId={r.id}
+            fallido={fallo(r)}
             amount={Math.abs(Number(r.amount) || 0)}
             createdAt={r.createdAt}
             methodLabel={formatMethod(r.method, t, r.tenderSystemKind)}
             reason={(r.processorData as any)?.refundReason as string | undefined}
+            grupo={(r.processorData as any)?.refundGroup as GrupoDelReembolso | undefined}
+            paymentId={paymentId}
+            basePath={fullBasePath}
             venueName={venue?.name ?? '-'}
             sourceLabel={sourceLabel}
             venueTimezone={venueTimezone}
@@ -413,16 +484,22 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         <div className="rounded-xl border border-border/60 bg-card p-6 space-y-5">
           <div className="space-y-1">
             <h2 className="text-3xl font-semibold tracking-tight">
-              {payment.type === 'REFUND'
-                ? `${Currency(Math.abs(total))} ${t('detail.status.refunded', { defaultValue: 'Reembolsado' }).toLowerCase()}`
-                : // Con redondeo, el encabezado dice lo que entró en efectivo, igual que el renglón «Efectivo» de abajo.
-                  `${Currency(total + redondeo)} ${t('detail.paid', { defaultValue: 'pagado' })}`}
+              {pagoFallido
+                ? t(esReembolso ? 'detail.failed.refund' : 'detail.failed.payment', { amount: Currency(Math.abs(total)) })
+                : payment.type === 'REFUND'
+                  ? `${Currency(Math.abs(total))} ${t('detail.status.refunded', { defaultValue: 'Reembolsado' }).toLowerCase()}`
+                  : // Con redondeo, el encabezado dice lo que entró en efectivo, igual que el renglón «Efectivo» de abajo.
+                    `${Currency(total + redondeo)} ${t('detail.paid', { defaultValue: 'pagado' })}`}
             </h2>
+            {pagoFallido && <p className="text-sm text-foreground">{t('detail.failed.notCounted')}</p>}
             <p className="text-sm text-muted-foreground">{dateShort}</p>
           </div>
 
           <div className="space-y-1.5 text-sm text-muted-foreground">
-            <InfoLine label={t('detail.fields.chargedAt', { defaultValue: 'Cobrado en' })} value={venue?.name ?? '-'} />
+            <InfoLine
+              label={pagoFallido ? t('detail.failed.venue') : t('detail.fields.chargedAt', { defaultValue: 'Cobrado en' })}
+              value={venue?.name ?? '-'}
+            />
             <InfoLine
               label={t('detail.fields.merchantAccount', { defaultValue: 'Cuenta comercial' })}
               value={merchantAccountBank ? `${merchantAccountLabel} · ${merchantAccountBank}` : merchantAccountLabel}
@@ -433,7 +510,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
             <InfoLine label={t('detail.fields.attributedTo', { defaultValue: 'Venta atribuida a' })} value={staffName} />
             {linkedCustomerName && (
               <p>
-                <span>{t('detail.fields.paidBy', { defaultValue: 'Pagado por' })}: </span>
+                <span>{pagoFallido ? t('detail.failed.customer') : t('detail.fields.paidBy', { defaultValue: 'Pagado por' })}: </span>
                 <button
                   type="button"
                   onClick={() => linkedCustomer && abrirFichaDelCliente(linkedCustomer)}
@@ -446,11 +523,11 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           </div>
           {/* F6 (Codex código r1, P2-2): abierto con el id de una DEVOLUCIÓN (el enlace de un pendiente en Facturas), no hay tarjetas de
               devoluciones de este pago: la nota de crédito de ESTE reembolso va aquí. */}
-          {payment.type === 'REFUND' && <RefundCreditNotePanel refundId={payment.id} />}
+          {payment.type === 'REFUND' && !pagoFallido && <RefundCreditNotePanel refundId={payment.id} />}
         </div>
 
         {/* Line items card */}
-        <div className="rounded-xl bg-muted/30 p-2 space-y-1">
+        <div hidden={items.length === 0} className="rounded-xl bg-muted/30 p-2 space-y-1">
           {items.map((item, idx) => (
             <div key={idx} className="rounded-lg px-3 py-3 flex items-start justify-between gap-4">
               <div className="flex-1 min-w-0">
@@ -560,6 +637,21 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   { total: Currency(totalDeLaVenta) },
                 )
               : null
+          const ligaDeLaVenta =
+            textoDeLaVenta &&
+            (orderIdForCustomer && can('orders:read') ? (
+              <Link
+                to={`${fullBasePath}/orders/${orderIdForCustomer}`}
+                className="block underline underline-offset-2 text-foreground hover:text-primary"
+              >
+                {textoDeLaVenta}
+              </Link>
+            ) : (
+              <p className="text-muted-foreground">{textoDeLaVenta}</p>
+            ))
+          // Lo que falló no lleva desglose ni ticket, que dirían «Total» y «Total pagado»: su importe ya está arriba.
+          if (pagoFallido)
+            return ligaDeLaVenta && <div className="rounded-xl border border-border/60 bg-card p-6 text-sm">{ligaDeLaVenta}</div>
           const discountLabel = isAppOrder
             ? t('detail.appPromotion')
             : isFullyComped
@@ -616,17 +708,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 <span className="uppercase tracking-wide">{t('detail.total', { defaultValue: 'Total' })}</span>
                 <span>{Currency(total)}</span>
               </div>
-              {textoDeLaVenta &&
-                (orderIdForCustomer && can('orders:read') ? (
-                  <Link
-                    to={`${fullBasePath}/orders/${orderIdForCustomer}`}
-                    className="block underline underline-offset-2 text-foreground hover:text-primary"
-                  >
-                    {textoDeLaVenta}
-                  </Link>
-                ) : (
-                  <p className="text-muted-foreground">{textoDeLaVenta}</p>
-                ))}
+              {ligaDeLaVenta}
               {redondeo !== 0 && (
                 <>
                   <div className="flex items-center justify-between text-muted-foreground">
@@ -636,6 +718,18 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                   <div className="flex items-center justify-between font-medium text-foreground">
                     <span>{t('detail.cashReceived', { defaultValue: 'Efectivo' })}</span>
                     <span>{Currency(total + redondeo)}</span>
+                  </div>
+                </>
+              )}
+              {diceSuComision(payment) && (
+                <>
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span>{t(comisionDevuelta ? 'detail.cardFeeReturned' : 'detail.cardFee')}</span>
+                    <span>{conSigno(comision)}</span>
+                  </div>
+                  <div className="flex items-center justify-between font-medium text-foreground">
+                    <span>{t(llegaAlBanco ? 'detail.toYourBank' : 'detail.fromYourBank')}</span>
+                    <span>{llegaAlBanco ? Currency(alBanco) : conSigno(alBanco)}</span>
                   </div>
                 </>
               )}
@@ -682,11 +776,23 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
         paymentId={paymentId}
         maxRefundable={remainingRefundable}
         methodLabel={methodLabel}
+        caso={casoDelReembolso(payment)}
+        cardRefund={cardRefund}
+        reembolsosVistos={refunds.map(r => r.id)}
+        devolucionesDelFolio={refundsQuery.data?.devolucionesDelFolio}
         paymentTipAmount={tip}
         remainingSaleAmount={saldos.venta}
         remainingTipAmount={saldos.propina}
         venueName={venue?.name}
         orderItems={refundableItemsFromOrder(orderItems, refunds)}
+        repartible={
+          !payment.hasOtherPayments
+            ? undefined
+            : payment.source === 'TPV' && ['CREDIT_CARD', 'DEBIT_CARD'].includes(payment.method)
+              ? 'si-no-cabe'
+              : 'siempre'
+        }
+        cobrosHref={`${fullBasePath}/payments`}
         open={refundOpen}
         onOpenChange={setRefundOpen}
         onRefunded={() => setRefundOpen(false)}
@@ -757,12 +863,22 @@ function motivoDelServidor(u: CustomerUnlink, t: (key: string, opts?: Record<str
   return u.reason ?? null
 }
 
+/** Un reembolso repartido entre varios cobros de la cuenta: lo guarda el SERVIDOR en cada parte. */
+interface GrupoDelReembolso {
+  totalCents: number
+  parts: Array<{ paymentId: string; saleCents: number; tipCents: number }>
+}
+
 function RefundCard({
   refundId,
+  fallido,
   amount,
   createdAt,
   methodLabel,
   reason,
+  grupo,
+  paymentId,
+  basePath,
   venueName,
   sourceLabel,
   venueTimezone,
@@ -771,10 +887,15 @@ function RefundCard({
 }: {
   /** Id del `Payment` type=REFUND — la nota de crédito se emite contra él. */
   refundId: string
+  /** No se completó: se dice, y no lleva importe devuelto ni nota de crédito. */
+  fallido: boolean
   amount: number
   createdAt: string
   methodLabel: string
   reason?: string
+  grupo?: GrupoDelReembolso
+  paymentId: string
+  basePath: string
   venueName: string
   sourceLabel: string
   venueTimezone: string
@@ -805,14 +926,40 @@ function RefundCard({
     <div className="rounded-xl border border-border/60 bg-card p-6 space-y-5">
       <div className="space-y-1">
         <h2 className="text-3xl font-semibold tracking-tight">
-          {Currency(amount)} {t('refund.refunded', { defaultValue: 'reembolsado' })}
+          {fallido
+            ? t('detail.failed.refund', { amount: Currency(amount) })
+            : `${Currency(amount)} ${t('refund.refunded', { defaultValue: 'reembolsado' })}`}
         </h2>
+        {fallido && <p className="text-sm text-foreground">{t('detail.failed.notCounted')}</p>}
         <p className="text-sm text-muted-foreground">{dateShort}</p>
+        {/* hz:801a9cf9:D2: salió de varios cobros; cada uno trae su parte y su nota de crédito. */}
+        {grupo && grupo.parts.length > 1 && (
+          <p className="text-sm text-muted-foreground">
+            {t('refund.split.partOf', {
+              total: Currency(grupo.totalCents / 100),
+              defaultValue: 'Es parte de un reembolso de {{total}} de esta cuenta.',
+            })}
+            {grupo.parts
+              .filter(p => p.paymentId !== paymentId)
+              .map(p => (
+                <Link
+                  key={p.paymentId}
+                  to={`${basePath}/payments/${p.paymentId}`}
+                  className="block underline underline-offset-2 text-foreground hover:text-primary"
+                >
+                  {t('refund.split.seeOther', {
+                    amount: Currency((p.saleCents + p.tipCents) / 100),
+                    defaultValue: 'Ver el otro cobro ({{amount}} reembolsados)',
+                  })}
+                </Link>
+              ))}
+          </p>
+        )}
       </div>
 
       <div className="space-y-1.5 text-sm text-muted-foreground">
         <p>
-          <span>{t('detail.fields.issuedAt', { defaultValue: 'Emitido en' })}: </span>
+          <span>{fallido ? t('detail.failed.venue') : t('detail.fields.issuedAt', { defaultValue: 'Emitido en' })}: </span>
           <span className="text-foreground">{venueName}</span>
         </p>
         <p>
@@ -827,21 +974,23 @@ function RefundCard({
         </div>
       )}
 
-      <div className="space-y-2 text-sm pt-2 border-t border-border/60">
-        <div className="flex items-center justify-between font-semibold text-base">
-          <span className="uppercase tracking-wide">{t('detail.total', { defaultValue: 'Total' })}</span>
-          <span>{negative}</span>
+      {!fallido && (
+        <div className="space-y-2 text-sm pt-2 border-t border-border/60">
+          <div className="flex items-center justify-between font-semibold text-base">
+            <span className="uppercase tracking-wide">{t('detail.total', { defaultValue: 'Total' })}</span>
+            <span>{negative}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-foreground">{methodLabel}</span>
+            <span>{negative}</span>
+          </div>
+          <p className="text-xs text-muted-foreground">{dateShort}</p>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-foreground">{methodLabel}</span>
-          <span>{negative}</span>
-        </div>
-        <p className="text-xs text-muted-foreground">{dateShort}</p>
-      </div>
+      )}
 
       {/* Comprobante fiscal de la devolución. La venta original NO se modifica y su
           factura NO se cancela — se emite un CFDI de Egreso relacionado (relación 01, uso G02). */}
-      <RefundCreditNotePanel refundId={refundId} />
+      {!fallido && <RefundCreditNotePanel refundId={refundId} />}
     </div>
   )
 }

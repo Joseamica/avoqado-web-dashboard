@@ -2,13 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Package, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react'
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -16,6 +10,9 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 
 import type { Product } from '@/types'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useUnitTranslation } from '@/hooks/use-unit-translation'
+import { useVerCostos } from '@/hooks/use-ver-costos'
+import { umbralDePocoStock } from '@/lib/pocoStock'
 import { productInventoryApi } from '@/services/inventory.service'
 
 interface InventoryDetailsModalProps {
@@ -44,6 +41,8 @@ interface InventoryDetailsModalProps {
 export function InventoryDetailsModal({ product, open, onOpenChange }: InventoryDetailsModalProps) {
   const { t } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
+  const { getFullName, getShortLabel } = useUnitTranslation()
+  const veCostos = useVerCostos()
 
   // Fetch detailed inventory status
   const { data: inventoryStatus, isLoading } = useQuery({
@@ -62,22 +61,23 @@ export function InventoryDetailsModal({ product, open, onOpenChange }: Inventory
   }
 
   const quantity = product.availableQuantity ?? 0
+  const umbral = umbralDePocoStock(product) // el mismo de la lista: con un 5 fijo, 8 piezas de un mínimo de 10 decían «En Stock»
 
   const getStatusIcon = () => {
     if (quantity === 0) return <XCircle className="h-5 w-5 text-destructive" />
-    if (quantity <= 5) return <AlertTriangle className="h-5 w-5 text-orange-500" />
+    if (quantity <= umbral) return <AlertTriangle className="h-5 w-5 text-orange-500" />
     return <CheckCircle2 className="h-5 w-5 text-green-500" />
   }
 
   const getStatusText = () => {
     if (quantity === 0) return t('badge.status.outOfStock')
-    if (quantity <= 5) return t('badge.status.lowStock')
+    if (quantity <= umbral) return t('badge.status.lowStock')
     return t('badge.status.inStock')
   }
 
   const getStatusColor = () => {
     if (quantity === 0) return 'bg-destructive/10 text-destructive'
-    if (quantity <= 5) return 'bg-orange-500/10 text-orange-700 dark:text-orange-400'
+    if (quantity <= umbral) return 'bg-orange-500/10 text-orange-700 dark:text-orange-400'
     return 'bg-green-500/10 text-green-700 dark:text-green-400'
   }
 
@@ -98,7 +98,7 @@ export function InventoryDetailsModal({ product, open, onOpenChange }: Inventory
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 {getStatusIcon()}
-                <AlertDescription className="font-semibold">{getStatusText()}</AlertDescription>
+                <AlertDescription className="font-semibold whitespace-nowrap">{getStatusText()}</AlertDescription>
               </div>
               <Badge variant="outline" className="text-lg font-bold tabular-nums">
                 {quantity}
@@ -117,7 +117,7 @@ export function InventoryDetailsModal({ product, open, onOpenChange }: Inventory
               </div>
               {product.unit && (
                 <Badge variant="secondary">
-                  {t('badge.unit')}: {product.unit}
+                  {t('badge.unit')}: {getFullName(product.unit)}
                 </Badge>
               )}
             </div>
@@ -180,19 +180,16 @@ export function InventoryDetailsModal({ product, open, onOpenChange }: Inventory
                       const portionsAvailable = Math.floor(ingredient.available / ingredient.required)
 
                       return (
-                        <div
-                          key={ingredient.rawMaterialId}
-                          className="flex items-center justify-between rounded-lg border bg-muted/40 p-3"
-                        >
+                        <div key={ingredient.rawMaterialId} className="flex items-center justify-between rounded-lg border bg-muted/40 p-3">
                           <div className="flex-1">
                             <p className="font-medium">{ingredient.name}</p>
                             <p className="text-xs text-muted-foreground">
-                              {t('badge.recipe.required')}: {ingredient.required} {ingredient.unit}
+                              {t('badge.recipe.required')}: {ingredient.required} {getShortLabel(ingredient.unit)}
                             </p>
                           </div>
                           <div className="text-right">
                             <p className="text-sm font-semibold tabular-nums">
-                              {ingredient.available} {ingredient.unit}
+                              {ingredient.available} {getShortLabel(ingredient.unit)}
                             </p>
                             <Badge variant={hasEnough ? 'secondary' : 'destructive'} className="text-xs">
                               {portionsAvailable} {t('badge.recipe.portions')}
@@ -206,20 +203,25 @@ export function InventoryDetailsModal({ product, open, onOpenChange }: Inventory
               )}
 
               {/* Recipe Cost */}
-              {inventoryStatus.recipeCost !== undefined && (
+              {veCostos && typeof inventoryStatus.recipeCost === 'number' && (
                 <div className="rounded-lg border bg-muted/40 p-3">
                   <p className="text-xs text-muted-foreground">{t('badge.recipe.cost')}</p>
                   <p className="text-xl font-bold">${inventoryStatus.recipeCost.toFixed(2)}</p>
                 </div>
               )}
-            </div>
-          )}
 
-          {/* Message */}
-          {inventoryStatus?.message && (
-            <Alert>
-              <AlertDescription>{inventoryStatus.message}</AlertDescription>
-            </Alert>
+              {/* El `message` del SERVIDOR viene en inglés: se dice con el dato (hz:6b3dce0a:D1). */}
+              <Alert>
+                <AlertDescription>
+                  {inventoryStatus.limitingIngredient
+                    ? t('badge.recipe.limitedBy', {
+                        name: inventoryStatus.limitingIngredient.name,
+                        portions: inventoryStatus.limitingIngredient.maxPortions,
+                      })
+                    : t('badge.recipe.noIngredients')}
+                </AlertDescription>
+              </Alert>
+            </div>
           )}
         </div>
       </DialogContent>

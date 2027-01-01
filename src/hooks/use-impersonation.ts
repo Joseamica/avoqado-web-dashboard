@@ -22,6 +22,13 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { StaffRole as StaffRoleEnum } from '@/types'
 
 export const impersonationStatusQueryKey = ['impersonation', 'status']
+/** El estado solo, sin la cuenta regresiva: para leerlo fuera de `useImpersonation`. */
+export const impersonationStatusQuery = {
+  queryKey: impersonationStatusQueryKey,
+  queryFn: () => impersonationService.getStatus(),
+  staleTime: 30 * 1000,
+  retry: false,
+}
 export const impersonationTargetsQueryKey = (venueId: string | null | undefined) => ['impersonation', 'eligible-targets', venueId]
 
 export interface StartImpersonationArgs {
@@ -91,12 +98,9 @@ export function useImpersonation(): UseImpersonationReturn {
 
   // Only query status for authenticated users. Query is cheap — just inspects the cookie.
   const statusQuery = useQuery<ImpersonationState>({
-    queryKey: impersonationStatusQueryKey,
-    queryFn: () => impersonationService.getStatus(),
+    ...impersonationStatusQuery,
     enabled: isAuthenticated,
-    staleTime: 30 * 1000,
     refetchOnWindowFocus: true,
-    retry: false,
   })
 
   const status: ImpersonationState = statusQuery.data ?? {

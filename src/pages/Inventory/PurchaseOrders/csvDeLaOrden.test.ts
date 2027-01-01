@@ -26,3 +26,12 @@ it('lee el importe de item.total y agrega la cantidad cerrada', () => {
     'Total,,,,,366.62',
   ])
 })
+
+// hz:e255fb63:D1 · Sin «Ver costos» el archivo trae los mismos renglones, sin ningún importe (ni «null»).
+it('sin ver costos sale lo pedido y ningún importe', () => {
+  const items = [
+    { quantityOrdered: '9', quantityOrderedOriginal: '10', unitPrice: null, total: null, rawMaterial: { name: 'Harina', sku: 'HA' } },
+  ] as unknown as PurchaseOrder['items']
+  const orden = { subtotal: null, taxAmount: null, total: null } as unknown as PurchaseOrder
+  expect(csvDeLaOrden(orden, items, 'Cantidad cerrada', false)).toBe('Item,SKU,Quantity,Cantidad cerrada\nHarina,HA,9,1')
+})

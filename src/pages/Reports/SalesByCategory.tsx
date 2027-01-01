@@ -1,4 +1,4 @@
-import { Fragment, useState, useMemo } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
-import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
+import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioGroupItem } from '@/components/ui/radio-group'
@@ -17,6 +17,10 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
+import { FeatureGate } from '@/components/billing/FeatureGate'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Currency } from '@/utils/currency'
 import { getLast7Days } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
@@ -204,7 +208,9 @@ export default function SalesByCategory() {
   const { t, i18n } = useTranslation('reports')
   const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
+  const veCostos = useVerCostos()
   const { activeVenue } = useAuth()
+  const { abierto, alFallar } = useReportesAvanzados()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   // Date range state
@@ -303,10 +309,13 @@ export default function SalesByCategory() {
   const reportQuery = useQuery({
     queryKey: salesByCategoryKeys.report(apiFilters),
     queryFn: () => fetchSalesByCategory(apiFilters),
+    enabled: abierto,
+    retry: reintentarSalvoSinPermiso,
     staleTime: 1000 * 60 * 5,
   })
+  useLayoutEffect(() => alFallar(reportQuery.error), [reportQuery.error, alFallar])
   const { data: apiResponse } = reportQuery
-  const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
+  const isLoading = apiResponse === undefined && !(abierto && falloDeCarga(reportQuery))
 
   // Sort categories
   const sortedCategories = useMemo(() => ordenarCategorias(apiResponse?.categories ?? [], sort), [apiResponse?.categories, sort])
@@ -334,7 +343,7 @@ export default function SalesByCategory() {
     if (!apiResponse) return
 
     // Sin áreas es el archivo de siempre; con áreas lleva la columna «Área» al final y un subtotal por área.
-    const csv = csvDeVentasPorCategoria(apiResponse.categories, apiResponse.totals, sort, {
+    const encabezados = {
       categoria: t('salesByCategory.columns.category'),
       articulos: t('salesByCategory.columns.itemsSold'),
       unidades: t('salesByCategory.columns.unitsSold'),
@@ -352,18 +361,19 @@ export default function SalesByCategory() {
       costoEstimado: t('salesByCategory.cost.columns.estimatedCost'),
       articulosSinCosto: t('salesByCategory.cost.columns.itemsWithoutCost'),
       sinCosto: t('salesByCategory.cost.noCost'),
-    })
+    }
+    const csv = csvDeVentasPorCategoria(apiResponse.categories, apiResponse.totals, sort, encabezados, veCostos)
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `sales-by-category-${dateRange.from.toISOString().split('T')[0]}-${dateRange.to.toISOString().split('T')[0]}.csv`
+    link.download = `sales-by-category-${rangoParaArchivo(dateRange, venueTimezone)}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   }
 
   const totalGross = apiResponse?.totals.grossSales || 0
   // Costo, ganancia y margen (hz:5fad4f26:D19): sólo si el SERVIDOR los mandó (la persona ve el inventario).
-  const conCosto = !!apiResponse?.costIncluded
+  const conCosto = veCostos && !!apiResponse?.costIncluded
 
   // Las tres celdas del costo de un renglón, de un subtotal o del total. Sin costo lo dice con texto, nunca $0 con 100 % de margen;
   // lo estimado y los artículos sin costo se avisan junto al importe.
@@ -460,6 +470,7 @@ export default function SalesByCategory() {
   }
 
   return (
+    <FeatureGate feature="ADVANCED_REPORTS" cerrado={!abierto}>
     <div className="p-4 md:p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -693,7 +704,7 @@ export default function SalesByCategory() {
       </div>
 
       {/* Debajo de los filtros: sin red son la salida a un periodo ya leído. */}
-      <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+      {abierto && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
       {/* Las ventas llegaron pero el SERVIDOR no pudo leer las áreas: se dice, para que la tabla plana no parezca la de un negocio sin áreas. */}
       {apiResponse?.reportAreasUnavailable && (
         <SummaryQueryBoundary
@@ -967,5 +978,6 @@ export default function SalesByCategory() {
         </GlassCard>
       )}
     </div>
+    </FeatureGate>
   )
 }

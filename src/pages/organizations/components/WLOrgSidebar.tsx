@@ -5,8 +5,8 @@
  * Uses dynamic basePath from useCurrentOrganization() hook.
  */
 
-import React, { useMemo } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import React, { useEffect, useMemo } from 'react'
+import { matchPath, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LayoutDashboard, Building2, Store, Users, BarChart3, ChevronsUpDown, ChevronRight, Receipt, MapPin, Clock, Smartphone, ScrollText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
@@ -35,7 +35,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { NavUser } from '@/components/Sidebar/nav-user'
-import { cn } from '@/lib/utils'
 
 type WLOrgSidebarProps = React.ComponentProps<typeof Sidebar>
 
@@ -44,7 +43,11 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
   const navigate = useNavigate()
   const { organization, basePath, venues, venuesQuery, hasSerializedInventory } = useCurrentOrganization()
   const { user } = useAuth()
-  const { isMobile } = useSidebar()
+  const { pathname, key } = useLocation()
+  const { isMobile, setOpenMobile } = useSidebar()
+
+  // En el teléfono el menú tapa la página: se quita al tocar un renglón, también el de la página donde ya está.
+  useEffect(() => setOpenMobile(false), [key, setOpenMobile])
 
   const [dropdownOpen, setDropdownOpen] = React.useState(false)
 
@@ -204,14 +207,8 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
               <SidebarMenu>
                 {section.items.map(item => (
                   <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton asChild>
-                      <NavLink
-                        to={item.href}
-                        end={item.end}
-                        className={({ isActive }) =>
-                          cn('flex items-center gap-2', isActive && 'bg-sidebar-accent text-sidebar-accent-foreground')
-                        }
-                      >
+                    <SidebarMenuButton asChild isActive={!!matchPath({ path: item.href, end: !!item.end }, pathname)}>
+                      <NavLink to={item.href} end={item.end}>
                         <item.icon className="size-4" />
                         <span>{item.name}</span>
                       </NavLink>
@@ -264,7 +261,7 @@ const WLOrgSidebar: React.FC<WLOrgSidebarProps> = props => {
       </SidebarContent>
 
       <SidebarFooter>
-        <NavUser user={navUser} />
+        <NavUser user={navUser} outsideVenue />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

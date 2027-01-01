@@ -57,7 +57,6 @@ const CATEGORY_ICON_MAP: Record<string, React.ReactNode> = {
   MENU: <UtensilsCrossed className="w-4 h-4" />,
   ORDERS: <ClipboardList className="w-4 h-4" />,
   PAYMENTS: <Wallet className="w-4 h-4" />,
-  PRODUCTS: <Package className="w-4 h-4" />,
   SHIFTS: <Clock className="w-4 h-4" />,
   TPV: <Monitor className="w-4 h-4" />,
   INVENTORY: <Package className="w-4 h-4" />,
@@ -87,7 +86,6 @@ const CATEGORY_ICON_MAP: Record<string, React.ReactNode> = {
   TPV_REPORTS: <BarChart3 className="w-4 h-4" />,
   TPV_PRODUCTS: <Box className="w-4 h-4" />,
   TPV_FACTORY_RESET: <Lock className="w-4 h-4" />,
-  TPV_DEVICES: <Smartphone className="w-4 h-4" />,
   TPV_KIOSK: <Monitor className="w-4 h-4" />,
   TPV_MESSAGES: <MessageSquare className="w-4 h-4" />,
   SERIALIZED_INVENTORY: <Warehouse className="w-4 h-4" />,
@@ -185,7 +183,8 @@ export function PermissionCategoryNav({
 
   return (
     <div className={cn('flex flex-col', className)}>
-      <ScrollArea className="flex-1">
+      {/* El interior de Radix es una tabla y crece hasta el nombre más largo: sacaba ON / OFF del recuadro (hz:28afb55e:D1). */}
+      <ScrollArea className="flex-1 [&>[data-radix-scroll-area-viewport]>div]:block!">
         <nav className="space-y-1 p-1">
           {navItems.map(({ superCategory, categories }) => (
             <div key={superCategory.id} className="mb-3">

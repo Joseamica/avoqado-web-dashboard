@@ -10,6 +10,8 @@ import * as authService from '@/services/auth.service'
 import { clearInviteToken, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { tomarIntentoDeAltaGoogle, tomarTurnoParaCanjear, GOOGLE_RETURN_KEY, rutaDeRegresoDeGoogle } from '@/lib/googleSignupIntent'
 import { trackSignup } from '@/lib/gtag'
+import { track } from '@/lib/posthog'
+import { signupAd, signupScreenProps } from './signupAd'
 
 const GoogleOAuthCallback: React.FC = () => {
   const { t } = useTranslation('common')
@@ -38,6 +40,16 @@ const GoogleOAuthCallback: React.FC = () => {
       const login = returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login'
       const paginaDeRegreso = intentoDeAlta ? '/signup' : returnTo?.startsWith('/invite/') ? returnTo : login
 
+      const { utm, launchCampaignCode, hybridOfferSlug, ligaDelPlan } = intentoDeAlta ?? {}
+      const ad = utm && !launchCampaignCode && !hybridOfferSlug && !ligaDelPlan ? signupAd(new URLSearchParams(utm)) : null
+      // Keep the retry on a clean URL. Never copy Google's code, state or the original query into it.
+      const volver = (reason: 'cancelled' | 'missing_code' | 'callback') => {
+        if (intentoDeAlta) {
+          track('signup_error', { ...signupScreenProps(ad), method: 'google', reason })
+        }
+        navigate(paginaDeRegreso, intentoDeAlta?.utm ? { replace: true, state: { signupRetry: true } } : { replace: true })
+      }
+
       if (error) {
         sessionStorage.removeItem('avoqado_support_google_intent')
         clearInviteToken()
@@ -46,7 +58,7 @@ const GoogleOAuthCallback: React.FC = () => {
           variant: 'destructive',
           description: t('auth.google.cancelled'),
         })
-        navigate(paginaDeRegreso, { replace: true })
+        volver(error === 'access_denied' ? 'cancelled' : 'callback')
         return
       }
 
@@ -58,7 +70,7 @@ const GoogleOAuthCallback: React.FC = () => {
           variant: 'destructive',
           description: t('auth.google.codeNotFound'),
         })
-        navigate(paginaDeRegreso, { replace: true })
+        volver('missing_code')
         return
       }
 
@@ -122,13 +134,18 @@ const GoogleOAuthCallback: React.FC = () => {
         // es true cuando la cuenta nace de una invitación, y un empleado invitado no es una conversión
         // ni tiene negocio que configurar. Una cuenta que ya existía sólo inicia sesión.
         const altaNueva = !!intentoDeAlta && result?.businessCreated === true
-        if (altaNueva) trackSignup('google', intentoDeAlta?.launchCampaignCode)
+        if (altaNueva) {
+          track('signup_account_verified', { ...signupScreenProps(ad), method: 'google', signup_org_id: result.user?.organizationId ?? undefined })
+          trackSignup('google', launchCampaignCode)
+        } else if (cuentaYaExistia) {
+          track('signup_existing_account_signed_in', { ...signupScreenProps(ad), method: 'google' })
+        }
 
         // La invitación que Google ya dejó aceptada no se vuelve a abrir: diría «ya se usó». La que sigue pendiente es `inviteRedirect`.
         const yaAceptada = isNewUser && regreso?.startsWith('/invite/')
         const destino = (!yaAceptada && regreso) || '/'
 
-        navigate(supportIntent ? '/support/whatsapp' : inviteRedirect ?? (altaNueva ? '/setup' : destino), { replace: true })
+        navigate(supportIntent ? '/support/whatsapp' : (inviteRedirect ?? (altaNueva ? '/setup' : destino)), { replace: true })
       } catch (error: any) {
         clearInviteToken()
         const rechazo = error.response?.data?.code
@@ -148,7 +165,7 @@ const GoogleOAuthCallback: React.FC = () => {
           variant: 'destructive',
           description: aviso ? t(aviso) : error.response?.data?.message || t('auth.google.genericError'),
         })
-        navigate(paginaDeRegreso, { replace: true })
+        volver('callback')
       } finally {
         sessionStorage.removeItem('avoqado_support_google_intent')
       }

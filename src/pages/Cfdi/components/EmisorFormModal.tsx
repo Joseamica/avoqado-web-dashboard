@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useTranslation } from 'react-i18next'
@@ -12,9 +12,11 @@ import { Input } from '@/components/ui/input'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useUpsertEmisor } from '@/hooks/use-cfdi'
 import { textoDelServidor } from '@/utils/apiError'
 import type { Emisor, GlobalPeriodicity } from '@/services/cfdi.service'
+import { AvisoSemanaDeDosMeses } from './facturaGlobalUi'
 import { REGIMEN_FISCAL_OPTIONS, USO_CFDI_OPTIONS } from './receptor-catalog'
 
 const opcion = (o: { code: string; description: string }) => ({ value: o.code, label: `${o.code} — ${o.description}` })
@@ -41,8 +43,12 @@ const emisorObject = z.object({
   invoiceCashSales: z.boolean(),
   // C1 (T10, ajuste del founder): las ventas cobradas fuera de la terminal en la global. Apagado de fábrica.
   includeOffTerminalSalesInGlobal: z.boolean(),
-  // hz:b0c28cec:D3: autofactura con el QR del ticket de un RFC sin comercios. Apagado de fábrica.
-  autofacturaSinComercio: z.boolean(),
+  // hz:9d7aece9:D3: el interruptor del negocio para la factura global. Apagado de fábrica.
+  globalDelNegocio: z.boolean(),
+  // hz:eebc2dd4:D2: una sola factura global, o una por forma de pago. Una sola de fábrica.
+  globalPorFormaDePago: z.boolean(),
+  // El interruptor del negocio para el QR del ticket (hz:b0c28cec:D3 y hz:9d7aece9:D2). Apagado de fábrica.
+  autofacturaDelNegocio: z.boolean(),
   includeCashInAccounting: z.boolean(),
   isnRatePct: z.number().min(0).max(10), // ISN como PORCENTAJE (0-10); se guarda como fracción
 })
@@ -66,13 +72,25 @@ interface EmisorFormModalProps {
   onClose: () => void
   /** When set, edits this emisor; otherwise creates a new one. */
   emisor?: Emisor | null
-  /** hz:b0c28cec:D3: comercios ligados a ESTE RFC. Con alguno, la autofactura del ticket se prende por comercio. */
-  comerciosLigados?: number
   /** hz:b0c28cec:D3: el negocio tiene (o tendrá, si es un alta) más de un RFC: las ventas sin terminal no se facturan. */
   variosRfc?: boolean
+  /** hz:0e700fcf:D1: nombres de los comercios que nadie ha agregado: el interruptor del negocio también es el suyo. */
+  sinLigar?: string[]
+  /** hz:9d7aece9:D3: nombres de los comercios agregados que hoy no entran a la factura global: el interruptor del negocio no los mueve. */
+  fueraDeLaGlobal?: string[]
+  /** Abre el formulario en el interruptor de la factura global (viene del aviso de los que no entran). */
+  irALaGlobal?: boolean
 }
 
-export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, variosRfc = false }: EmisorFormModalProps) {
+export function EmisorFormModal({
+  open,
+  onClose,
+  emisor,
+  variosRfc = false,
+  sinLigar = [],
+  fueraDeLaGlobal = [],
+  irALaGlobal = false,
+}: EmisorFormModalProps) {
   const { t } = useTranslation('cfdi')
   const upsertMutation = useUpsertEmisor()
   const bimestralOnly621 = t('emisorForm.bimestralOnly621')
@@ -90,11 +108,18 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
       globalPeriodicity: 'MENSUAL',
       invoiceCashSales: false,
       includeOffTerminalSalesInGlobal: false,
-      autofacturaSinComercio: false,
+      globalDelNegocio: false,
+      globalPorFormaDePago: false,
+      autofacturaDelNegocio: false,
       includeCashInAccounting: false,
       isnRatePct: 0,
     },
   })
+
+  const qrGuardado = emisor?.autofacturaSinComercio ?? false
+  const globalGuardada = emisor?.globalDelNegocio ?? false
+  const porFormaGuardada = emisor?.globalPorFormaDePago ?? false
+  const interruptorDeLaGlobal = useRef<HTMLButtonElement>(null)
 
   // Hydrate the form when the modal opens for create or edit.
   useEffect(() => {
@@ -110,15 +135,26 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
       invoiceCashSales: emisor?.invoiceCashSales ?? false,
       // Un servidor anterior a la T10 no manda el campo: apagado.
       includeOffTerminalSalesInGlobal: emisor?.includeOffTerminalSalesInGlobal ?? false,
-      autofacturaSinComercio: emisor?.autofacturaSinComercio ?? false,
+      globalDelNegocio: globalGuardada,
+      globalPorFormaDePago: porFormaGuardada,
+      autofacturaDelNegocio: qrGuardado,
       includeCashInAccounting: emisor?.includeCashInAccounting ?? false,
       isnRatePct: Math.round(Number(emisor?.isnRate ?? 0) * 100 * 100) / 100, // fracción → % (2 decimales)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, emisor])
 
-  // hz:b0c28cec:D3: con comercios ligados o varios RFC el interruptor no aplica: se ve apagado y se guarda apagado (lo que se ve).
-  const autofacturaNoAplica = variosRfc || comerciosLigados > 0
+  useEffect(() => {
+    if (!open || !irALaGlobal) return
+    // En el siguiente cuadro: el modal pone primero su propio foco.
+    const cuadro = requestAnimationFrame(() => {
+      interruptorDeLaGlobal.current?.scrollIntoView({ block: 'center' })
+      interruptorDeLaGlobal.current?.focus()
+    })
+    return () => cancelAnimationFrame(cuadro)
+  }, [open, irALaGlobal])
+
+  const nombres = sinLigar.join(', ')
 
   const onSubmit = (values: EmisorFormValues) => {
     upsertMutation.mutate(
@@ -134,7 +170,10 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
           globalPeriodicity: values.globalPeriodicity,
           invoiceCashSales: values.invoiceCashSales,
           includeOffTerminalSalesInGlobal: values.includeOffTerminalSalesInGlobal,
-          autofacturaSinComercio: autofacturaNoAplica ? false : values.autofacturaSinComercio,
+          // Sólo si lo movió: guardar otra cosa con la pantalla vieja no puede apagar lo que alguien más acaba de prender.
+          ...(!variosRfc && values.globalDelNegocio !== globalGuardada && { globalDelNegocio: values.globalDelNegocio }),
+          ...(values.globalPorFormaDePago !== porFormaGuardada && { globalPorFormaDePago: values.globalPorFormaDePago }),
+          ...(!variosRfc && values.autofacturaDelNegocio !== qrGuardado && { autofacturaDelNegocio: values.autofacturaDelNegocio }),
           includeCashInAccounting: values.includeCashInAccounting,
           isnRate: values.isnRatePct / 100, // % → fracción
         },
@@ -152,6 +191,10 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
 
   const regimen = form.watch('regimenFiscal')
   const bimestralBloqueado = regimen !== REGIMEN_BIMESTRAL
+  // Prender cualquiera de los dos hace que Avoqado declare ventas que hoy no: el mismo aviso que «Incluir en global» de un comercio.
+  const prendeLaGlobal =
+    (!variosRfc && form.watch('globalDelNegocio') && !globalGuardada) ||
+    (form.watch('includeOffTerminalSalesInGlobal') && !emisor?.includeOffTerminalSalesInGlobal)
   const errorDelServidor = form.formState.errors.root?.server?.message
 
   return (
@@ -167,6 +210,7 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
         </Button>
       }
     >
+      <NoCerrarMientras guarda={upsertMutation.isPending} />
       <div className="mx-auto max-w-2xl p-6">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -327,6 +371,40 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
                 )}
               />
 
+              {/* Sólo si el SERVIDOR la manda: uno anterior contestaría «Guardado» sin guardarla (hz:eebc2dd4:D2). */}
+              {emisor?.globalPorFormaDePago !== undefined && (
+                <FormField
+                  control={form.control}
+                  name="globalPorFormaDePago"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('emisorForm.globalPorFormaDePago')}</FormLabel>
+                      <Select
+                        name={field.name}
+                        value={field.value ? 'POR_FORMA' : 'UNA'}
+                        onValueChange={v => field.onChange(v === 'POR_FORMA')}
+                      >
+                        <FormControl>
+                          <SelectTrigger className="h-12 text-base">
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="UNA">{t('emisorForm.globalUna')}</SelectItem>
+                          <SelectItem value="POR_FORMA">{t('emisorForm.globalPorForma')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>{t(`emisorForm.${field.value ? 'globalPorFormaHint' : 'globalUnaHint'}`)}</FormDescription>
+                      {field.value !== porFormaGuardada && (
+                        <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                          {t('emisorForm.globalPorFormaCambio')}
+                        </p>
+                      )}
+                    </FormItem>
+                  )}
+                />
+              )}
+
               <FormField
                 control={form.control}
                 name="invoiceCashSales"
@@ -361,27 +439,62 @@ export function EmisorFormModal({ open, onClose, emisor, comerciosLigados = 0, v
 
               <FormField
                 control={form.control}
-                name="autofacturaSinComercio"
+                name="globalDelNegocio"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between gap-3 rounded-lg border border-input p-4">
+                    <div className="space-y-0.5 pr-2">
+                      <FormLabel>{t('emisorForm.globalDelNegocio')}</FormLabel>
+                      <FormDescription>
+                        {t(`emisorForm.${variosRfc ? 'globalVariosRfc' : 'globalDelNegocioHint'}`)}
+                        {!variosRfc && nombres && ` ${t('emisorForm.autofacturaDelNegocioNuevos', { nombres })}`}
+                        {!variosRfc &&
+                          fueraDeLaGlobal.length > 0 &&
+                          ` ${t('emisorForm.globalAgregadosFuera', { nombres: fueraDeLaGlobal.join(', ') })}`}
+                      </FormDescription>
+                    </div>
+                    <FormControl>
+                      {/* Con varios RFC no aplica: se ve apagado y no se puede tocar. */}
+                      <Switch
+                        ref={interruptorDeLaGlobal}
+                        checked={!variosRfc && field.value}
+                        onCheckedChange={field.onChange}
+                        disabled={variosRfc}
+                        className="cursor-pointer disabled:cursor-not-allowed"
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              {prendeLaGlobal && (
+                <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                  {t('emisorForm.globalPrender')}
+                </p>
+              )}
+              {prendeLaGlobal && <AvisoSemanaDeDosMeses periodicidad={form.watch('globalPeriodicity')} />}
+
+              <FormField
+                control={form.control}
+                name="autofacturaDelNegocio"
                 render={({ field }) => (
                   <FormItem
                     data-tour="emisor-form-autofactura-sin-comercio"
                     className="flex items-center justify-between gap-3 rounded-lg border border-input p-4"
                   >
                     <div className="space-y-0.5 pr-2">
-                      <FormLabel>{t('emisorForm.autofacturaSinComercio')}</FormLabel>
+                      <FormLabel>{t('emisorForm.autofacturaDelNegocio')}</FormLabel>
                       <FormDescription>
-                        {variosRfc
-                          ? t('emisorForm.autofacturaSinComercioVariosRfc')
-                          : comerciosLigados > 0
-                            ? t('emisorForm.autofacturaSinComercioConComercios')
-                            : t('emisorForm.autofacturaSinComercioHint')}
+                        {t(`emisorForm.${variosRfc ? 'autofacturaVariosRfc' : 'autofacturaDelNegocioHint'}`)}
+                        {nombres &&
+                          ` ${t(`emisorForm.${variosRfc ? 'autofacturaVariosRfcNuevos' : 'autofacturaDelNegocioNuevos'}`, { nombres })}`}
                       </FormDescription>
                     </div>
                     <FormControl>
+                      {/* Con varios RFC no aplica: se ve apagado y no se puede tocar. */}
                       <Switch
-                        checked={autofacturaNoAplica ? false : field.value}
+                        checked={!variosRfc && field.value}
                         onCheckedChange={field.onChange}
-                        disabled={autofacturaNoAplica}
+                        disabled={variosRfc}
                         className="cursor-pointer disabled:cursor-not-allowed"
                       />
                     </FormControl>

@@ -9,7 +9,7 @@
  * Solo cuentas PERSONALES (guard backend + UI, igual que Transferencias internas).
  */
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, CheckCircle2, Loader2, Send } from 'lucide-react'
@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Currency } from '@/utils/currency'
+import { importeIlegible, leerImporte } from '@/utils/leerNumero'
 import { isValidClabe } from '@/utils/clabe'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
@@ -56,6 +57,9 @@ function SpeiForm({ venueId, accounts }: { venueId: string; accounts: BancosData
   // Una key por INTENTO de envío (se genera al entrar a la confirmación): el retry automático
   // de POST de api.ts reenvía la misma → la idempotencia del proveedor absorbe el duplicado.
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
+  // `isPending` apaga el botón hasta el siguiente pintado: dos toques en 0-60 ms mandaban dos peticiones (hz:866db0a4:D6).
+  // Una llave se manda una sola vez; no hay que soltarlo, porque de la confirmación siempre se sale con otra llave.
+  const llaveEnviada = useRef<string | null>(null)
   const [result, setResult] = useState<SpeiOutResult | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -70,7 +74,8 @@ function SpeiForm({ venueId, accounts }: { venueId: string; accounts: BancosData
 
   const clabeComplete = clabe.length === 18
   const clabeOk = isValidClabe(clabe)
-  const amountNum = Number(amount)
+  // «1,200» son mil doscientos (hz:866db0a4:D3: habría enviado $1.20). Ilegible = 0: no deja revisar. Es la cantidad que se revisa y se envía.
+  const amountNum = Math.round((leerImporte(amount) ?? 0) * 100) / 100
 
   // Autosugerir el banco por el prefijo institucional de la CLABE (3 primeros dígitos) —
   // el usuario puede corregirlo a mano si el catálogo trae otro mapeo.
@@ -103,6 +108,12 @@ function SpeiForm({ venueId, accounts }: { venueId: string; accounts: BancosData
       setPhase('done')
     },
   })
+
+  const enviar = () => {
+    if (llaveEnviada.current === idempotencyKey) return
+    llaveEnviada.current = idempotencyKey
+    send.mutate()
+  }
 
   const resetAll = () => {
     setClabe('')
@@ -230,9 +241,16 @@ function SpeiForm({ venueId, accounts }: { venueId: string; accounts: BancosData
                   inputMode="decimal"
                   className="h-12 text-base"
                   value={amount}
-                  // Coma decimal → punto ("150,50" sería 15050 si solo se eliminara la coma).
-                  onChange={e => setAmount(e.target.value.replace(/,/g, '.').replace(/[^\d.]/g, ''))}
+                  // El espacio se queda para que dos celdas pegadas («12.50 2») no se junten en otra cantidad: `leerImporte` las rechaza.
+                  onChange={e => setAmount(e.target.value.replace(/[^\d.,$\s]/g, ''))}
+                  aria-invalid={importeIlegible(amount)}
+                  aria-describedby={importeIlegible(amount) ? 'spei-amount-unreadable' : undefined}
                 />
+                {importeIlegible(amount) && (
+                  <p id="spei-amount-unreadable" role="status" className="text-xs text-destructive">
+                    {t('hub.spei.amountUnreadable')}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -274,7 +292,7 @@ function SpeiForm({ venueId, accounts }: { venueId: string; accounts: BancosData
               <Button variant="ghost" disabled={send.isPending} onClick={() => setPhase('form')}>
                 {t('hub.spei.back')}
               </Button>
-              <Button data-tour="spei-send-btn" disabled={send.isPending} onClick={() => send.mutate()}>
+              <Button data-tour="spei-send-btn" disabled={send.isPending} onClick={enviar}>
                 {send.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
                 {send.isPending ? t('hub.spei.sending') : t('hub.spei.send')}
               </Button>

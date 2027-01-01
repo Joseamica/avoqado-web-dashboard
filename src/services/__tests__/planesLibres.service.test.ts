@@ -42,7 +42,10 @@ describe('planesLibres.service (D3b)', () => {
     await planesLibres.prepararTarjeta('v1', { planId: 'PRO', intervalo: 'MONTHLY' })
     expect(api.post).toHaveBeenCalledWith(`${BASE}/tarjeta/preparar`, { planId: 'PRO', intervalo: 'MONTHLY' })
     await planesLibres.confirmarTarjeta('v1', 'seti_123')
-    expect(api.post).toHaveBeenCalledWith(`${BASE}/tarjeta/confirmar`, { setupIntentId: 'seti_123' })
+    expect(api.post).toHaveBeenCalledWith(`${BASE}/tarjeta/confirmar`, { setupIntentId: 'seti_123' }, undefined)
+    // La revisión que sale sola al abrir «Tu plan» no le quita el turno a un guardado que se está averiguando (hz:dffff673:D9).
+    await planesLibres.confirmarTarjeta('v1', 'seti_123', true)
+    expect(api.post).toHaveBeenLastCalledWith(`${BASE}/tarjeta/confirmar`, { setupIntentId: 'seti_123' }, { repetible: false })
   })
 
   it('pasa a 12 meses con el apunte y la revisión que vio la dueña', async () => {

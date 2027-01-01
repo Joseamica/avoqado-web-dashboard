@@ -14,6 +14,7 @@ import type { RouteObject } from 'react-router-dom'
 import { KYCSetupRequired } from '@/pages/KYCSetupRequired'
 
 import { AdminAccessLevel, AdminProtectedRoute } from './AdminProtectedRoute'
+import { AjustesDeReservasRoute } from './AjustesDeReservasRoute'
 import { PrimeraPestanaDeFacturacion } from '@/pages/Settings/Billing/pestanasDeFacturacion'
 import { EsteLocalProtectedRoute } from './EsteLocalProtectedRoute'
 import { KYCProtectedRoute } from './KYCProtectedRoute'
@@ -122,6 +123,9 @@ import {
   VenueServiceCourses,
   TenderTypes,
   ServiceCharges,
+  WorkOrderSettings,
+  WorkOrderDetailPage,
+  WorkOrdersPage,
   AreaTickets,
   ExternalSettlements,
   SalesByItem,
@@ -506,6 +510,7 @@ export function createVenueRoutes(): RouteObject[] {
     // LEGACY (founder, 2-dic-2026): «Gráficas (Home)» ya no tiene entrada en el menú; la ruta se conserva.
     {
       path: 'reports/home-charts',
+      element: <PermissionProtectedRoute permission="analytics:read" />,
       children: [{ index: true, element: <HomeDashboardCharts /> }],
     },
 
@@ -668,16 +673,13 @@ export function createVenueRoutes(): RouteObject[] {
         // Check-ins de pases (TotalPass · Wellhub). Plan Pro: el gate vive DENTRO de la página.
         { path: 'passes', element: <PassVisits /> },
         {
-          path: 'settings',
-          element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
-          children: [{ index: true, element: <ReservationSettingsPage /> }],
+          element: <AjustesDeReservasRoute />,
+          children: [
+            { path: 'settings', element: <ReservationSettingsPage /> },
+            { path: 'online-booking', element: <OnlineBookingPage /> },
+            { path: 'branding', element: <ReservationBranding /> },
+          ],
         },
-        {
-          path: 'online-booking',
-          element: <AdminProtectedRoute requiredRole={AdminAccessLevel.ADMIN} />,
-          children: [{ index: true, element: <OnlineBookingPage /> }],
-        },
-        { path: 'branding', element: <ReservationBranding /> },
         { path: ':reservationId', element: <ReservationDetail /> },
       ],
     },
@@ -750,6 +752,18 @@ export function createVenueRoutes(): RouteObject[] {
       path: 'gift-cards',
       element: <PermissionProtectedRoute permission="giftCards:read" />,
       children: [{ index: true, element: <GiftCardsPage /> }],
+    },
+
+    // Encargos: la lista con su tablero, y la ficha de uno. Mientras el SERVIDOR no los ofrezca, la página dice que no está disponible.
+    {
+      path: 'work-orders',
+      element: <PermissionProtectedRoute permission="work-orders:read" />,
+      children: [{ index: true, element: <WorkOrdersPage /> }],
+    },
+    {
+      path: 'work-orders/:workOrderId',
+      element: <PermissionProtectedRoute permission="work-orders:read" />,
+      children: [{ index: true, element: <WorkOrderDetailPage /> }],
     },
 
     // Facturación (CFDI) — VISIBLE TEASER, no FeatureProtectedRoute wrapper.
@@ -1009,6 +1023,12 @@ export function createVenueRoutes(): RouteObject[] {
           path: 'service-charges',
           element: <PermissionProtectedRoute permission="service-charges:read" />,
           children: [{ index: true, element: <ServiceCharges /> }],
+        },
+        // Encargos: mientras el SERVIDOR no la ofrezca, la página dice que no está disponible.
+        {
+          path: 'work-orders',
+          element: <PermissionProtectedRoute permission="work-orders:configure" />,
+          children: [{ index: true, element: <WorkOrderSettings /> }],
         },
         // Tarjetas de regalo — el switch canónico (apagado de fábrica), los términos y las reglas de venta. Por PERMISO y no
         // por rol: con giftCards:read se ve en sólo lectura; cambiar pide giftCards:manage (lo exige el server).

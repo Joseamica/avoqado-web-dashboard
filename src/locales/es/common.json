@@ -1,6 +1,5 @@
 {
   "toggle_sidebar": "Mostrar u ocultar el menú",
-  "tableWord": "Mesa",
   "tableName": "Mesa {{number}}",
   "newManualPayment": "Nuevo pago manual",
   "search": "Buscar...",
@@ -14,6 +13,17 @@
   "edit": "Editar",
   "email": "Correo electrónico",
   "phone": "Teléfono",
+  "contactoOculto": {
+    "telefono": "Teléfono oculto",
+    "contacto": "Contacto oculto",
+    "correo": "Correo oculto",
+    "telefonoAyuda": "Tu puesto no puede ver el teléfono de los clientes. Lo cambia el dueño en Roles y permisos.",
+    "correoAyuda": "Tu puesto no puede ver el correo de los clientes. Lo cambia el dueño en Roles y permisos.",
+    "sinNombre": "Cliente sin nombre",
+    "nombreRepetido": "Hay otra persona con este nombre: pide su teléfono o correo completo.",
+    "nombreRepetidoCorto": "Nombre repetido",
+    "alCorreoDe": "Se manda al correo de {{nombre}}. Si escribes otro, se manda a ese."
+  },
   "characters": "caracteres",
   "confirming": "Confirmando...",
   "error.unexpected": "Ocurrió un error inesperado",
@@ -97,6 +107,7 @@
     "lastPage": "Ir a la última página"
   },
   "retry": "Reintentar",
+  "updating": "Actualizando…",
   "selectAll": "Seleccionar todo",
   "optional": "Opcional",
   "none": "Ninguno",
@@ -106,8 +117,9 @@
     "noOptions": "Sin opciones por ahora.",
     "backToFirstPage": "Volver a la primera página",
     "empty": "No pudimos cargar esta información. Inténtalo de nuevo.",
-    "partial": "No pudimos actualizar esta lista: puede estar incompleta o desactualizada.",
+    "partial": "No pudimos actualizar esta información: puede estar incompleta o desactualizada.",
     "forbidden": "No tienes permiso para ver esta información.",
+    "notInPlan": "Esto no viene en el plan del negocio.",
     "notFound": "Este registro ya no existe.",
     "legacyQr": "No pudimos leer todos los cobros del sistema anterior de QR. Este total puede estar incompleto: vuelve a intentar."
   },
@@ -182,7 +194,15 @@
     "showing": "Mostrando {{loaded}}",
     "showingOf": "Mostrando {{loaded}} de {{total}}",
     "loadMore": "Cargar más",
-    "exportForMore": "Para más resultados, usa Exportar"
+    "exportForMore": "Para más resultados, usa Exportar",
+    "paused": "Lista en pausa mientras la revisas: no salen ventas nuevas ni cambios.",
+    "refresh": "Actualizar y volver arriba"
+  },
+  "selection": {
+    "selected_one": "seleccionado",
+    "selected_other": "seleccionados",
+    "paused": "Lista en pausa mientras tengas casillas marcadas.",
+    "clear": "Quitar selección"
   },
   "exportDialog": {
     "export": "Exportar",
@@ -250,7 +270,39 @@
   "yesterday": "Ayer",
   "daysAgo": "días atrás",
   "weeksAgo": "semanas atrás",
+  "guardado": {
+    "POR_CONFIRMAR": "No pudimos confirmar si se guardó. El aviso del panel te dice en qué quedó.",
+    "NO_LLEGO": "No se guardó porque se cortó la conexión. Vuelve a intentarlo.",
+    "SIN_SABER": "No sabemos si se guardó. Revísalo antes de repetirlo.",
+    "OTRA_SESION": "Cambió la cuenta en este navegador antes de confirmar el último cambio. No sabemos si se guardó.",
+    "OTRA_SESION_NO": "Cambió la cuenta en este navegador y tu cambio no se guardó. Entra con tu cuenta y vuelve a hacerlo.",
+    "tarda": "Seguimos guardando tu cambio",
+    "tardaPorque": "Está tardando más de lo normal. Si se cortó el internet, en cuanto vuelva te decimos si se guardó.",
+    "pendiente": "Hay un cambio por confirmar. En cuanto vuelva la conexión te decimos si se guardó.",
+    "porConfirmar_one": "No pudimos confirmar si tu cambio se guardó ({{hora}})",
+    "porConfirmar_other": "No pudimos confirmar si {{count}} cambios se guardaron ({{hora}})",
+    "porConfirmarDescripcion_one": "Te avisamos aquí en cuanto lo sepamos.",
+    "porConfirmarDescripcion_other": "Te avisamos aquí en cuanto lo sepamos.",
+    "llego_one": "Tu cambio sí llegó ({{hora}})",
+    "llego_other": "{{count}} cambios sí llegaron ({{hora}})",
+    "llegoDescripcion_one": "Revisa que haya quedado completo antes de repetirlo. Si no lo ves, termina lo que estés escribiendo y recarga.",
+    "llegoDescripcion_other": "Revisa que hayan quedado completos antes de repetirlos. Si no los ves, termina lo que estés escribiendo y recarga.",
+    "conProblema_one": "Hubo un problema con tu cambio ({{hora}})",
+    "conProblema_other": "Hubo un problema con {{count}} cambios ({{hora}})",
+    "conProblemaDescripcion_one": "Revisa cómo quedó antes de repetirlo.",
+    "conProblemaDescripcion_other": "Revisa cómo quedaron antes de repetirlos.",
+    "noLlego_one": "Tu cambio no llegó ({{hora}})",
+    "noLlego_other": "{{count}} cambios no llegaron ({{hora}})",
+    "noLlegoDescripcion_one": "No se guardó. Vuelve a hacerlo. Si ya lo hiciste, cierra este aviso.",
+    "noLlegoDescripcion_other": "No se guardaron. Revisa cuáles faltan y vuelve a hacerlos. Si ya los hiciste, cierra este aviso.",
+    "noSabemos_one": "No sabemos si tu cambio se guardó ({{hora}})",
+    "noSabemos_other": "No sabemos si {{count}} cambios se guardaron ({{hora}})",
+    "noSabemosDescripcion_one": "Revísalo antes de repetirlo. Si no lo ves, termina lo que estés escribiendo y recarga.",
+    "noSabemosDescripcion_other": "Revísalos antes de repetirlos. Si no los ves, termina lo que estés escribiendo y recarga."
+  },
   "errors": {
+    "languageNotChanged": "No pudimos cambiar el idioma",
+    "languageNotChangedHint": "Revisa tu internet e intenta de nuevo. Si sigue igual, vuelve a cargar la página.",
     "unauthorized": "No autorizado",
     "noPermission": "No tienes permiso para realizar esta acción",
     "missingPermission": "No tienes permiso para hacer esto. Pídeselo a quien administra el negocio.",
@@ -346,7 +398,7 @@
     "searchPlaceholder": "Buscar sucursales...",
     "noResults": "No se encontraron sucursales.",
     "tier": {
-      "free": "Free",
+      "free": "Gratis",
       "basic": "Básico",
       "pro": "Pro",
       "premium": "Premium",
@@ -757,10 +809,20 @@
     "insufficientPermissions": "No tienes permiso para entrar a esta página. Si crees que es un error, pídeselo a tu administrador."
   },
   "numberInput": {
-    "commaNotTyped": "La coma no se escribió. Para decimales usa punto (1.5); los miles van sin coma (1500)."
+    "commaNotTyped": "La coma no se escribió. Para decimales usa punto (1.5); los miles van sin coma (1500).",
+    "notANumber": "Eso no se escribió: aquí sólo va un número, como 1500 o 1.5."
   },
   "onboardingSaveFailed": {
     "title": "No se pudo guardar",
     "description": "Inténtalo otra vez en un momento."
+  },
+  "timezoneChanged": {
+    "title": "Cambió la zona horaria de esta sucursal",
+    "description": "Recarga la página para que todo el panel la use. Si estás capturando algo, guárdalo antes.",
+    "reload": "Recargar"
+  },
+  "costsGranted": {
+    "title": "Ya puedes ver los costos",
+    "description": "Recarga la página para verlos. Si estás capturando algo, guárdalo antes."
   }
 }

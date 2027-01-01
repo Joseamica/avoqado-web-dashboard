@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -10,23 +10,39 @@ import {
   getExpenses,
   importExpenseXml,
   markExpensePaid,
+  porQueNoEsDeducible,
   expenseKeys,
   type DiotResponse,
   type ExpensePaymentStatus,
-  type ExpensesResponse,
   type NewExpense,
 } from '@/services/fiscal/expense.service'
+import { ivaCashflowKeys } from '@/services/fiscal/ivaFlujo.service'
 
-/** Buzón de gastos del venue activo. `enabled:false` desde el teaser (paywall). */
+/**
+ * Un gasto cambió: se vuelven a pedir la lista, la DIOT y el IVA del mes, siempre juntos. Primero se cancela lo que venía en camino,
+ * que traería lo de antes y quedaría como bueno. Va en `onSettled`, también si falla: otra persona pudo registrarlo o pagarlo, o se
+ * perdió la respuesta (hz:5c5a6715:D1).
+ */
+async function refrescarGastos(queryClient: QueryClient) {
+  const llaves = [expenseKeys.all, ivaCashflowKeys.all]
+  await Promise.all(llaves.map(queryKey => queryClient.cancelQueries({ queryKey })))
+  llaves.forEach(queryKey => queryClient.invalidateQueries({ queryKey }))
+}
+
+/** Buzón de gastos del venue activo, por páginas. `enabled:false` desde el teaser (paywall). */
 export function useExpenses(filters: { period?: string; paymentStatus?: ExpensePaymentStatus; proveedorRfc?: string } = {}, options?: { enabled?: boolean }) {
   const { venueId } = useCurrentVenue()
   const enabled = options?.enabled ?? true
 
-  return useQuery<ExpensesResponse>({
+  return useInfiniteQuery({
     queryKey: expenseKeys.list(venueId, filters as Record<string, string | undefined>),
-    queryFn: () => getExpenses(venueId!, filters),
+    queryFn: ({ pageParam }) => getExpenses(venueId!, { ...filters, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: ultima => ultima.nextCursor ?? undefined,
     enabled: !!venueId && enabled,
     staleTime: 30 * 1000,
+    retry: 1,
+    refetchOnWindowFocus: false, // releería todas las páginas abiertas
   })
 }
 
@@ -39,8 +55,8 @@ export function useCreateExpense() {
 
   return useMutation({
     mutationFn: (expense: NewExpense) => createExpense(venueId!, expense),
+    onSettled: () => void refrescarGastos(queryClient),
     onSuccess: created => {
-      queryClient.invalidateQueries({ queryKey: expenseKeys.all })
       toast({ title: t('expenses.toast.created') })
       // Sugerencia por monto (decisión: "sugerir, confirmar a mano"): parece inversión → invitar a Activos fijos.
       if (created.fixedAssetSuggestion) {
@@ -62,12 +78,20 @@ export function useImportExpenseXml() {
 
   return useMutation({
     mutationFn: (xml: string) => importExpenseXml(venueId!, xml),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: expenseKeys.all })
-      toast({ title: t('expenses.toast.imported') })
+    onSettled: () => void refrescarGastos(queryClient),
+    onSuccess: gasto => {
+      const porQue = porQueNoEsDeducible(gasto.formaPago ?? '', gasto.categoria, gasto.totalCents)
+      const aviso =
+        gasto.paymentStatus === 'PAID' ? porQue && `expenses.formaPago.${porQue}` : gasto.metodoPago === 'PUE' && 'expenses.toast.importedUnpaid'
+      toast({ title: t('expenses.toast.imported'), description: aviso ? t(aviso) : undefined })
     },
     onError: (err: any) => {
-      toast({ title: t('expenses.toast.importError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
+      toast({
+        title: t('expenses.toast.importError'),
+        description: err?.response?.data?.message ?? err?.message ?? '',
+        variant: 'destructive',
+        duration: 20000, // trae datos que hay que copiar (el tipo de cambio de una factura en otra moneda)
+      })
     },
   })
 }
@@ -82,10 +106,10 @@ export function useGenerateExpensePolicies() {
   return useMutation({
     mutationFn: (period?: string) => generateExpensePolicies(venueId!, period),
     onSuccess: r => {
-      queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+      void refrescarGastos(queryClient)
       queryClient.invalidateQueries({ queryKey: ['journal'] })
       if (r.missingMappings.length > 0) {
-        toast({ title: t('expenses.toast.generateMapping'), description: r.missingMappings.join(', '), variant: 'destructive' })
+        toast({ title: t('expenses.toast.generateMapping'), description: t('accountMapping.comoAsignar'), variant: 'destructive' })
       } else if (r.posted === 0) {
         toast({ title: t('expenses.toast.generateNone', { already: r.alreadyPosted }) })
       } else {
@@ -93,6 +117,9 @@ export function useGenerateExpensePolicies() {
       }
     },
     onError: (err: any) => {
+      // Unas pólizas pudieron salir y otras no.
+      queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+      queryClient.invalidateQueries({ queryKey: ['journal'] })
       toast({ title: t('expenses.toast.generateError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })
     },
   })
@@ -106,11 +133,16 @@ export function useMarkExpensePaid() {
   const { t } = useTranslation('reports')
 
   return useMutation({
-    mutationFn: ({ expenseId, fechaPago }: { expenseId: string; fechaPago: string }) => markExpensePaid(venueId!, expenseId, fechaPago),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+    mutationFn: async ({ expenseId, fechaPago, formaPago }: { expenseId: string; fechaPago: string; formaPago: string }) => {
+      const r = await markExpensePaid(venueId!, expenseId, fechaPago, formaPago)
+      // El SERVIDOR contesta 200 aunque no lo haya marcado (falta la cuenta contable, o el gasto ya no está).
+      if (!r.marked && !r.alreadyPaid) throw new Error(r.missingMappings.length > 0 ? t('expenses.toast.generateMapping') : '')
+      return r
+    },
+    onSettled: () => void refrescarGastos(queryClient),
+    onSuccess: r => {
       queryClient.invalidateQueries({ queryKey: ['journal'] })
-      toast({ title: t('expenses.toast.markedPaid') })
+      toast({ title: t(r.marked ? 'expenses.toast.markedPaid' : 'expenses.toast.alreadyPaid') })
     },
     onError: (err: any) => {
       toast({ title: t('expenses.toast.markPaidError'), description: err?.response?.data?.message ?? err?.message ?? '', variant: 'destructive' })

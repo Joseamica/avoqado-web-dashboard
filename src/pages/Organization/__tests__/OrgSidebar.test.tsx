@@ -1,6 +1,10 @@
-import { render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { forwardRef } from 'react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import i18n from '@/i18n'
 import { useCurrentOrganization } from '@/hooks/use-current-organization'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -15,15 +19,9 @@ vi.mock('@/context/AuthContext', () => ({
   useAuth: vi.fn(),
 }))
 
+vi.mock('@/services/impersonation.service', () => ({ default: { getStatus: async () => ({ isImpersonating: false }) } }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: vi.fn(),
-}))
-
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) =>
-      (options?.defaultValue as string) || key,
-  }),
 }))
 
 // Mock the sidebar primitives — render as simple HTML so we can query text
@@ -35,13 +33,22 @@ vi.mock('@/components/ui/sidebar', () => ({
   SidebarFooter: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   SidebarHeader: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
   SidebarMenu: ({ children }: React.PropsWithChildren) => <ul>{children}</ul>,
-  SidebarMenuButton: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
+  SidebarMenuButton: forwardRef<HTMLButtonElement, React.PropsWithChildren<{ asChild?: boolean; size?: string }>>(
+    ({ children, asChild, size: _size, ...props }, ref) =>
+      asChild ? (
+        <div>{children}</div>
+      ) : (
+        <button ref={ref} {...props}>
+          {children}
+        </button>
+      ),
+  ),
   SidebarMenuItem: ({ children }: React.PropsWithChildren) => <li>{children}</li>,
   SidebarRail: () => <div />,
   SidebarGroup: ({ children }: React.PropsWithChildren) => <div data-testid="sidebar-group">{children}</div>,
   SidebarGroupLabel: ({ children }: React.PropsWithChildren) => <h3 data-testid="group-label">{children}</h3>,
   SidebarGroupContent: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
-  useSidebar: () => ({ isMobile: false }),
+  useSidebar: () => ({ isMobile: false, setOpenMobile: () => {} }),
 }))
 
 vi.mock('@/components/Sidebar/nav-user', () => ({
@@ -52,15 +59,6 @@ vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
   AvatarImage: () => <span />,
   AvatarFallback: ({ children }: React.PropsWithChildren) => <span>{children}</span>,
-}))
-
-vi.mock('@/components/ui/dropdown-menu', () => ({
-  DropdownMenu: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
-  DropdownMenuContent: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
-  DropdownMenuItem: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
-  DropdownMenuLabel: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
-  DropdownMenuSeparator: () => <hr />,
-  DropdownMenuTrigger: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <div>{children}</div>,
 }))
 
 // ─── Import component under test (AFTER all vi.mock calls) ────
@@ -107,19 +105,29 @@ function makeNonWLVenue(orgId: string) {
   }
 }
 
+/** Lo que la sesión sabe de sus sucursales y usan los enlaces para abrirlas. */
+const rutasDeSucursal = {
+  getVenueBySlug: (slug: string) => ({ slug }),
+  getVenueBasePath: (venue: { slug: string }) => `/venues/${venue.slug}`,
+}
+
 function renderSidebar() {
   return render(
-    <MemoryRouter initialEntries={[`/organizations/${ORG_ID}`]}>
-      <Routes>
-        <Route path="/organizations/:orgId/*" element={<OrgSidebar />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/organizations/${ORG_ID}`]}>
+        <Routes>
+          <Route path="/organizations/:orgId/*" element={<OrgSidebar />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
 // ─── Tests ─────────────────────────────────────────────────────
 
 describe('OrgSidebar', () => {
+  beforeAll(async () => void (await i18n.changeLanguage('es')))
+
   beforeEach(() => {
     mockedUseCurrentOrganization.mockReturnValue({
       organization: { name: 'Test Organization' } as any,
@@ -151,6 +159,7 @@ describe('OrgSidebar', () => {
     const wlVenue = makeWLVenue(ORG_ID)
 
     mockedUseAuth.mockReturnValue({
+      ...rutasDeSucursal,
       user: { role: 'OWNER', firstName: 'Test', lastName: 'User', email: 'test@test.com' },
       allVenues: [wlVenue],
       isAuthenticated: true,
@@ -172,6 +181,7 @@ describe('OrgSidebar', () => {
     const wlVenue = makeWLVenue(ORG_ID)
 
     mockedUseAuth.mockReturnValue({
+      ...rutasDeSucursal,
       user: { role: 'OWNER', firstName: 'Test', lastName: 'User', email: 'test@test.com' },
       allVenues: [wlVenue],
       isAuthenticated: true,
@@ -186,6 +196,7 @@ describe('OrgSidebar', () => {
     const nonWLVenue = makeNonWLVenue(ORG_ID)
 
     mockedUseAuth.mockReturnValue({
+      ...rutasDeSucursal,
       user: { role: 'OWNER', firstName: 'Test', lastName: 'User', email: 'test@test.com' },
       allVenues: [nonWLVenue],
       isAuthenticated: true,
@@ -203,6 +214,7 @@ describe('OrgSidebar', () => {
 
   it('muestra «Celulares de promotores» sólo si la organización tiene inventario serializado', () => {
     mockedUseAuth.mockReturnValue({
+      ...rutasDeSucursal,
       user: { role: 'OWNER', firstName: 'Test', lastName: 'User', email: 'test@test.com' },
       allVenues: [makeNonWLVenue(ORG_ID)],
       isAuthenticated: true,
@@ -231,5 +243,56 @@ describe('OrgSidebar', () => {
       'href',
       `/organizations/${ORG_ID}/celulares-de-promotores`,
     )
+  })
+
+  const duena = (businessPanel?: object, primera: object = {}) =>
+    mockedUseAuth.mockReturnValue({
+      ...rutasDeSucursal,
+      user: { role: 'OWNER', firstName: 'Test', lastName: 'User', email: 'test@test.com', businessPanel },
+      allVenues: [
+        { ...makeNonWLVenue(ORG_ID), ...primera },
+        { ...makeNonWLVenue('org-otro'), id: 'venue-beta', name: 'Tienda Beta', slug: 'venue-beta', organization: { id: 'org-otro', name: 'Otro Negocio' } },
+      ],
+      isAuthenticated: true,
+    } as any)
+
+  it('dentro de un negocio, el selector también trae arriba «Todos mis negocios»', async () => {
+    duena({ entry: { kind: 'ALL' }, organizations: [] })
+    renderSidebar()
+    await userEvent.click(screen.getByRole('button', { name: /Test Organization/ }))
+    const lista = within(await screen.findByRole('dialog'))
+    const renglones = lista.getAllByRole('option')
+    expect(renglones[0]).toHaveTextContent('Todos mis negocios')
+    expect(renglones[0]).not.toHaveAttribute('aria-current')
+    expect(lista.getByRole('option', { name: /Test Organization/ })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('sin el campo (SERVIDOR anterior), el selector trae los negocios y sucursales, sin ese renglón', async () => {
+    duena()
+    renderSidebar()
+    await userEvent.click(screen.getByRole('button', { name: /Test Organization/ }))
+    const lista = within(await screen.findByRole('dialog'))
+    expect(lista.queryByText(/^Tod[oa]s mis/)).toBeNull()
+    expect(lista.getByRole('option', { name: /Tienda Alpha/ })).toBeInTheDocument()
+    expect(lista.getByRole('option', { name: /Otro Negocio/ })).toBeInTheDocument()
+  })
+
+  it('«Acceso Rápido» no enlaza una sucursal cerrada: el SERVIDOR no deja entrar', () => {
+    duena(undefined, { status: 'CLOSED' })
+    const cerrada = renderSidebar()
+    expect(screen.queryByRole('link', { name: /Tienda Alpha/ })).toBeNull()
+    cerrada.unmount()
+    duena()
+    renderSidebar()
+    expect(screen.getByRole('link', { name: /Tienda Alpha/ })).toHaveAttribute('href', '/venues/venue-alpha/home')
+  })
+
+  it('el menú del negocio ya no trae «Analíticas» y dice «Personal»', () => {
+    duena()
+    renderSidebar()
+    expect(screen.queryByText('Analíticas')).toBeNull()
+    expect(screen.queryByText('Equipo')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Personal' })).toHaveAttribute('href', `/organizations/${ORG_ID}/team`)
+    expect(screen.getByRole('link', { name: 'Inicio' })).toHaveAttribute('href', `/organizations/${ORG_ID}`)
   })
 })

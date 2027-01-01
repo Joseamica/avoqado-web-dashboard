@@ -1,4 +1,4 @@
-import { Fragment, useState, useMemo } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
-import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
+import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
@@ -41,6 +41,8 @@ import {
 import { AvisoDeHoras, LeyendaDelDia } from './components/AvisoDeHoras'
 import { SalesByItemChart } from './components/SalesByItemChart'
 import { FeatureGate } from '@/components/billing/FeatureGate'
+import { useReportesAvanzados } from '@/hooks/use-reportes-avanzados'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { agruparVentasPorFamilia } from './salesByItemFamilies'
 import { ajusteDeRedondeo, csvDeVentas } from './salesByItemCsv'
 
@@ -485,13 +487,17 @@ export default function SalesByItem() {
   }), [venueId, dateRange.from, dateRange.to, reportType, groupBy, hoursFilter, customStartHour, customEndHour])
 
   // Fetch data
+  const { abierto, alFallar } = useReportesAvanzados()
   const reportQuery = useQuery({
     queryKey: salesByItemKeys.report(apiFilters),
     queryFn: () => fetchSalesByItem(apiFilters),
+    enabled: abierto,
+    retry: reintentarSalvoSinPermiso,
     staleTime: 1000 * 60 * 5, // 5 minutes
   })
+  useLayoutEffect(() => alFallar(reportQuery.error), [reportQuery.error, alFallar])
   const { data: apiResponse } = reportQuery
-  const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
+  const isLoading = apiResponse === undefined && !(abierto && falloDeCarga(reportQuery))
 
   // Ordena y junta las variantes de una familia en una fila (sin familias, es la misma tabla de siempre)
   // Los nombres que arma el panel, en su idioma, para la tabla, el orden por nombre y el CSV:
@@ -565,13 +571,13 @@ export default function SalesByItem() {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `sales-by-item-${dateRange.from.toISOString().split('T')[0]}-${dateRange.to.toISOString().split('T')[0]}.csv`
+    link.download = `sales-by-item-${rangoParaArchivo(dateRange, venueTimezone)}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   }
 
   return (
-    <FeatureGate feature="ADVANCED_REPORTS">
+    <FeatureGate feature="ADVANCED_REPORTS" cerrado={!abierto}>
     <div className="p-4 md:p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -901,7 +907,7 @@ export default function SalesByItem() {
       </div>
 
       {/* Debajo de los filtros: sin red son la salida a un periodo ya leído. */}
-      <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
+      {abierto && <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />}
       {isLoading && <SalesByItemSkeleton />}
 
       {/* Chart - Only show for time-based reports */}

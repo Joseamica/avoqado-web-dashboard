@@ -22,6 +22,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import DataTable from '@/components/data-table'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
@@ -67,6 +68,9 @@ interface ProductWithRecipe {
   pricingPolicy?: PricingPolicy
 }
 
+/** Columnas de «Recetas» que sólo ve quien ve costos. */
+const DE_COSTO = ['recipeCost', 'foodCostPercentage']
+
 export default function Recipes() {
   const { t } = useTranslation('inventory')
   const { t: tCommon } = useTranslation('common')
@@ -77,7 +81,10 @@ export default function Recipes() {
   const highlightProductId = searchParams.get('productId')
 
   // Tab state
-  const [activeTab, setActiveTab] = useState('recipes')
+  const veCostos = useVerCostos()
+  const [pestana, setActiveTab] = useState('recipes')
+  // Si le quitan la casilla con «Precios» abierta, regresa a «Recetas»: no queda la tabla sin su pestaña (hz:e255fb63:D1).
+  const activeTab = veCostos ? pestana : 'recipes'
 
   // Dialog states — Recipes tab
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
@@ -299,12 +306,12 @@ export default function Recipes() {
     () => [
       { id: 'name', label: t('recipes.fields.product'), visible: recipesVisibleColumns.includes('name') },
       { id: 'price', label: t('recipes.fields.currentPrice'), visible: recipesVisibleColumns.includes('price') },
-      { id: 'recipeStatus', label: tCommon('status'), visible: recipesVisibleColumns.includes('recipeStatus') },
+      { id: 'recipeStatus', label: t('recipes.filters.recipeStatus'), visible: recipesVisibleColumns.includes('recipeStatus') },
       { id: 'portionYield', label: t('recipes.fields.portionYield'), visible: recipesVisibleColumns.includes('portionYield') },
       { id: 'recipeCost', label: t('recipes.fields.totalCost'), visible: recipesVisibleColumns.includes('recipeCost') },
       { id: 'foodCostPercentage', label: t('pricing.fields.foodCostPercentage'), visible: recipesVisibleColumns.includes('foodCostPercentage') },
-    ],
-    [t, tCommon, recipesVisibleColumns],
+    ].filter(c => veCostos || !DE_COSTO.includes(c.id)),
+    [t, tCommon, recipesVisibleColumns, veCostos],
   )
 
   const pricingColumnOptions = useMemo(
@@ -472,8 +479,8 @@ export default function Recipes() {
       },
       {
         id: 'recipeStatus',
-        meta: { label: tCommon('status') },
-        header: tCommon('status'),
+        meta: { label: t('recipes.filters.recipeStatus') },
+        header: t('recipes.filters.recipeStatus'),
         cell: ({ row }) => {
           const product = row.original
           const hasRecipe = !!product.recipe
@@ -543,7 +550,7 @@ export default function Recipes() {
         accessorFn: row => (row.recipe ? foodCostPctParaOrdenar(row.recipe.totalCost, row.price) : 0),
         header: ({ column }) => (
           <Button variant="ghost" size="sm" className="h-8 px-2" onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}>
-            Food Cost %
+            {t('pricing.fields.foodCostPercentage')}
             <ArrowUpDown className="w-3 h-3 ml-1" />
           </Button>
         ),
@@ -620,9 +627,9 @@ export default function Recipes() {
         const colId = col.id || (col as any).accessorKey
         if (!colId) return true
         if (colId === 'actions') return true
-        return recipesVisibleColumns.includes(colId)
+        return recipesVisibleColumns.includes(colId) && (veCostos || !DE_COSTO.includes(colId))
       }),
-    [recipesColumns, recipesVisibleColumns],
+    [recipesColumns, recipesVisibleColumns, veCostos],
   )
 
   // ═══════════════════════════════════════════
@@ -895,7 +902,8 @@ export default function Recipes() {
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />
               )}
             </button>
-            <button
+            {/* «Precios» es costo, margen y precio sugerido: sin ver costos no hay nada que enseñar ahí. */}
+            {veCostos && <button
               onClick={() => setActiveTab('pricing')}
               className={`relative pb-3 text-sm font-medium transition-colors ${
                 activeTab === 'pricing' ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
@@ -906,7 +914,7 @@ export default function Recipes() {
               {activeTab === 'pricing' && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />
               )}
-            </button>
+            </button>}
           </nav>
         </div>
 

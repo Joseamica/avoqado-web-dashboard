@@ -1,4 +1,5 @@
 import api from '@/api'
+import { PLAZO_CON_LLAVE } from '@/lib/respuestaDudosa'
 
 export type InterVenueTransferMode = 'PULL' | 'PUSH'
 export type InterVenueTransferStatus =
@@ -183,7 +184,7 @@ const base = (venueId: string) => `/api/v1/dashboard/venues/${venueId}/inventory
  * hz:35560d5d:D1: la llave la pone quien llama, una por ventana abierta. Si cada envío inventara la suya, el reintento tras perder la
  * respuesta (o el doble clic) registraría dos veces una recepción parcial.
  */
-const conLlave = (idempotencyKey: string) => ({ headers: { 'Idempotency-Key': idempotencyKey } })
+const conLlave = (idempotencyKey: string) => ({ headers: { 'Idempotency-Key': idempotencyKey }, ...PLAZO_CON_LLAVE })
 
 /**
  * Lo que vio quien capturó: la versión del traslado al abrir la ventana (si cambió, el SERVIDOR contesta 409 `TRANSFER_CHANGED` sin

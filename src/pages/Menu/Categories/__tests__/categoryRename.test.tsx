@@ -133,6 +133,6 @@ describe('cambiar el nombre de una categoría', () => {
     fireEvent.click(botonGuardar())
 
     await waitFor(() => expect(svc.updateMenuCategory).toHaveBeenCalledTimes(1))
-    expect(svc.updateMenuCategory).toHaveBeenCalledWith('v1', 'c1', expect.objectContaining({ name: 'Té' }))
+    expect(svc.updateMenuCategory).toHaveBeenCalledWith('v1', 'c1', {}) // el nombre no cambió: no viaja (hz:8095744c:D15)
   })
 })

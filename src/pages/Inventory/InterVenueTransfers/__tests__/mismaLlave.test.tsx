@@ -389,3 +389,21 @@ describe('Recibir un traslado desde el panel: la misma ventana lleva la misma ll
     expect(cuerpo(1)).toEqual(cuerpo(0))
   })
 })
+
+it('mientras se aprueba no se abre otra captura: su respuesta la cerraba y se perdía el motivo (hz:fefe1a4f:D4)', async () => {
+  red.traslado = { ...traslado('REQUESTED'), sourceVenueId: 'destino', destinationVenueId: 'origen', sourceVenue: sucursal('destino'), destinationVenue: sucursal('origen') }
+  red.respuestas = [() => new Promise<never>(() => {})]
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={cliente}>
+      <MemoryRouter>
+        <InterVenueTransferDetailPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const boton = (cual: string) => screen.getByRole('button', { name: `interVenueTransfers.actions.${cual}` })
+  await screen.findByRole('button', { name: 'interVenueTransfers.actions.approve' })
+  expect(boton('cancel')).toBeEnabled()
+  fireEvent.click(boton('approve'))
+  await waitFor(() => expect(boton('cancel')).toBeDisabled())
+})

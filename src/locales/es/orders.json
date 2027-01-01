@@ -18,7 +18,8 @@
     "waiter": "Mesero",
     "status": "Estado",
     "tip": "Propina",
-    "total": "Total"
+    "total": "Total",
+    "customerInvoice": "Factura del cliente"
   },
   "productsDialog": {
     "title": "Productos de la venta {{number}}",
@@ -26,11 +27,11 @@
     "loading": "Cargando productos…"
   },
   "types": {
-    "DINE_IN": "Servicio de mesa",
-    "TAKEOUT": "Venta con productos",
+    "DINE_IN": "En el local",
+    "TAKEOUT": "Para llevar",
     "RETAIL_SALE": "Venta",
     "FAST": "Venta sin productos",
-    "DELIVERY": "Entrega a Domicilio",
+    "DELIVERY": "Entrega",
     "PICKUP": "Recoger",
     "MANUAL_ENTRY": "Registro directo"
   },
@@ -80,6 +81,7 @@
   },
   "drawer": {
     "title": "Ticket n.° {{number}}",
+    "stale": "No pudimos actualizar esta venta. Última actualización: {{when}}.",
     "actions": {
       "title": "Acciones",
       "print": "Imprimir",
@@ -96,9 +98,9 @@
       "activity": "Actividad"
     },
     "details": {
-      "accountEmail": "Email en la cuenta",
+      "accountEmail": "Correo en la cuenta",
       "accountPhone": "Teléfono en la cuenta",
-      "email": "Email",
+      "email": "Correo electrónico",
       "phone": "Teléfono",
       "customer": "Cliente",
       "createdAt": "Fecha de creación",
@@ -118,7 +120,12 @@
       "AVOQADO_ANDROID": "Avoqado Android",
       "PHONE": "Por teléfono",
       "POS": "POS",
-      "PAYMENT_LINK": "Link de pago"
+      "PAYMENT_LINK": "Link de pago",
+      "DASHBOARD_MANUAL": "Registrada en el panel",
+      "UBER_EATS": "Uber Eats",
+      "RAPPI": "Rappi",
+      "DIDI_FOOD": "DiDi Food",
+      "DELIVERY_PLATFORM": "Otra app de delivery"
     },
     "items": {
       "perUnit": "c/u",
@@ -126,7 +133,7 @@
       "skuLabel": "SKU",
       "noItems": "Sin productos",
       "refunded": "Reembolsado",
-      "promotionNeedsReview": "Esta promoción se registró fuera de vigencia: los productos entraron a precio de lista.",
+      "promotionNeedsReview": "Por revisar",
       "removedByApp": "Retirado por la app"
     },
     "refund": {
@@ -166,6 +173,7 @@
       "ACCIDENTAL_CHARGE": "Cargo accidental",
       "CANCELLED_ORDER": "Pedido cancelado",
       "FRAUDULENT_CHARGE": "Cargo fraudulento",
+      "DELIVERY_ITEM_REMOVED": "Producto retirado por la app de reparto",
       "OTHER": "Otro"
     },
     "activity": {
@@ -340,6 +348,7 @@
       "COMPLETED": "Completado",
       "PARTIAL": "Pago parcial",
       "REFUNDED": "Reembolsado",
+      "FAILED": "Fallido",
       "CANCELED": "Cancelado",
       "CANCELLED": "Cancelado",
       "PRECREATED": "Pre-creado",

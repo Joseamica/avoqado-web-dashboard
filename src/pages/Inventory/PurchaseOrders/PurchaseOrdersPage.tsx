@@ -4,7 +4,9 @@ import { isAxiosError } from 'axios'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { useAuth } from '@/context/AuthContext'
 import { useSocket } from '@/context/SocketContext'
@@ -110,6 +112,7 @@ export default function PurchaseOrdersPage() {
 
   // Wizard state: «Nueva orden», y «Editar» / «Duplicar» de la fila, que abren con la orden leída otra vez por su id
   const [wizardOpen, setWizardOpen] = useState(false)
+  const veCostos = useVerCostos()
   const [apertura, setApertura] = useState<{ accion: 'editar' | 'duplicar'; orderId: string }>()
 
   const filters: PurchaseOrderFilters = useMemo(
@@ -205,7 +208,7 @@ export default function PurchaseOrdersPage() {
         return (
           includesNormalized(po.orderNumber ?? '', debouncedSearchTerm) ||
           includesNormalized(po.supplier?.name ?? '', debouncedSearchTerm) ||
-          po.total.toString().includes(debouncedSearchTerm) ||
+          (veCostos && po.total?.toString().includes(debouncedSearchTerm)) ||
           includesNormalized(po.status ?? '', debouncedSearchTerm) ||
           includesNormalized(po.notes ?? '', debouncedSearchTerm)
         )
@@ -227,7 +230,7 @@ export default function PurchaseOrdersPage() {
     if (deliveryDateFilter) orders = orders.filter(po => cumpleFiltroDeFecha(po.expectedDeliveryDate, deliveryDateFilter, zona))
 
     // Total range filter
-    if (totalRange) {
+    if (veCostos && totalRange) {
       orders = orders.filter(po => {
         const total = parseFloat(po.total)
         // D43 (Codex r1 #8): «1,500» ya no filtra con 1; un límite que no se puede leer ni siquiera se aplica (`aplicarRango`).
@@ -259,6 +262,7 @@ export default function PurchaseOrdersPage() {
     totalRange,
     itemsRange,
     zona,
+    veCostos,
   ])
 
   // Delete mutation
@@ -362,12 +366,13 @@ export default function PurchaseOrdersPage() {
     setWizardOpen(true)
   }, [])
 
-  const loadItems = useCallback(
-    async (po: OrderListRow): Promise<PurchaseOrder['items'] | undefined> => {
-      if (po.items) return po.items
+  /** La orden con sus renglones: la fila de «Por enviar» no los trae, y entonces los totales también son los recién leídos. */
+  const conRenglones = useCallback(
+    async (po: OrderListRow): Promise<PurchaseOrder | undefined> => {
+      if (po.items) return po as PurchaseOrder
       try {
         const response = await purchaseOrderService.getPurchaseOrder(venue!.id, po.id)
-        return response.data.items
+        return response.data
       } catch {
         toast({ description: t('autoReview.reload'), variant: 'destructive' })
       }
@@ -402,20 +407,21 @@ export default function PurchaseOrdersPage() {
 
   const handleSaveAsCSV = useCallback(
     async (po: OrderListRow) => {
-      const items = await loadItems(po)
-      if (!items) return
-      const csvContent = csvDeLaOrden(po, items, t('closeRemaining.closedColumn'))
+      const orden = await conRenglones(po)
+      if (!orden) return
+      // `total` vacío: le quitaron «Ver costos» mientras se pedía (hz:e255fb63:D1).
+      const csvContent = csvDeLaOrden(orden, orden.items, t('closeRemaining.closedColumn'), veCostos && orden.total != null)
 
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `PO-${po.orderNumber}-${new Date().toISOString().split('T')[0]}.csv`
+      link.download = `PO-${po.orderNumber}-${hoyParaArchivo(zona)}.csv`
       link.click()
       URL.revokeObjectURL(url)
       toast({ description: t('actions.csvDownloaded', { defaultValue: 'CSV descargado' }) })
     },
-    [t, toast, loadItems],
+    [t, toast, conRenglones, zona, veCostos],
   )
 
   // Columns definition
@@ -453,12 +459,16 @@ export default function PurchaseOrdersPage() {
         header: t('columns.items'),
         cell: ({ row }) => <div className="text-sm">{t('items.count', { count: lineCount(row.original) })}</div>,
       },
-      {
-        id: 'total',
-        accessorKey: 'total',
-        header: t('columns.total'),
-        cell: ({ row }) => <div className="font-medium">{formatPrice(row.original.total)}</div>,
-      },
+      ...(veCostos
+        ? ([
+            {
+              id: 'total',
+              accessorKey: 'total',
+              header: t('columns.total'),
+              cell: ({ row }) => <div className="font-medium">{formatPrice(row.original.total)}</div>,
+            },
+          ] satisfies ColumnDef<OrderListRow>[])
+        : []),
       {
         id: 'status',
         accessorKey: 'status',
@@ -526,7 +536,8 @@ export default function PurchaseOrdersPage() {
                     <Eye className="mr-2 h-4 w-4" />
                     {t('actions.details', { defaultValue: 'Detalles' })}
                   </DropdownMenuItem>
-                  <DropdownMenuItem
+                  {/* Duplicar y el PDF llevan los precios de compra. */}
+                  {veCostos && <DropdownMenuItem
                     onClick={e => {
                       e.stopPropagation()
                       handleDuplicate(po)
@@ -534,8 +545,8 @@ export default function PurchaseOrdersPage() {
                   >
                     <Copy className="mr-2 h-4 w-4" />
                     {t('actions.duplicate')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
+                  </DropdownMenuItem>}
+                  {veCostos && <DropdownMenuItem
                     onClick={e => {
                       e.stopPropagation()
                       void handleSaveAsPDF(po)
@@ -543,7 +554,7 @@ export default function PurchaseOrdersPage() {
                   >
                     <FileText className="mr-2 h-4 w-4" />
                     {t('actions.saveAsPDF')}
-                  </DropdownMenuItem>
+                  </DropdownMenuItem>}
                   <DropdownMenuItem
                     onClick={e => {
                       e.stopPropagation()
@@ -557,7 +568,7 @@ export default function PurchaseOrdersPage() {
                   {isSuperAdmin && (
                     <>
                       <DropdownMenuSeparator />
-                      {canEdit && (
+                      {veCostos && canEdit && (
                         <DropdownMenuItem
                           onClick={e => {
                             e.stopPropagation()
@@ -589,7 +600,7 @@ export default function PurchaseOrdersPage() {
         },
       },
     ],
-    [t, isSuperAdmin, handleDeleteClick, handleRowClick, handleDuplicate, handleEdit, handleSaveAsPDF, handleSaveAsCSV, zona],
+    [t, isSuperAdmin, handleDeleteClick, handleRowClick, handleDuplicate, handleEdit, handleSaveAsPDF, handleSaveAsCSV, zona, veCostos],
   )
 
   // Filter visible columns
@@ -610,7 +621,7 @@ export default function PurchaseOrdersPage() {
     <FeatureGate feature="INVENTORY_TRACKING">
       <div className="p-6 space-y-3">
         {/* Discovery banner for first-time admins — dismissable */}
-        <TourDiscoveryBanner
+        {veCostos && <TourDiscoveryBanner
           storageKey="inventory-purchase-orders"
           title={t('tourPurchaseOrder.discoveryBanner.title', {
             defaultValue: '🎓 ¿Cómo pedir mercancía a un proveedor?',
@@ -620,7 +631,7 @@ export default function PurchaseOrdersPage() {
           })}
           ctaLabel={t('tour.discoveryBanner.cta', { defaultValue: 'Ver tour guiado' })}
           onStart={startPurchaseOrderTour}
-        />
+        />}
 
         {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -629,14 +640,14 @@ export default function PurchaseOrdersPage() {
             <p className="text-muted-foreground">{t('subtitle')}</p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={startPurchaseOrderTour} className="gap-1.5">
+            {veCostos && <Button variant="outline" size="sm" onClick={startPurchaseOrderTour} className="gap-1.5">
               <HelpCircle className="h-4 w-4" />
               <span className="hidden sm:inline">{t('tourPurchaseOrder.launchButton', { defaultValue: '¿Cómo crear una orden?' })}</span>
-            </Button>
-            <Button onClick={handleCreateClick} data-tour="po-new-btn">
+            </Button>}
+            {veCostos && <Button onClick={handleCreateClick} data-tour="po-new-btn">
               <Plus className="mr-2 h-4 w-4" />
               {t('create')}
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -778,7 +789,7 @@ export default function PurchaseOrdersPage() {
           </FilterPill>
 
           {/* Total Range Filter */}
-          <FilterPill
+          {veCostos && <FilterPill
             label={t('columns.total')}
             activeValue={totalRange ? `$${totalRange.min || '0'} - $${totalRange.max || '∞'}` : undefined}
             isActive={totalRange !== null}
@@ -793,7 +804,7 @@ export default function PurchaseOrdersPage() {
               prefix="$"
               placeholder="0.00"
             />
-          </FilterPill>
+          </FilterPill>}
 
           {/* Status filter */}
           <FilterPill
@@ -943,9 +954,9 @@ export default function PurchaseOrdersPage() {
         </AlertDialog>
 
         {/* Fase 2 de la factura: las que llegaron SIN orden. */}
-        <FeatureGate feature="CFDI" sinToque>
+        {veCostos && <FeatureGate feature="CFDI" sinToque>
           <StandaloneInvoicesSection venueId={venue?.id ?? ''} />
-        </FeatureGate>
+        </FeatureGate>}
 
         {/* Purchase Order Wizard */}
         <PurchaseOrderWizard

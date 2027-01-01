@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -120,6 +120,90 @@ describe('BancosSpei (flujo real)', () => {
       idempotencyKey: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
     })
     expect(screen.getByText('hub.spei.successBody')).toBeInTheDocument()
+  })
+
+  // hz:866db0a4:D3: «1,200» se convertía en «1.200» y habría enviado $1.20.
+  it.each([
+    ['1,200', 1200, '$1,200.00'],
+    ['$1,200', 1200, '$1,200.00'],
+    ['1,200.50', 1200.5, '$1,200.50'],
+    ['150,50', 150.5, '$150.50'],
+  ])('🔴 el monto «%s» se revisa y se envía como %d', async (escrito, enviado, enPantalla) => {
+    const { financialConnectionAPI } = await import('@/services/financialConnection.service')
+    renderPage()
+    await fillValidForm()
+    fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: escrito } })
+    // Lo tecleado se queda como se escribió: nada lo cambia por otra cantidad.
+    expect(screen.getByLabelText('hub.spei.fields.amount')).toHaveValue(escrito)
+
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.review/ }))
+    expect(await screen.findByText(enPantalla)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.send$/ }))
+    await waitFor(() => expect(financialConnectionAPI.sendSpeiOut).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(financialConnectionAPI.sendSpeiOut).mock.calls[0][2]).toMatchObject({ amount: enviado })
+  })
+
+  // hz:866db0a4:D6: dos toques antes del siguiente pintado (0-60 ms) mandaban dos peticiones. Van en un solo `act` para que React no pinte
+  // el botón apagado entre uno y otro, que es lo que hacen dos `fireEvent.click` seguidos.
+  const dosToques = (boton: HTMLElement) =>
+    act(async () => {
+      boton.click()
+      boton.click()
+    })
+
+  it('🔴 dos toques en el mismo instante mandan un solo SPEI', async () => {
+    const { financialConnectionAPI } = await import('@/services/financialConnection.service')
+    renderPage()
+    await fillValidForm()
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.review/ }))
+
+    await dosToques(await screen.findByRole('button', { name: /hub\.spei\.send$/ }))
+
+    expect(await screen.findByText('hub.spei.successTitle')).toBeInTheDocument()
+    expect(financialConnectionAPI.sendSpeiOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('🔴 si el envío falla, el siguiente intento sí sale, con otra llave y una sola vez', async () => {
+    const { financialConnectionAPI } = await import('@/services/financialConnection.service')
+    vi.mocked(financialConnectionAPI.sendSpeiOut).mockRejectedValueOnce({ response: { data: { message: 'Saldo insuficiente' } } })
+    renderPage()
+    await fillValidForm()
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.review/ }))
+    await dosToques(await screen.findByRole('button', { name: /hub\.spei\.send$/ }))
+    expect(await screen.findByText('Saldo insuficiente')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.newSend/ }))
+    await fillValidForm()
+    fireEvent.click(screen.getByRole('button', { name: /hub\.spei\.review/ }))
+    await dosToques(await screen.findByRole('button', { name: /hub\.spei\.send$/ }))
+
+    expect(await screen.findByText('hub.spei.successTitle')).toBeInTheDocument()
+    const llaves = vi.mocked(financialConnectionAPI.sendSpeiOut).mock.calls.map(c => c[2].idempotencyKey)
+    expect(llaves).toHaveLength(2)
+    expect(new Set(llaves).size).toBe(2)
+  })
+
+  it('🔴 un monto que no se puede leer lo dice, no sólo apaga el botón', async () => {
+    renderPage()
+    await fillValidForm()
+    expect(screen.queryByText('hub.spei.amountUnreadable')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: '1 200' } })
+    expect(screen.getByText('hub.spei.amountUnreadable')).toBeInTheDocument()
+  })
+
+  it.each(['1,2,0', '12.50 2', '1.2.3', '$', '0', '0.001', '99.999'])('🔴 con el monto «%s» no se puede revisar el envío', async escrito => {
+    renderPage()
+    await fillValidForm()
+    fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: escrito } })
+    expect(screen.getByRole('button', { name: /hub\.spei\.review/ })).toBeDisabled()
+  })
+
+  it('en el monto no entran letras', async () => {
+    renderPage()
+    await fillValidForm()
+    fireEvent.change(screen.getByLabelText('hub.spei.fields.amount'), { target: { value: '1,200abc' } })
+    expect(screen.getByLabelText('hub.spei.fields.amount')).toHaveValue('1,200')
   })
 
   it('rechazo del proveedor (422 → axios error con message): muestra error honesto + hint de verificar movimientos', async () => {

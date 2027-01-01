@@ -48,7 +48,7 @@ export const PLAN_TIERS: PlanTierDef[] = [
     priceMonthly: 0,
     priceAnnual: 0,
     checkout: 'current',
-    featureKeys: ['pos', 'menuOrders', 'inventoryBasic', 'dailyReports', 'chatbotBeta', 'seats2'],
+    featureKeys: ['pos', 'menuOrders', 'inventoryBasic', 'dailyReports', 'seats2', 'multiVenueView'],
     includes: ['CHATBOT'], // AVAILABLE_BALANCE moved to PRO (founder: available balance = PRO)
   },
   {
@@ -112,7 +112,7 @@ export const PLAN_TIERS: PlanTierDef[] = [
     priceMonthly: 1699,
     priceAnnual: 16990,
     checkout: 'self_serve', // Premium purchasable — Stripe product seeded (plan_premium_*)
-    featureKeys: ['allPro', 'cfdi', 'premiumInventory', 'premiumTeam', 'delivery', 'premiumOffline', 'premiumMultiSupport'],
+    featureKeys: ['allPro', 'cfdi', 'premiumInventory', 'premiumTeam', 'delivery', 'premiumOffline'],
     // 'ADVANCED_ANALYTICS' removed 2026-07-01: dead pay-per-feature code (never gated anything).
     // 25-sep: se quitó el renglón «Analítica predictiva» de la tarjeta: no hay pantalla detrás.
     // Las líneas de la tarjeta son TEMAS; la lista completa sale de `includes` (PlanComparison).
@@ -125,6 +125,7 @@ export const PLAN_TIERS: PlanTierDef[] = [
       'AUTO_REORDER',
       'TRANSACTION_EXPORT',
       'MERCHANT_ROUTING_RULES', // Reglas condicionales de merchants en TPV (espejo de PREMIUM_ONLY_CODES backend)
+      // Uber Eats y DiDi se siguen anunciando aunque todavía no se conecten: se construyen después, no se quitan (founder, 30-dic-2026): hz:957077e6:D1.
       'DELIVERY_CHANNELS', // Canales de entrega (Uber Eats, Rappi, DiDi, etc.)
       'OFFLINE_LAN_HUB', // Hub LAN offline: los POS se coordinan por red local sin internet
       'SCALE_INTEGRATION', // Báscula USB-serial (espejo de PREMIUM_ONLY_CODES; faltaba aquí hasta el 25-sep)

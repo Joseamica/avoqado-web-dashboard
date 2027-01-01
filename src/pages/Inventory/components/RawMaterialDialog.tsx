@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,6 +22,7 @@ import { Loader2, Info, Package, DollarSign, BarChart3, FileText, Wand2, Sparkle
 import { ALL_UNIT_OPTIONS, RAW_MATERIAL_CATEGORY_OPTIONS } from '@/lib/inventory-constants'
 import { Currency } from '@/utils/currency'
 import { TapTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import type { IvaCompra } from '../PurchaseOrders/impuestoDeLaOrden'
 
 // D8 (hz:b269897f:D8): el orden en que se ofrece el IVA de compra; el 16 % es el de fábrica (también el de un SERVIDOR viejo).
@@ -123,6 +125,7 @@ const precioTecleado = (texto: string): number | 'vacio' | 'invalido' => {
 }
 
 export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: RawMaterialDialogProps) {
+  const veCostos = useVerCostos()
   const { t } = useTranslation('inventory')
   const { t: _tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
@@ -367,7 +370,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
     permisoDeEstaApertura.current = { sesion: aperturaDePermiso, puede: false }
   // Codex r14: volver a elegir uno que ya tenía tarifa no es editar precios (no manda nada).
   const yaEditoPrecios = Object.keys(tecleados).length > 0 || [...agregados.current].some(v => !vistos[v])
-  if (can('inventory:create')) permisoDeEstaApertura.current.puede = true
+  if (can('inventory:create') && veCostos) permisoDeEstaApertura.current.puede = true
   else if (!yaEditoPrecios) permisoDeEstaApertura.current.puede = false
   const puedePonerPrecio = permisoDeEstaApertura.current.puede
   // D2 (founder: «A», 12-dic): el precio de un proveedor sólo cambia si el DUEÑO lo escribe. Uno que ya tiene tarifa enseña la suya,
@@ -748,6 +751,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
       }
       contentClassName="bg-muted/30"
     >
+      <NoCerrarMientras guarda={guardandoEsta} sePuedeSalir />
       <form onSubmit={handleSubmit(onSubmit)} className="max-w-4xl mx-auto p-6 space-y-8">
         {/* Basic Information Section */}
         <section className="bg-card rounded-2xl border border-border/50 p-6">
@@ -860,7 +864,8 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
           <p className="text-xs text-muted-foreground mt-2">{t('rawMaterials.fields.suppliersHint')}</p>
           {/* D2: el precio de compra de CADA proveedor (el que usa el reorden automático), por unidad del insumo. Guardarlo pide el permiso
               de crear en inventario, como la ruta del SERVIDOR: sin él se ve y no se edita (Codex r1 #12). */}
-          {selectedSuppliers.length > 0 && (
+          {!veCostos && <p className="text-xs text-muted-foreground mt-1">{t('costosOcultos.proveedores')}</p>}
+          {veCostos && selectedSuppliers.length > 0 && (
             <div className="mt-4 space-y-3" data-tour="ingredient-dialog-supplier-prices">
               {selectedSuppliers.map(({ value: proveedor, label }) => {
                 const texto = textoDelPrecio(proveedor)
@@ -1026,10 +1031,10 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
 
         {/* Cost Section */}
         <section className="bg-card rounded-2xl border border-border/50 p-6">
-          <SectionHeader icon={DollarSign} title={t('rawMaterials.costCalculator.sectionTitle')} />
+          <SectionHeader icon={DollarSign} title={t(veCostos ? 'rawMaterials.costCalculator.sectionTitle' : 'rawMaterials.ivaCompra.label')} />
 
           {/* Cost calculator — guided steps (hidden in manual mode) */}
-          {PURCHASE_UNIT_OPTIONS[selectedUnit] && !manualCostMode && (
+          {veCostos && PURCHASE_UNIT_OPTIONS[selectedUnit] && !manualCostMode && (
             <div className="p-5 rounded-xl border border-border/50 bg-muted/30 space-y-4">
               <p className="text-xs text-muted-foreground">{t('rawMaterials.costCalculator.hint')}</p>
               <div className="grid grid-cols-[1fr_1fr_auto] gap-4 items-end">
@@ -1102,7 +1107,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
           )}
 
           {/* Cost Per Unit */}
-          {(() => {
+          {veCostos && (() => {
             const calculatorActive = calculadora !== null
             const aplicado = typeof calculadora === 'number'
             const unitAbbr = selectedUnit ? t(`units.${selectedUnit}_abbr`, { defaultValue: selectedUnit?.toLowerCase() }) : ''
@@ -1202,7 +1207,7 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
           })()}
 
           {/* «Lo hacemos aquí» (hz:ddfcd1d0:D4): la pieza que preparan ellos y va dentro de otra receta */}
-          <div className="mt-5 flex items-start gap-3 rounded-lg border border-input p-4" data-tour="ingredient-dialog-produced-in-house">
+          {veCostos && <div className="mt-5 flex items-start gap-3 rounded-lg border border-input p-4" data-tour="ingredient-dialog-produced-in-house">
             <Checkbox
               id="producedInHouse"
               checked={producedInHouse}
@@ -1215,11 +1220,11 @@ export function RawMaterialDialog({ open, onOpenChange, mode, rawMaterial }: Raw
               </Label>
               <p className="text-xs text-muted-foreground mt-0.5">{t('rawMaterials.fieldHelp.producedInHouse')}</p>
             </div>
-          </div>
+          </div>}
 
           {/* «IVA de compra» (D8): con él la orden de compra estima el IVA de cada renglón; el real es el de la factura */}
           <div className="mt-5" data-tour="ingredient-dialog-iva-compra">
-            <FieldLabel htmlFor="ivaCompra" label={t('rawMaterials.ivaCompra.label')} />
+            {veCostos && <FieldLabel htmlFor="ivaCompra" label={t('rawMaterials.ivaCompra.label')} />}
             <SearchableSelect
               options={ivaCompraOptions}
               value={ivaCompra}

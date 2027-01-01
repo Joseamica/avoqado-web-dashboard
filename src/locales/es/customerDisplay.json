@@ -97,7 +97,6 @@
       "espera": "En espera",
       "carrito": "Carrito",
       "propina": "Propina",
-      "calificar": "Calificar",
       "gracias": "Gracias"
     },
     "defaultWelcome": "Bienvenido",
@@ -110,7 +109,6 @@
     "tipQuestion": "¿Quieres dejar propina?",
     "noTip": "Sin propina",
     "reviewQuestion": "¿Cómo te atendimos?",
-    "reviewSend": "Enviar",
     "paid": "Pagaste {{amount}}",
     "receiptQr": "Escanea tu ticket",
     "stepsUnknown": "No pudimos leer los pasos del cobro de este dispositivo: la vista previa usa los de siempre."
@@ -173,7 +171,7 @@
     "readOnly": "Sólo puedes ver estos ajustes.",
     "loadError": "No pudimos cargar los pasos del cobro.",
     "tip": "Pedir propina",
-    "review": "Calificar con estrellas",
+    "review": "Calificar con estrellas, ya pagado",
     "receipt": "Ofrecer ticket",
     "receiptNeedsUpdate": "Actualiza la app de este dispositivo para que este ajuste tenga efecto.",
     "tipRemove": "Quitar {{percent}} %",

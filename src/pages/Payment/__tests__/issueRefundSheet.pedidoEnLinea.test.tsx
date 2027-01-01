@@ -44,7 +44,7 @@ async function reembolsar(orderHref?: string) {
   )
   await user.type(screen.getByRole('textbox'), '500')
   await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
-  await user.click(screen.getByRole('button', { name: 'Reembolsar' }))
+  await user.click(screen.getByRole('button', { name: /^Reembolsar \$/ }))
   await waitFor(() => expect(toast).toHaveBeenCalled())
   return toast.mock.calls[0][0]
 }

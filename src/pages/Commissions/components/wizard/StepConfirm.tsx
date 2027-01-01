@@ -1,14 +1,13 @@
 import { useTranslation } from 'react-i18next'
-import { TrendingUp, Calculator, DollarSign, Percent, Calendar, ChevronDown, Clock, ArrowUpNarrowWide } from 'lucide-react'
+import { TrendingUp, Calculator, DollarSign, Percent, Calendar, ChevronDown, ArrowUpNarrowWide } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import type { WizardData } from './CreateCommissionWizard'
-import type { TierPeriod } from '@/types/commission'
-import { ofreceNiveles, ofreceTasasPorRol } from '../../tasaDelEsquema'
+import type { ThresholdType } from '@/types/commission'
+import { enPorcentaje, ofreceNiveles, ofreceTasasPorRol } from '../../tasaDelEsquema'
 
 interface StepConfirmProps {
 	data: WizardData
@@ -52,7 +51,10 @@ export default function StepConfirm({
 	const isFixed = data.calcType === 'FIXED'
 	// En un fijo no hay niveles (son porcentajes): aunque se hayan prendido antes de elegir «Monto fijo», no se guardan ni se presentan.
 	const conNiveles = ofreceNiveles(data.calcType) && data.tiersEnabled
-	let exampleCommission = isFixed ? data.fixedAmount : exampleSale * data.defaultRate
+	// Con niveles, la tasa con la que empieza la persona: la del nivel que arranca en $0; si ninguno arranca ahí, la base.
+	const desdeCero = conNiveles ? data.tiers.find(tier => tier.minThresholdType !== 'STAFF_GOAL' && !tier.minThreshold) : undefined
+	const exampleRate = desdeCero?.rate ?? data.defaultRate
+	let exampleCommission = isFixed ? data.fixedAmount : exampleSale * exampleRate
 	if (data.limitsEnabled && !isFixed) {
 		if (data.minAmount !== null && exampleCommission < data.minAmount) {
 			exampleCommission = data.minAmount
@@ -61,6 +63,9 @@ export default function StepConfirm({
 			exampleCommission = data.maxAmount
 		}
 	}
+
+	const limite = (monto: number | null | undefined, tipo?: ThresholdType) =>
+		tipo === 'STAFF_GOAL' ? t('wizard.advanced.tiers.boundaryGoal') : monto == null ? '∞' : formatCurrency(monto)
 
 	// Get commission type display
 	const getCommissionTypeDisplay = () => {
@@ -151,7 +156,7 @@ export default function StepConfirm({
 											{['🥉', '🥈', '🥇', '💎', '👑'][index] || '•'} {tier.name}
 										</span>
 										<span>
-											{formatCurrency(tier.minThreshold)} - {tier.maxThreshold ? formatCurrency(tier.maxThreshold) : '∞'} → {(tier.rate * 100).toFixed(0)}%
+											{limite(tier.minThreshold, tier.minThresholdType)} - {limite(tier.maxThreshold, tier.maxThresholdType)} → {enPorcentaje(tier.rate)}%
 										</span>
 									</div>
 								))}
@@ -181,7 +186,7 @@ export default function StepConfirm({
 										<span className="text-xs text-muted-foreground block">
 											{getRoleDisplayName(role)}
 										</span>
-										<span className="text-sm font-medium">{(rate * 100).toFixed(1)}%</span>
+										<span className="text-sm font-medium">{enPorcentaje(rate)}%</span>
 									</div>
 								))}
 							</div>
@@ -248,30 +253,6 @@ export default function StepConfirm({
 						</div>
 					</Collapsible>
 
-					{/* Aggregation Period - How often to group commissions for payroll */}
-					<div className="flex items-center justify-between py-2 border-b border-border/30">
-						<div className="flex items-center gap-2">
-							<Clock className="w-4 h-4 text-muted-foreground" />
-							<div>
-								<span className="text-sm text-muted-foreground">{t('wizard.step3.aggregationPeriod')}</span>
-								<p className="text-xs text-muted-foreground">{t('wizard.step3.aggregationPeriodHint')}</p>
-							</div>
-						</div>
-						<Select
-							value={data.aggregationPeriod}
-							onValueChange={(value) => updateData({ aggregationPeriod: value as TierPeriod })}
-						>
-							<SelectTrigger className="w-[140px] h-9">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="WEEKLY">{t('wizard.step3.periodOptions.WEEKLY')}</SelectItem>
-								<SelectItem value="BIWEEKLY">{t('wizard.step3.periodOptions.BIWEEKLY')}</SelectItem>
-								<SelectItem value="MONTHLY">{t('wizard.step3.periodOptions.MONTHLY')}</SelectItem>
-							</SelectContent>
-						</Select>
-					</div>
-
 					{/* Priority - Which config takes precedence when multiple exist */}
 					<div className="flex items-center justify-between py-2">
 						<div className="flex items-center gap-2">
@@ -310,7 +291,7 @@ export default function StepConfirm({
 						<span>
 							{isFixed
 								? t('wizard.step3.commissionFixed')
-								: t('wizard.step3.commissionAmount', { rate: (data.defaultRate * 100).toFixed(0) })
+								: t('wizard.step3.commissionAmount', { rate: enPorcentaje(exampleRate) })
 							}
 						</span>
 						<span className="font-medium">{formatCurrency(exampleCommission)}</span>

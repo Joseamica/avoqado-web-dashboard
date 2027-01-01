@@ -10,6 +10,7 @@ import { ItemsCell } from '@/components/multiple-cell-values'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
+import { PermissionGate } from '@/components/PermissionGate'
 import { getMenus } from '@/services/menu.service'
 import { MenuWizardDialog } from './components/MenuWizardDialog'
 import { useMenuMakerHeader } from '../MenuMakerLayout'
@@ -55,9 +56,11 @@ export default function Menus() {
               <Link to={`${fullBasePath}/devices?tab=menus`}>{t('menus.dondeSeUsa.enQueAparatos')}</Link>
             </Button>
           )}
-          <Button onClick={() => setWizardOpen(true)} className="flex items-center space-x-2">
-            <span>{t('menus.newMenu')}</span>
-          </Button>
+          <PermissionGate permission="menu:create">
+            <Button onClick={() => setWizardOpen(true)} className="flex items-center space-x-2">
+              <span>{t('menus.newMenu')}</span>
+            </Button>
+          </PermissionGate>
         </div>
       ),
     })

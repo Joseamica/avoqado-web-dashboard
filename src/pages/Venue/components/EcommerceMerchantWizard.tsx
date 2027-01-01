@@ -32,6 +32,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import {
   ecommerceMerchantAPI,
@@ -664,11 +665,20 @@ function ResumeView({ merchant, venueId }: { merchant: EcommerceMerchant; venueI
   if (status === 'COMPLETED') {
     return (
       <div className="mx-auto max-w-2xl space-y-6">
-        <Alert className="border-emerald-500/40 bg-emerald-500/5">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-          <AlertTitle className="text-emerald-700 dark:text-emerald-300">{t('wizard.resume.completedTitle')}</AlertTitle>
-          <AlertDescription className="text-sm">{t('wizard.resume.completedDesc')}</AlertDescription>
-        </Alert>
+        {/* hz:5889992b:D1: con el alta completa pero desactivado, «Puedes recibir pagos» sería falso. */}
+        {merchant.active === false ? (
+          <Alert>
+            <Info className="h-5 w-5" />
+            <AlertTitle>{t('wizard.resume.inactiveTitle')}</AlertTitle>
+            <AlertDescription className="text-sm">{t('wizard.resume.inactiveDesc')}</AlertDescription>
+          </Alert>
+        ) : (
+          <Alert className="border-emerald-500/40 bg-emerald-500/5">
+            <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <AlertTitle className="text-emerald-700 dark:text-emerald-300">{t('wizard.resume.completedTitle')}</AlertTitle>
+            <AlertDescription className="text-sm">{t('wizard.resume.completedDesc')}</AlertDescription>
+          </Alert>
+        )}
 
         {/* Local info editor — channelName / contactEmail / website. The rest
             of the merchant's fiscal info lives in Stripe and is edited there. */}
@@ -1232,6 +1242,7 @@ export function EcommerceMerchantWizard({ open, onClose, venueId, merchant }: Pr
 
   return (
     <FullScreenModal open={open} onClose={onClose} title={title} actions={renderHeaderAction()} contentClassName="bg-muted/30">
+      <NoCerrarMientras guarda={createMutation.isPending || updateMutation.isPending || stripeOnboardMutation.isPending} />
       <div className="px-4 py-8 md:px-8">{renderBody()}</div>
     </FullScreenModal>
   )

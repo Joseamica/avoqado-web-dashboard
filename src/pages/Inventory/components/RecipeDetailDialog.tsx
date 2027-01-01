@@ -18,6 +18,7 @@ import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -97,6 +98,7 @@ function fmtRelative(iso?: string) {
 }
 
 export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: RecipeDetailDialogProps) {
+  const veCostos = useVerCostos()
   const { getShortLabel } = useUnitTranslation()
   const { fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
@@ -188,7 +190,7 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
             <span className="truncate">{product.name}</span>
           </DialogTitle>
           <DialogDescription className="sr-only">
-            Detalle de la receta de {product.name}: capacidad de producción, ingredientes, costos y notas.
+            Detalle de la receta de {product.name}: capacidad de producción, ingredientes{veCostos && ', costos'} y notas.
           </DialogDescription>
           <div className="flex items-center gap-2 flex-wrap pl-7">
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -232,7 +234,9 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                 <div>
                   <h3 className="font-medium">Este producto no tiene receta configurada</h3>
                   <p className="text-sm text-muted-foreground mt-1 max-w-md">
-                    Agrega una receta para rastrear costos por porción, descontar inventario automáticamente y obtener métricas de margen.
+                    {veCostos
+                      ? 'Agrega una receta para rastrear costos por porción, descontar inventario automáticamente y obtener métricas de margen.'
+                      : 'Agrega una receta para descontar inventario automáticamente.'}
                   </p>
                 </div>
               </div>
@@ -333,10 +337,10 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                 )}
 
                 {/* KPI strip */}
-                <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <section className={`grid grid-cols-2 gap-3 ${veCostos ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
                   <Stat
-                    label="Costo total"
-                    value={Currency(totalCost)}
+                    label={veCostos ? 'Costo total' : 'Ingredientes'}
+                    value={veCostos ? Currency(totalCost) : recipe.lines.length.toString()}
                     hint={`${recipe.lines.length} ingrediente${recipe.lines.length === 1 ? '' : 's'}`}
                     hintIcon={<Layers className="h-3 w-3" />}
                   />
@@ -346,7 +350,7 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                     hint={portionYield === 1 ? 'una porción' : `${portionYield} porciones`}
                     hintIcon={<Utensils className="h-3 w-3" />}
                   />
-                  <Stat
+                  {veCostos && <Stat
                     label="Costo por porción"
                     value={Currency(costPerPortion)}
                     hint={
@@ -356,7 +360,7 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                     }
                     hintIcon={<Percent className="h-3 w-3" />}
                     highlight={margin < 30 && product.price > 0 ? 'warning' : undefined}
-                  />
+                  />}
                   <Stat
                     label="Tiempo total"
                     value={totalTime > 0 ? `${totalTime} min` : '—'}
@@ -392,7 +396,7 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                               </TapTooltip>
                             </TooltipProvider>
                           </th>
-                          <th className="text-right px-3 pb-2 font-medium border-b border-border/40">Costo / porción</th>
+                          {veCostos && <th className="text-right px-3 pb-2 font-medium border-b border-border/40">Costo / porción</th>}
                           {showTypeColumn && (
                             <th className="text-center px-3 pb-2 font-medium border-b border-border/40">Tipo</th>
                           )}
@@ -513,7 +517,7 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                                     </div>
                                   )}
                                 </td>
-                                <td className={`px-3 py-2.5 text-right tabular-nums ${cellBorder}`}>{Currency(line.costPerServing)}</td>
+                                {veCostos && <td className={`px-3 py-2.5 text-right tabular-nums ${cellBorder}`}>{Currency(line.costPerServing)}</td>}
                                 {showTypeColumn && (
                                   <td className={`px-3 py-2.5 text-center ${cellBorder}`}>
                                     <div className="flex flex-col items-center gap-1">
@@ -552,7 +556,7 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                             )
                           })}
                       </tbody>
-                      <tfoot>
+                      {veCostos && <tfoot>
                         <tr>
                           <td
                             colSpan={3}
@@ -566,7 +570,7 @@ export function RecipeDetailDialog({ open, onOpenChange, product, onEdit }: Reci
                           </td>
                           {showTypeColumn && <td className="border-t border-border/40" />}
                         </tr>
-                      </tfoot>
+                      </tfoot>}
                     </table>
                   </div>
 

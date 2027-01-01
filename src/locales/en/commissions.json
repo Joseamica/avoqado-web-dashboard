@@ -76,7 +76,7 @@
       "title": "Name & Validity",
       "pending": "Set a name",
       "label": "Configuration name",
-      "placeholder": "E.g.: Waiter Commission",
+      "placeholder": "E.g.: Sales commission",
       "validitySection": "Validity period",
       "from": "From",
       "to": "Until",
@@ -105,6 +105,7 @@
       "excluded": "Excluded",
       "exclude": "Exclude",
       "addException": "Add exception",
+      "emptyRateHint": "If you leave their percentage empty, they get this commission’s regular rate.",
       "addStaff": "Add staff member",
       "searchPlaceholder": "Search staff...",
       "noResults": "No staff found",
@@ -124,24 +125,11 @@
     "categories": {
       "title": "Categories",
       "allCategories": "All categories",
-      "selectedCount": "{{count}} categories",
-      "noneSelected": "No categories selected",
+      "selectedCount_one": "{{count}} category",
+      "selectedCount_other": "{{count}} categories",
+      "noneSelected": "Choose at least one category",
       "filterLabel": "Filter by categories",
       "filterDesc": "Only calculate commission on sales from specific categories"
-    },
-    "period": {
-      "title": "Summary Period",
-      "description": "How often are commissions grouped for payroll?",
-      "options": {
-        "WEEKLY": "Weekly",
-        "BIWEEKLY": "Biweekly",
-        "MONTHLY": "Monthly"
-      },
-      "hints": {
-        "WEEKLY": "Resets every Monday. Ideal for weekly payroll.",
-        "BIWEEKLY": "Resets every two weeks. Common in many regions.",
-        "MONTHLY": "Resets on the 1st. Aligned with monthly payroll."
-      }
     },
     "tiers": {
       "title": "Tiered Commission",
@@ -194,7 +182,8 @@
     "fieldLocked": "Field locked",
     "locked": {
       "title": "It already has calculated commissions",
-      "desc": "To change the rate, the type or who gets paid, deactivate this scheme and create a new one: the {{count}} commissions it already calculated don't change. Everything else can be edited here."
+      "desc_one": "To change the rate, the type or who gets paid, deactivate this scheme and create a new one: the commission it already calculated doesn't change. Everything else can be edited here.",
+      "desc_other": "To change the rate, the type or who gets paid, deactivate this scheme and create a new one: the {{count}} commissions it already calculated don't change. Everything else can be edited here."
     },
     "lockedChange": "This scheme already has calculated commissions and {{campo}} can't be changed. Deactivate it and create a new one with the change.",
     "lockedFields": {
@@ -210,11 +199,16 @@
     "reactivate": "Reactivate",
     "reactivateTitle": "Reactivate “{{name}}”?",
     "reactivateDesc": "It calculates commissions again from now on.",
+    "reactivateExpired": "Its dates have passed: even if you reactivate it, it won't pay until you change its end date in “Edit Configuration”.",
+    "reactivateScheduled": "It hasn't started yet: it calculates commissions starting {{fecha}}.",
     "reactivateConfirm": "Reactivate",
     "reactivated": "“{{name}}” calculates commissions again",
+    "reactivatedExpired": "“{{name}}” was reactivated but is still expired: change its end date so it pays",
+    "reactivatedScheduled": "“{{name}}” was reactivated: it calculates commissions starting {{fecha}}",
     "reactivateReplacedBy": "This scheme was replaced by “{{otro}}”.",
     "reactivateNoOverlap": "It doesn't share categories with any active scheme.",
     "overlap": {
+      "from": "Starting {{fecha}}:",
       "categories": "“{{a}}” and “{{b}}” share {{categorias}}: only “{{paga}}” pays, the one with the higher priority.",
       "categoriesTie": "“{{a}}” and “{{b}}” share {{categorias}} and have the same priority ({{prioridad}}): raise the priority of the one that should pay.",
       "general": "“{{a}}” and “{{b}}” are general (all categories): only “{{paga}}” pays, the one with the higher priority.",
@@ -270,13 +264,20 @@
     "active": "Active",
     "activeDescription": "Enable or disable this configuration",
     "inactive": "Inactive",
+    "expired": "Expired",
+    "startsOn": "Starts {{fecha}}",
     "noConfigs": "No commission configurations",
     "noConfigsDescription": "Create your first configuration to start calculating commissions",
     "viewDetails": "View Details",
+    "otraCategoria": "Another category",
+    "otraPersona": "Someone else in the business",
+    "otrasCategorias_one": "And {{count}} more that isn't in this location's list",
+    "otrasCategorias_other": "And {{count}} more that aren't in this location's list",
     "staffScope": {
       "title": "Who does it apply to?",
       "all": "The whole team",
       "allDesc": "The whole team earns this commission. To exclude someone or give them a special rate, use the exceptions on the scheme's page.",
+      "allDescNegocio": "The whole team earns this commission.",
       "chosen": "Only chosen people",
       "chosenDesc": "Only the people you choose earn this commission.",
       "remove": "Remove {{name}}",
@@ -305,6 +306,9 @@
     "PROCESSOR_DESC": "Who processed the payment at the terminal"
   },
   "tiers": {
+    "createDescription": "Set where it starts and what rate it pays.",
+    "editDescription": "Changes apply to sales from now on.",
+    "sameForAll": "Every level in a commission is measured the same way, so type and period can no longer be changed.",
     "title": "Tiers",
     "subtitle": "Progressive rates based on performance",
     "create": "Add Tier",
@@ -333,7 +337,7 @@
   "tierPeriods": {
     "DAILY": "Daily",
     "WEEKLY": "Weekly",
-    "BIWEEKLY": "Biweekly",
+    "BIWEEKLY": "Twice a month",
     "MONTHLY": "Monthly",
     "QUARTERLY": "Quarterly",
     "YEARLY": "Yearly"
@@ -528,6 +532,8 @@
     "saveError": "Error saving configuration",
     "createError": "Error creating",
     "notCreated": "The scheme wasn't created: nothing was saved",
+    "uncertainTitle": "We don’t know whether it was saved",
+    "uncertain": "Try again: if it was already saved, it won’t be duplicated.",
     "updateError": "Error updating",
     "deleteError": "Error deleting",
     "approveError": "Error approving",
@@ -589,14 +595,14 @@
     "step1": {
       "title": "Who receives this commission?",
       "subtitle": "Select who earns the commission when a sale is closed",
-      "optionServer": "Who served the table",
-      "optionServerDesc": "The waiter or employee who took the order and served the customer during their visit.",
+      "optionServer": "Who served",
+      "optionServerDesc": "The employee who served the customer during their visit.",
       "optionServerRecommended": "Most common",
       "optionProcessor": "Who charged",
       "optionProcessorDesc": "The employee who processed the payment at the terminal. Useful if you have a dedicated cashier.",
       "helpTitle": "What's the difference?",
       "helpSame": "If the same employee serves AND charges → Either option works the same.",
-      "helpDifferent": "If you have a dedicated cashier → \"Who charged\" gives the commission to the cashier, not the waiter."
+      "helpDifferent": "If you have a dedicated cashier → \"Who charged\" gives the commission to the cashier, not to whoever served."
     },
     "step2": {
       "title": "How much is the commission?",
@@ -606,10 +612,10 @@
       "perTransaction": "per transaction",
       "fixedAmountRange": "The fixed amount must be more than $0 and up to $999,999.99.",
       "fixedLabel": "Fixed amount",
-      "exampleTitle": "Example with a sale of {amount}:",
+      "exampleTitle": "Example with a sale of {{amount}}:",
       "exampleSale": "Sale:",
       "exampleCommission": "Commission:",
-      "exampleResult": "The employee would earn {commission} in commission for this sale",
+      "exampleResult": "The employee would earn {{commission}} in commission for this sale",
       "advanced": "Advanced Configuration",
       "advancedDesc": "For businesses with more complex rules",
       "calculationBase": "Calculation base",
@@ -625,7 +631,7 @@
       "commissionBase": "Commission base",
       "commissionBaseNet": "What was actually charged",
       "commissionBaseList": "List price",
-      "commissionBaseNetHint": "Recommended. Commission is calculated on what the customer actually paid: discounts and promotions lower it. Tips never count.",
+      "commissionBaseNetHint": "Recommended. Commission is calculated on what the customer actually paid: discounts and promotions lower it. Tips only count if you turn on “Include tips”.",
       "commissionBaseListHint": "Commission is calculated on the catalog price even if the business charged less: discounts and promotions do NOT lower it.",
       "commissionBaseAction": "Calculate on the list price",
       "commissionBaseNowNet": "Now: what was actually charged",
@@ -637,20 +643,22 @@
       "noCategories": "No categories available",
       "goalTier": "Goal as tier",
       "goalTierDescription": "Change rate when the staff member exceeds their monthly goal",
+      "goalTierWhich": "Only a “Monthly”, “By amount” goal counts (Goals tab). Anyone without their own has to reach the whole location's goal, if there is one.",
       "baseRate": "Base rate",
       "bonusRate": "Rate when exceeded",
       "attendanceLinked": "Attendance affects commission",
       "attendanceLinkedHint": "A day with a late arrival (beyond the venue grace) loses a percentage of its commissions. With no schedule assigned or the time clock off, nothing happens.",
+      "attendanceLawNotice": "Mexico's Federal Labor Law forbids fining workers (art. 107) and counts commissions as part of their salary (art. 84). Before using this with employees, check with your accountant or lawyer.",
       "attendancePenalty": "Late-arrival penalty"
     },
     "step3": {
       "title": "Almost done! Name this configuration",
-      "namePlaceholder": "Waiter Commission",
+      "namePlaceholder": "Sales commission",
       "nameHint": "A name to help you identify it later",
       "summaryTitle": "Configuration summary",
       "recipient": "Recipient",
       "commission": "Commission",
-      "typeTiered": "Tiered ({period})",
+      "typeTiered": "Tiered ({{period}})",
       "perSale": "per sale",
       "perSaleFixed": "per transaction",
       "commissionFixed": "Fixed commission:",
@@ -663,23 +671,16 @@
       "validityCustom": "Custom end date",
       "validityDesc": "Define when this configuration will expire",
       "validityValue": "From today, no end date",
-      "validityCustomFrom": "From {from}, no end date",
-      "validityCustomRange": "{from} - {to}",
+      "validityCustomFrom": "From {{from}}, no end date",
+      "validityCustomRange": "{{from}} - {{to}}",
       "effectiveFrom": "Start date",
       "effectiveTo": "End date",
       "effectiveToHint": "Leave empty for no end date",
       "noEndDate": "No end date",
-      "exampleTitle": "Example with sale of {amount}:",
+      "exampleTitle": "Example with sale of {{amount}}:",
       "subtotal": "Sale subtotal:",
-      "commissionAmount": "Commission ({rate}%):",
-      "resultText": "The waiter who served would earn {amount} in commission",
-      "aggregationPeriod": "Summary period",
-      "aggregationPeriodHint": "How often to group commissions for payroll",
-      "periodOptions": {
-        "WEEKLY": "Weekly",
-        "BIWEEKLY": "Biweekly",
-        "MONTHLY": "Monthly"
-      },
+      "commissionAmount": "Commission ({{rate}}%):",
+      "resultText": "The employee would earn {{amount}} in commission for this sale",
       "priority": "Priority",
       "priorityHint": "Higher number = applied first when multiple configs exist"
     },
@@ -693,7 +694,7 @@
         "period": "Evaluation period",
         "periodOptions": {
           "WEEKLY": "Weekly",
-          "BIWEEKLY": "Biweekly",
+          "BIWEEKLY": "Twice a month",
           "MONTHLY": "Monthly"
         },
         "levels": "Levels",
@@ -706,11 +707,13 @@
         "boundaryFixed": "Fixed amount",
         "boundaryGoal": "Employee goal",
         "boundaryGoalShort": "Goal",
+        "goalHint": "“Employee goal” is their “{{periodo}}”, “{{tipo}}” goal (Goals tab). Anyone without one doesn't move up to the next tier.",
+        "goalHintNoPeriod": "There are no goals with the “{{periodo}}” period: nobody would move up to the next tier. Choose Weekly or Monthly.",
         "useGoalBoundary": "Switch to employee goal",
         "useFixedBoundary": "Switch to fixed amount",
         "totalCommission": "Total commission",
         "exampleTitle": "Example:",
-        "exampleText": "If {name} sells {amount} this month:",
+        "exampleText": "If {{name}} sells {{amount}} this month:",
         "tooltip": {
           "title": "Tiered commission",
           "desc": "Motivate your team to sell more. The more they sell, the higher their percentage.",
@@ -749,8 +752,8 @@
         "min": "Minimum",
         "max": "Maximum",
         "limitApplied": "Limit applied:",
-        "exampleTitle": "Example with maximum {max}:",
-        "exampleText": "Sale of {sale} × {rate}% = {calculated} → Receives {actual} (limit)",
+        "exampleTitle": "Example with maximum {{max}}:",
+        "exampleText": "Sale of {{sale}} × {{rate}}% = {{calculated}} → Receives {{actual}} (limit)",
         "tooltip": {
           "title": "Limits",
           "minExplain": "Minimum: Guarantees minimum commission per order. E.g.: Min $5, even though 3% of $100 = $3, the employee receives $5",
@@ -781,7 +784,9 @@
         "tiersEnabled": "Tiered commission enabled",
         "roleRatesDisabled": "\"Role rates\" was disabled because both options cannot be active at the same time.",
         "roleRatesEnabled": "Role rates enabled",
-        "tiersDisabled": "\"Tiered commission\" was disabled because both options cannot be active at the same time."
+        "tiersDisabled": "\"Tiered commission\" was disabled because both options cannot be active at the same time.",
+        "goalTierEnabled": "Goal as tier enabled",
+        "goalTierDisabled": "\"Goal as tier\" was disabled because both options cannot be active at the same time."
       }
     },
     "buttons": {
@@ -798,8 +803,8 @@
       "min": "Minimum",
       "max": "Maximum",
       "limitApplied": "Limit applied:",
-      "exampleTitle": "Example with maximum {max}:",
-      "exampleText": "Sale of {sale} × {rate}% = {calculated} → Receives {actual} (limit)",
+      "exampleTitle": "Example with maximum {{max}}:",
+      "exampleText": "Sale of {{sale}} × {{rate}}% = {{calculated}} → Receives {{actual}} (limit)",
       "tooltip": {
         "title": "Limits",
         "minExplain": "Minimum: Guarantees minimum commission per order. E.g.: Min $5, even though 3% of $100 = $3, the employee receives $5",
@@ -808,49 +813,28 @@
     }
   },
   "orgConfig": {
+    "ficha": {
+      "aviso": "It belongs to the whole business: locations without their own commission in effect use it.",
+      "cambia": "What you change here changes in all of them.",
+      "soloVer": "You can only view it: the owner or whoever manages the organization changes it.",
+      "niveles": "The tiers of a business-wide commission can't be changed here. To use others, create a new one in your organization settings, under “Commissions”, and deactivate this one."
+    },
     "title": "Organization Configuration",
-    "description": "Default configurations inherited by all stores without custom configuration",
+    "description": "Default configurations inherited by all locations without custom configuration in effect. In tiered commissions, each location only counts what is sold there.",
     "source": {
-      "venue": "Store",
+      "venue": "Location",
       "organization": "Organization"
     },
     "inherited": "Inherited from organization",
     "custom": "Custom configuration",
     "customize": "Customize",
     "revertToOrg": "Revert to organization",
-    "revertConfirm": "Delete the custom configuration? The store will inherit the organization configuration.",
+    "revertConfirm": "Delete the custom configuration? The location will inherit the organization configuration.",
     "empty": "No organization configurations",
-    "emptyDescription": "Organization configurations serve as default values for all stores",
+    "emptyDescription": "Organization configurations serve as default values for all locations",
     "createSuccess": "Organization configuration created",
     "updateSuccess": "Organization configuration updated",
     "deleteSuccess": "Organization configuration deleted",
     "error": "Error saving organization configuration"
-  },
-  "orgPayout": {
-    "title": "Organization Payout Configuration",
-    "description": "Default payout rules for all stores",
-    "aggregationPeriod": "Aggregation Period",
-    "requireApproval": "Require Approval",
-    "paymentMethods": "Payment Methods",
-    "periods": {
-      "WEEKLY": "Weekly",
-      "BIWEEKLY": "Biweekly",
-      "MONTHLY": "Monthly",
-      "QUARTERLY": "Quarterly"
-    },
-    "methods": {
-      "CASH": "Cash",
-      "BANK_TRANSFER": "Bank Transfer"
-    },
-    "save": "Save Configuration",
-    "saveSuccess": "Payout configuration saved",
-    "deleteSuccess": "Payout configuration deleted",
-    "error": "Error saving payout configuration",
-    "empty": "No payout configuration",
-    "emptyDescription": "Configure default payout rules for the organization",
-    "source": {
-      "venue": "Store",
-      "organization": "Organization"
-    }
   }
 }

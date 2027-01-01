@@ -1,5 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
+import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
 import { buildOrderActivity, type ActivityEvent } from '@/utils/orderActivity'
@@ -74,7 +76,7 @@ const Node = ({ event, isLast, venueTimezone }: { event: ActivityEvent; isLast: 
       title = t('drawer.activity.paymentProcessed', {
         amount: Currency(event.amount),
         // Marca de la tarjeta si la hay; si no, el método en español («Tarjeta de crédito»), nunca el código interno.
-        method: event.cardBrand ?? tPayment(`methods.${String(event.method).toLowerCase()}`, { defaultValue: event.method }),
+        method: event.cardBrand ? nombreDeMarca(event.cardBrand, t) : etiquetaDeMetodo(event.method, tPayment),
       })
       break
     case 'refund':
@@ -124,6 +126,9 @@ const Node = ({ event, isLast, venueTimezone }: { event: ActivityEvent; isLast: 
   )
 }
 
+/** Qué movimiento es, sin importar su lugar: la ficha se relee sola y su «Mostrar detalles» abierto pasaba al siguiente si uno desaparecía. */
+const identidad = (e: ActivityEvent) => `${e.type} ${'paymentId' in e ? e.paymentId : e.timestamp.slice(0, 16)}`
+
 export function ActivitySection({ order, venueTimezone }: Props) {
   const { t } = useTranslation('orders')
   const events = buildOrderActivity(order)
@@ -133,7 +138,12 @@ export function ActivitySection({ order, venueTimezone }: Props) {
       <h2 className="text-lg font-semibold text-foreground mb-3">{t('drawer.sections.activity')}</h2>
       <div className="rounded-lg border border-border bg-background p-4">
         {events.map((e, i) => (
-          <Node key={i} event={e} isLast={i === events.length - 1} venueTimezone={venueTimezone} />
+          <Node
+            key={`${identidad(e)} ${events.slice(0, i).filter(o => identidad(o) === identidad(e)).length}`}
+            event={e}
+            isLast={i === events.length - 1}
+            venueTimezone={venueTimezone}
+          />
         ))}
       </div>
     </section>

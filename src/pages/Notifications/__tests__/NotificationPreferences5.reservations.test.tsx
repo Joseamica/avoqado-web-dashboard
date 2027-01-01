@@ -53,6 +53,17 @@ describe('preferencias de notificación — los avisos de «No Show» sólo deja
     expect(within(f).queryByRole('switch')).toBeNull()
   })
 
+  it('reservas de mesa en línea: se puede apagar entero y elegir el correo; la campanita no se separa (hz:dfe25992:D34)', async () => {
+    pintar()
+    await abrir('reservations')
+
+    const f = fila('RESERVATION_ONLINE_TABLE')
+    expect(within(f).getByRole('button', { name: /channelNames\.EMAIL/ })).toBeInTheDocument()
+    expect(within(f).queryByRole('button', { name: /channelNames\.IN_APP/ })).toBeNull()
+    fireEvent.click(within(f).getByRole('switch'))
+    await waitFor(() => expect(svc.updatePreferences).toHaveBeenCalledWith({ type: 'RESERVATION_ONLINE_TABLE', enabled: false }, 'v1'))
+  })
+
   it('los demás tipos siguen igual: interruptor y los dos canales', async () => {
     pintar()
     await abrir('orders')

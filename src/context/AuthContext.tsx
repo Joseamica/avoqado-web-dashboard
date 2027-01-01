@@ -11,9 +11,13 @@ import { LoadingScreen } from '@/components/spinner'
 import { useToast } from '@/hooks/use-toast'
 import { User, Venue, SessionVenue, StaffRole } from '@/types'
 import { soloTieneSuAltaAMedias } from '@/lib/altaAMedias'
+import { guardados } from '@/api'
+import { PAGINAS_PUBLICAS } from '@/lib/paginasPublicas'
+import { alPerderElPanel, sucursalSinPanel } from '@/lib/sinPanel'
 import { identifyUser, resetUser } from '@/lib/posthog'
-import { prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
+import { aceptacionEnviada, prepareInviteTokenForGoogle, resolvePostLoginRedirect } from '@/lib/pendingInvitation'
 import { FEATURE_ROUTE_MAP } from '@/hooks/useWhiteLabelConfig'
+import { destinoDelPanel, sucursalPorOmision } from '@/lib/destinoAlEntrar'
 import { pageForOtherVenue } from '@/utils/pageForOtherVenue'
 
 // Tipos y la Interfaz del Contexto
@@ -41,7 +45,10 @@ interface AuthContextType {
   user: User | null
   activeVenue: Venue | null
   isLoading: boolean
+  /** Ya mandó su contraseña. `isLoading` también es «revisando si ya había sesión». */
+  isSigningIn: boolean
   login: (data: LoginData) => void
+  finishSignIn: (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }) => Promise<boolean>
   signup: (data: SignupData) => Promise<void>
   /** `invitationToken`: sólo desde /invite/:token. Cualquier otro inicio con Google borra el que quedara guardado. */
   loginWithGoogle: (invitationToken?: string) => Promise<void>
@@ -55,6 +62,7 @@ interface AuthContextType {
   checkModuleAccess: (moduleCode: string) => boolean // VenueModule (configurable modules like SERIALIZED_INVENTORY)
   getVenueBySlug: (slug: string) => Venue | null // Nueva función para obtener venue por slug
   getVenueBasePath: (venue: Venue | SessionVenue) => string // Returns /wl/venues/:slug or /venues/:slug based on WHITE_LABEL_DASHBOARD module
+  getVenueDefaultPage: (venue: Venue | SessionVenue) => string // 'home', o la primera del menú en una marca blanca sin Inicio
   allVenues: Venue[]
   staffInfo: any | null
   loginError: string | null // Error message for login failures
@@ -65,7 +73,7 @@ export function selectAuthenticatedUser(statusData: authService.AuthStatusRespon
   return statusData?.authenticated === true && statusData.user ? statusData.user : null
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined)
+export const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function hasVenueAccessForSlug(
   user: User | null,
@@ -119,18 +127,43 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const sessionHintOnMount = typeof window !== 'undefined' ? localStorage.getItem('avoqado_session_hint') === 'true' : false
   const hasSessionHintOnMount = useRef(sessionHintOnMount)
 
+  const noEstaEntrando = () => !queryClient.isMutating({ mutationKey: ['entrar'] })
+
   // Get auth status first
   // staleTime reduced from 5min to 1min to ensure KYC status changes reflect faster
   const { data: statusData, isLoading: isStatusLoading } = useQuery({
     queryKey: authService.AUTH_STATUS_QUERY_KEY,
-    queryFn: authService.getAuthStatus,
+    queryFn: () => authService.getAuthStatus(),
     staleTime: 1 * 60 * 1000, // 1 minute - faster sync for KYC/status changes
     retry: false,
+    // Volver a la pestaña a media entrada no pregunta por la sesión: contestaría con la de antes (hz:18da2479:D4).
+    refetchOnWindowFocus: noEstaEntrando,
+    refetchOnReconnect: noEstaEntrando,
     // /auth/entrar canjea un boleto y pone cookies nuevas: ahí el proveedor NUNCA consulta /status (ni al
     // montar ni por foco/reconexión), porque una respuesta tardía con la cookie vieja (401) borraría la nueva.
     // La página pide su propio status tras el canje y lo guarda con setQueryData.
     enabled: location.pathname !== '/auth/entrar',
+    // `null`: el SERVIDOR no pudo leer sus negocios. En «Todos mis negocios» se vuelve a pedir hasta saberlo; afuera nadie lo espera.
+    refetchInterval: query =>
+      location.pathname.startsWith('/my-businesses') && query.state.data?.user?.businessPanel === null ? 30_000 : false,
   })
+
+  // hz:e255fb63:D1: un 403 «sin panel» no saca a nadie por sí solo (puede llegar tarde, de otra sucursal): se vuelve a leer la sesión. Si lo
+  // confirma, `ProtectedRoute` enseña «Tu cuenta está activa». Con descanso, para que muchas negadas a la vez no la pidan en bucle.
+  const leyendoPanel = useRef(0)
+  useEffect(
+    () =>
+      alPerderElPanel(async () => {
+        if (Date.now() - leyendoPanel.current < 3_000) return
+        leyendoPanel.current = Date.now()
+        try {
+          await queryClient.fetchQuery({ queryKey: ['status'], queryFn: () => authService.getAuthStatus(), staleTime: 0 })
+        } catch {
+          // Sin red: se queda como estaba; la siguiente petición negada vuelve a preguntar.
+        }
+      }),
+    [queryClient],
+  )
 
   const isAuthenticated = !!statusData?.authenticated
   const user = selectAuthenticatedUser(statusData)
@@ -141,13 +174,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // (avoqado.io) survives until signup/login, where identify() aliases those landing
   // events to this user. An unconditional reset here would orphan that journey.
   const hadIdentifiedUserRef = useRef(false)
+  // ¿En esta página ya se abrió el panel con alguien adentro?
+  const abrioElPanel = useRef(false)
+  const enElPanel = !!user && !PAGINAS_PUBLICAS.test(location.pathname)
+  useEffect(() => {
+    if (enElPanel) abrioElPanel.current = true
+  }, [enElPanel])
   useEffect(() => {
     if (user?.id) {
       identifyUser(user)
       hadIdentifiedUserRef.current = true
+      isLoggingOutRef.current = false // ya entró alguien, aunque aquel cierre siga en camino
     } else if (hadIdentifiedUserRef.current) {
       resetUser()
       hadIdentifiedUserRef.current = false
+      // La sesión terminó por fuera (otra pestaña, o venció): se recarga, como con un 401. Cambiar sólo de pantalla dejaba viva la de antes: un
+      // lote mandaba el siguiente renglón y un «Guardando…» se quedaba pegado (hz:dffff673:D9). Una invitación o un registro que se abrieron
+      // directo no se recargan: ahí no hay nada de antes, y se borraría lo escrito.
+      if (abrioElPanel.current && statusData && !statusData.authenticated && !isLoggingOutRef.current) window.location.reload()
+      abrioElPanel.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- identify only when the user id changes, not on every refetch
   }, [user?.id])
@@ -336,6 +381,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     }
 
+    // «Tu cuenta está activa» la enseña `ProtectedRoute` en la dirección de la sucursal, y ahí se queda: ni al alta ni a otra sin que lo pida.
+    const cerrada = sucursalSinPanel(user, location.pathname)
+    if (cerrada) {
+      if (activeVenue) setActiveVenue(null) // si no, los avisos en vivo seguirían tocando la puerta de la que se cerró
+      if (location.pathname === '/login' || location.pathname === '/') navigate(`${getVenueBasePath(cerrada)}/home`, { replace: true })
+      return
+    }
+
     // World-Class Pattern (Stripe/Shopify): OWNER who hasn't finished onboarding →
     // redirect to the wizard. Triggers when they have no venues OR when onboarding
     // is explicitly incomplete (provisional venue exists but org.onboardingCompletedAt
@@ -358,50 +411,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // SUPERADMIN users should have access to all venues and superadmin routes
     if (accessibleVenues.length > 0 || isSuperAdmin) {
-      // STRIPE/SHOPIFY PATTERN: Smart venue selection for login redirect
-      // Priority: 1) Last accessed venue, 2) Highest role venue, 3) First venue
-      const getSmartDefaultVenue = () => {
-        // 1. Check localStorage for last used venue (Stripe pattern)
-        const lastUsedSlug = localStorage.getItem('avoqado_current_venue_slug')
-        if (lastUsedSlug) {
-          const lastUsedVenue = accessibleVenues.find((v: any) => v.slug === lastUsedSlug)
-          if (lastUsedVenue) return lastUsedVenue
-        }
+      const defaultVenue = sucursalPorOmision<Venue | SessionVenue>(accessibleVenues, localStorage.getItem('avoqado_current_venue_slug'))
 
-        // 2. Find venue with highest role (OWNER > ADMIN > MANAGER > etc.)
-        const roleHierarchy: Record<string, number> = {
-          SUPERADMIN: 100,
-          OWNER: 90,
-          ADMIN: 80,
-          MANAGER: 70,
-          CASHIER: 60,
-          WAITER: 50,
-          KITCHEN: 40,
-          HOST: 30,
-          VIEWER: 10,
-        }
-        const sortedByRole = [...accessibleVenues].sort((a: any, b: any) => {
-          const roleA = roleHierarchy[a.role] || 0
-          const roleB = roleHierarchy[b.role] || 0
-          return roleB - roleA // Higher role first
-        })
-        if (sortedByRole.length > 0) return sortedByRole[0]
-
-        // 3. Fallback to first venue
-        return accessibleVenues[0] || allVenues[0]
-      }
-
-      const defaultVenue = getSmartDefaultVenue()
-
-      // Redirigir desde rutas base a la home del venue por defecto (unless SUPERADMIN going to /superadmin)
+      // Redirigir desde rutas base (unless SUPERADMIN going to /superadmin)
       if (location.pathname === '/' || location.pathname === '/login') {
+        // «/» también es a donde regresa quien ya tiene una sucursal abierta (guardar en el menú, una pantalla negada): vuelve a ésa.
+        const abierta = location.pathname === '/' ? accessibleVenues.find(v => v.id === activeVenue?.id) : undefined
+        const elPanel = abierta ? null : destinoDelPanel(user)
         if (isSuperAdmin) {
           navigate('/superadmin', { replace: true })
+        } else if (elPanel) {
+          navigate(elPanel, { replace: true })
         } else {
           // Use getVenueBasePath to redirect to /wl/venues/:slug if WHITE_LABEL_DASHBOARD is enabled
-          const basePath = getVenueBasePath(defaultVenue)
-          const defaultPage = getVenueDefaultPage(defaultVenue)
-          navigate(`${basePath}/${defaultPage}`, { replace: true })
+          const venue = abierta ?? defaultVenue!
+          navigate(`${getVenueBasePath(venue)}/${getVenueDefaultPage(venue)}`, { replace: true })
         }
         return
       }
@@ -434,6 +458,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const isOnOrgRoute = currentPath.startsWith('/organizations')
         const isOnWhiteLabelRoute = currentPath.startsWith('/wl/')
         const isOnDashboardResolverRoute = currentPath === '/go' || currentPath.startsWith('/go/')
+        const isOnMyBusinessesRoute = currentPath.startsWith('/my-businesses')
         // Don't redirect away from the setup wizard. A user mid-onboarding can
         // now have a PROVISIONAL venue (status=ONBOARDING, created lazily so
         // Steps 8/9 — payment providers + buy TPV — have a real venueId). That
@@ -450,6 +475,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           !isOnOrgRoute &&
           !isOnWhiteLabelRoute &&
           !isOnDashboardResolverRoute &&
+          !isOnMyBusinessesRoute &&
           !isOnSetupRoute
         ) {
           const basePath = getVenueBasePath(activeVenue)
@@ -485,136 +511,160 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   ])
 
   // --- MUTACIONES ---
-  const loginMutation = useMutation({
-    mutationFn: (credentials: LoginData) => authService.login({ ...credentials,
-      ...(new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp' ? { purpose: 'support-whatsapp' as const } : {}),
-    }),
-    onSuccess: async data => {
-      console.log('[AUTH] ✅ Login successful - showing toast')
+  const finishSignIn = async (data?: { pendingInvitations?: authService.PendingInvitation[]; businessCreated?: boolean }): Promise<boolean> => {
+    // Una revisión que empezó antes de entrar contestaría que no hay sesión: se tira y abajo se pide otra.
+    await queryClient.cancelQueries({ queryKey: ['status'], exact: true })
+    console.log('[AUTH] ✅ Login successful - showing toast')
 
-      // Enterprise pattern: Handle users with no active venues but pending invitations
-      // Instead of blocking login, we allow them to login and redirect to accept the invitation
-      // Si venía de una invitación que abrió (returnTo), gana ésa: abajo se respeta, igual que con Google.
-      const abrioOtra = new URLSearchParams(location.search).get('returnTo')?.startsWith('/invite/')
-      if (data?.pendingInvitations && data.pendingInvitations.length > 0 && !abrioOtra) {
-        console.log('[AUTH] 🎫 User has pending invitations, redirecting to accept first one')
-        const firstInvitation = data.pendingInvitations[0]
-        vaASuInvitacion.current = true
+    // Enterprise pattern: Handle users with no active venues but pending invitations
+    // Instead of blocking login, we allow them to login and redirect to accept the invitation
+    // Si venía de una invitación que abrió (returnTo), gana ésa: abajo se respeta, igual que con Google.
+    const abrioOtra = new URLSearchParams(location.search).get('returnTo')?.startsWith('/invite/')
+    if (data?.pendingInvitations && data.pendingInvitations.length > 0 && !abrioOtra && !data.businessCreated) {
+      console.log('[AUTH] 🎫 User has pending invitations, redirecting to accept first one')
+      const firstInvitation = data.pendingInvitations[0]
+      vaASuInvitacion.current = true
 
-        // Show informative toast about the invitation
-        toast({
-          title: t('toast.pending_invitation_title'),
-          description: t('toast.pending_invitation_desc', { org: firstInvitation.organizationName }),
-        })
+      // Show informative toast about the invitation
+      toast({
+        title: t('toast.pending_invitation_title'),
+        description: t('toast.pending_invitation_desc', { org: firstInvitation.organizationName }),
+      })
 
-        // Ensure auth state is synchronized before opening invitation flow
-        await queryClient.fetchQuery({
+      // Ensure auth state is synchronized before opening invitation flow
+      try {
+        const status = await queryClient.fetchQuery({
           queryKey: ['status'],
-          queryFn: authService.getAuthStatus,
+          queryFn: () => authService.getAuthStatus(),
           staleTime: 0,
         })
-
-        // Optimistic auth hint for smoother reloads after invitation acceptance
-        localStorage.setItem('avoqado_session_hint', 'true')
-
-        // Redirect to invitation acceptance page
-        navigate(`/invite/${firstInvitation.token}`, { replace: true })
-        setLoginError(null)
-        return
+        if (!status.authenticated) {
+          vaASuInvitacion.current = false
+          return false
+        }
+      } catch (error) {
+        vaASuInvitacion.current = false
+        throw error
       }
 
-      console.log('[AUTH] 🔄 Fetching fresh auth status...')
-      // CRITICAL FIX: Use fetchQuery instead of refetchQueries
-      // In TanStack Query v5, refetchQueries returns Promise<void>, NOT the data
-      // fetchQuery directly returns the data, guaranteeing we have fresh data for redirect
-      const freshStatus = await queryClient.fetchQuery({
-        queryKey: ['status'],
-        queryFn: authService.getAuthStatus,
-        staleTime: 0, // Force fresh fetch, ignore any cached data
-      })
-      console.log('[AUTH] ✅ Fresh auth status received:', { authenticated: freshStatus?.authenticated, hasUser: !!freshStatus?.user })
-      const freshUser = freshStatus?.user
-
-      if (freshUser) {
-        console.log('[AUTH] 🚀 Executing explicit redirect after login')
-
-        // OPTIMISTIC AUTH: Set session hint for future page reloads
-        // This is NOT a security measure - just a UX hint to skip loading screen
+      // Optimistic auth hint for smoother reloads after invitation acceptance
+      try {
         localStorage.setItem('avoqado_session_hint', 'true')
-
-        // 1. Check returnTo parameter first (Stripe/GitHub pattern)
-        const searchParams = new URLSearchParams(location.search)
-        const returnTo = searchParams.get('returnTo')
-        if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')) {
-          console.log('[AUTH] ↩️ Redirecting to returnTo:', returnTo)
-          toast({ title: t('toast.login_success') })
-          navigate(returnTo, { replace: true })
-          setLoginError(null)
-          return
-        }
-
-        // 2. SUPERADMIN → /superadmin
-        if (freshUser.role === 'SUPERADMIN') {
-          console.log('[AUTH] 👑 SUPERADMIN redirect to /superadmin')
-          toast({ title: t('toast.login_success') })
-          navigate('/superadmin', { replace: true })
-          setLoginError(null)
-          return
-        }
-
-        const userVenues = freshUser.venues || []
-        const stillOnboarding = soloTieneSuAltaAMedias(freshUser as any)
-
-        // 3. OWNER who hasn't finished onboarding → /setup (v2) or /onboarding (legacy)
-        if (userVenues.length === 0 || stillOnboarding) {
-          const wizardDest = freshUser.wizardVersion === 2 ? '/setup' : '/onboarding'
-          console.log(`[AUTH] 🆕 Onboarding incomplete, redirect to ${wizardDest}`)
-          toast({ title: t('toast.login_success') })
-          navigate(wizardDest, { replace: true })
-          setLoginError(null)
-          return
-        }
-
-        // 4. Normal user with venues → smart venue selection (Stripe/Shopify pattern)
-        // Priority: 1) Last accessed venue from localStorage, 2) Highest role venue, 3) First venue
-        const getSmartVenue = () => {
-          // Check localStorage for last used venue
-          const lastUsedSlug = localStorage.getItem('avoqado_current_venue_slug')
-          if (lastUsedSlug) {
-            const lastUsedVenue = userVenues.find((v: any) => v.slug === lastUsedSlug)
-            if (lastUsedVenue) return lastUsedVenue
-          }
-
-          // Find venue with highest role
-          const roleHierarchy: Record<string, number> = {
-            SUPERADMIN: 100,
-            OWNER: 90,
-            ADMIN: 80,
-            MANAGER: 70,
-            CASHIER: 60,
-            WAITER: 50,
-            KITCHEN: 40,
-            HOST: 30,
-            VIEWER: 10,
-          }
-          const sorted = [...userVenues].sort((a: any, b: any) => (roleHierarchy[b.role] || 0) - (roleHierarchy[a.role] || 0))
-          return sorted[0] || userVenues[0]
-        }
-
-        const defaultVenue = getSmartVenue()
-        const basePath = getVenueBasePath(defaultVenue)
-        const defaultPage = getVenueDefaultPage(defaultVenue)
-        console.log('[AUTH] 🏠 Redirect to smart venue:', defaultVenue.slug, `${basePath}/${defaultPage}`)
-        toast({ title: t('toast.login_success') })
-        navigate(`${basePath}/${defaultPage}`, { replace: true })
-        setLoginError(null)
-        return
+      } catch {
+        // The session is already in the browser cookie.
       }
 
-      // Fallback: Si freshUser es null, el useEffect manejará el redirect
-      console.log('[AUTH] ⚠️ freshUser is null, falling back to useEffect')
-      toast({ title: t('toast.login_success') })
+      // Redirect to invitation acceptance page
+      navigate(`/invite/${firstInvitation.token}`, { replace: true })
       setLoginError(null)
+      return true
+    }
+
+    console.log('[AUTH] 🔄 Fetching fresh auth status...')
+    // CRITICAL FIX: Use fetchQuery instead of refetchQueries
+    // In TanStack Query v5, refetchQueries returns Promise<void>, NOT the data
+    // fetchQuery directly returns the data, guaranteeing we have fresh data for redirect
+    const freshStatus = await queryClient.fetchQuery({
+      queryKey: ['status'],
+      queryFn: () => authService.getAuthStatus(),
+      staleTime: 0, // Force fresh fetch, ignore any cached data
+    })
+    console.log('[AUTH] ✅ Fresh auth status received:', { authenticated: freshStatus?.authenticated, hasUser: !!freshStatus?.user })
+    const freshUser = selectAuthenticatedUser(freshStatus)
+
+    if (freshUser) {
+      console.log('[AUTH] 🚀 Executing explicit redirect after login')
+
+      // OPTIMISTIC AUTH: Set session hint for future page reloads
+      // This is NOT a security measure - just a UX hint to skip loading screen
+      try {
+        localStorage.setItem('avoqado_session_hint', 'true')
+      } catch {
+        // The session is already in the browser cookie.
+      }
+
+      // 1. Check returnTo parameter first (Stripe/GitHub pattern)
+      const searchParams = new URLSearchParams(location.search)
+      const returnTo = searchParams.get('returnTo')
+      if (data?.businessCreated) {
+        navigate('/setup', { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+        console.log('[AUTH] ↩️ Redirecting to returnTo:', returnTo)
+        toast({ title: t('toast.login_success') })
+        navigate(returnTo, { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      // 2. SUPERADMIN → /superadmin
+      if (freshUser.role === 'SUPERADMIN') {
+        console.log('[AUTH] 👑 SUPERADMIN redirect to /superadmin')
+        toast({ title: t('toast.login_success') })
+        navigate('/superadmin', { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      const cerrada = sucursalSinPanel(freshUser, '/')
+      if (cerrada) {
+        navigate(`${getVenueBasePath(cerrada)}/home`, { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      const userVenues = freshUser.venues || []
+      const stillOnboarding = soloTieneSuAltaAMedias(freshUser as any)
+
+      // 3. OWNER who hasn't finished onboarding → /setup (v2) or /onboarding (legacy)
+      if (userVenues.length === 0 || stillOnboarding) {
+        const wizardDest = freshUser.wizardVersion === 2 ? '/setup' : '/onboarding'
+        console.log(`[AUTH] 🆕 Onboarding incomplete, redirect to ${wizardDest}`)
+        toast({ title: t('toast.login_success') })
+        navigate(wizardDest, { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      // 4. Dueño de varias sucursales → su panel
+      const elPanel = destinoDelPanel(freshUser)
+      if (elPanel) {
+        toast({ title: t('toast.login_success') })
+        navigate(elPanel, { replace: true })
+        setLoginError(null)
+        return true
+      }
+
+      // 5. Normal user with venues → last accessed venue, or the one with the highest role (Stripe/Shopify pattern)
+      const defaultVenue = sucursalPorOmision(userVenues, localStorage.getItem('avoqado_current_venue_slug'))!
+      const basePath = getVenueBasePath(defaultVenue)
+      const defaultPage = getVenueDefaultPage(defaultVenue)
+      console.log('[AUTH] 🏠 Redirect to smart venue:', defaultVenue.slug, `${basePath}/${defaultPage}`)
+      toast({ title: t('toast.login_success') })
+      navigate(`${basePath}/${defaultPage}`, { replace: true })
+      setLoginError(null)
+      return true
+    }
+
+    // Fallback: Si freshUser es null, el useEffect manejará el redirect
+    console.log('[AUTH] ⚠️ freshUser is null, falling back to useEffect')
+    setLoginError(null)
+    return false
+  }
+
+  const loginMutation = useMutation({
+    mutationKey: ['entrar'],
+    mutationFn: (credentials: LoginData) =>
+      authService.login({
+        ...credentials,
+        ...(new URLSearchParams(location.search).get('returnTo') === '/support/whatsapp' ? { purpose: 'support-whatsapp' as const } : {}),
+      }),
+    onSuccess: async data => {
+      // La contraseña ya pasó: si falla lo que sigue, no se le dice que está mal.
+      if (!(await finishSignIn(data).catch(() => false))) setLoginError(t('login.sessionError'))
     },
     onError: (error: any, variables) => {
       // FAANG Pattern: Detect network errors first (server down, no internet)
@@ -755,6 +805,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           console.warn('[AUTH] 🚪 Revoke-all failed; el cierre local sigue:', error)
         }
       }
+
+      // Lo que se estaba guardando se olvida aquí y no al tocar: mientras se cierra en todos los aparatos, el panel sigue abierto.
+      guardados.cerroSesion()
 
       // FLASH FIX: Set flag to prevent LoadingScreen from showing during logout
       isLoggingOutRef.current = true
@@ -1110,7 +1163,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   //    The status query runs in background; if session is invalid, routing will redirect to login
   // 3. When on /login page - no need to show "verifying session" on login page
   const isOnLoginPage = location.pathname === '/login'
-  const shouldSkipLoadingScreen = isLoggingOutRef.current || hasSessionHintOnMount.current || isOnLoginPage
+  // 4. Con una invitación ya mandada: la pantalla de carga desmontaría la página a media aceptación (hz:dffff673:D3)
+  const estaAceptando = !!aceptacionEnviada(/^\/invite\/([^/]+)/.exec(location.pathname)?.[1])
+  const shouldSkipLoadingScreen = isLoggingOutRef.current || hasSessionHintOnMount.current || isOnLoginPage || estaAceptando
 
   // Live-demo initialization ALWAYS shows the friendly "Preparando tu demo…" screen
   // (it only runs on demo.dashboard), so a returning visitor with a stale session
@@ -1153,7 +1208,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     activeVenue,
     isLoading:
       isStatusLoading || isLiveDemoInitializing || loginMutation.isPending || signupMutation.isPending || switchVenueMutation.isPending,
-    login: loginMutation.mutate,
+    isSigningIn: loginMutation.isPending,
+    // El segundo toque de un doble clic llega antes de que el botón se apague (hz:18da2479:D4).
+    login: data => {
+      if (noEstaEntrando()) loginMutation.mutate(data)
+    },
+    finishSignIn,
     signup: async (data: SignupData) => {
       await signupMutation.mutateAsync(data)
     },
@@ -1167,6 +1227,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     checkModuleAccess,
     getVenueBySlug,
     getVenueBasePath,
+    getVenueDefaultPage,
     allVenues,
     staffInfo: { ...user, role: userRole },
     loginError,

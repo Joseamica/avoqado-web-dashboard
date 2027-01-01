@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { MapPin } from 'lucide-react'
+import api from '@/api'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
@@ -152,22 +153,17 @@ export function AddressAutocomplete({
         longitude: lng,
       }
 
-      // Auto-detect timezone from coordinates via Google Timezone API
+      // La zona horaria la da el SERVIDOR: la llave del panel va limitada a nuestros sitios y Google se la niega a esa consulta (hz:65d26dd8:D1).
       try {
-        const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY
-        if (apiKey && lat && lng) {
-          const timestamp = Math.floor(Date.now() / 1000)
-          const tzRes = await fetch(
-            `https://maps.googleapis.com/maps/api/timezone/json?location=${lat},${lng}&timestamp=${timestamp}&key=${apiKey}`,
-            { signal: plazo },
-          )
-          const tzData = await tzRes.json()
-          if (tzData.status === 'OK' && tzData.timeZoneId) {
-            place.timezone = tzData.timeZoneId
-          }
-        }
+        const { data } = await api.get<{ timezone: string | null }>('/api/v1/dashboard/timezone', {
+          params: { latitude: lat, longitude: lng },
+          signal: plazo,
+          timeout: 6_000,
+          deFondo: true,
+        })
+        if (data.timezone) place.timezone = data.timezone
       } catch {
-        // Silently fail — timezone can be selected manually
+        // Sin zona: se elige a mano.
       }
 
       if (onBuscando && enBusca.current !== esta) return

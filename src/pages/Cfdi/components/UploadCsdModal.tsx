@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useUploadCsd } from '@/hooks/use-cfdi'
 import { textoDelServidor } from '@/utils/apiError'
@@ -39,18 +40,26 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
   const [cerFile, setCerFile] = useState<File | null>(null)
   const [keyFile, setKeyFile] = useState<File | null>(null)
   const [password, setPassword] = useState('')
+  // Desde el toque: leer los dos archivos también tarda, y ahí todavía no hay petición.
+  const [subiendo, setSubiendo] = useState(false)
+  const [ilegible, setIlegible] = useState(false)
 
   const { reset } = uploadMutation
+  // Cada vez que se abre es otra captura: lo que conteste la anterior ya no la toca.
+  const apertura = useRef(0)
   useEffect(() => {
     if (open) {
+      setSubiendo(false)
       setCerFile(null)
       setKeyFile(null)
       setPassword('')
-      reset() // el rechazo de la vez anterior no se queda pegado
+      setIlegible(false)
+      reset() // ni el rechazo de la vez anterior ni su respuesta tardía llegan a ésta
     }
+    return () => void (apertura.current += 1) // también al irse a otra página
   }, [open, reset])
 
-  const canSubmit = !uploadMutation.isPending && !!cerFile && !!keyFile && password.length > 0
+  const canSubmit = !subiendo && !!cerFile && !!keyFile && password.length > 0
 
   const handleSubmit = async () => {
     if (!emisor) return
@@ -58,8 +67,21 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
       toast({ title: t('csdDialog.missingFiles'), variant: 'destructive' })
       return
     }
-    const [cerBase64, keyBase64] = await Promise.all([fileToBase64(cerFile), fileToBase64(keyFile)])
-    uploadMutation.mutate({ emisorId: emisor.id, data: { cerBase64, keyBase64, password } }, { onSuccess: () => onClose() })
+    setSubiendo(true)
+    setIlegible(false)
+    const esta = apertura.current
+    const archivos = await Promise.all([fileToBase64(cerFile), fileToBase64(keyFile)]).catch(() => null)
+    if (esta !== apertura.current) return
+    if (!archivos) {
+      setSubiendo(false)
+      return setIlegible(true)
+    }
+    const [cerBase64, keyBase64] = archivos
+    // Van en este `mutate`, no en la mutación: `reset()` los descarta al abrir otra. El rechazo se enseña abajo, junto a los archivos.
+    uploadMutation.mutate(
+      { emisorId: emisor.id, data: { cerBase64, keyBase64, password } },
+      { onSuccess: onClose, onSettled: () => setSubiendo(false) },
+    )
   }
 
   return (
@@ -70,11 +92,12 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
       contentClassName="bg-muted/30"
       actions={
         <Button onClick={handleSubmit} disabled={!canSubmit}>
-          {uploadMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {subiendo && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {t('csdDialog.submit')}
         </Button>
       }
     >
+      <NoCerrarMientras guarda={subiendo} />
       <div className="mx-auto max-w-2xl p-6">
         <section className="rounded-2xl border border-input bg-card p-6 space-y-5">
           <p className="text-sm text-muted-foreground">{t('csdDialog.description')}</p>
@@ -110,7 +133,12 @@ export function UploadCsdModal({ open, onClose, emisor }: UploadCsdModalProps) {
           </div>
 
           {/* hz:b0c28cec:D1 — el servidor dice qué está mal (contraseña, pareja, e.firma…); se queda junto a los archivos. */}
-          {uploadMutation.isError && (
+          {ilegible && (
+            <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
+              {t('csdDialog.unreadable')}
+            </div>
+          )}
+          {uploadMutation.isError && !ilegible && (
             <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
               <p className="font-medium">{t('toast.csdError')}</p>
               {textoDelServidor(uploadMutation.error) && <p className="mt-1">{textoDelServidor(uploadMutation.error)}</p>}

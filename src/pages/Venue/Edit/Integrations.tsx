@@ -28,6 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { ecommerceMerchantAPI, type EcommerceMerchant } from '@/services/ecommerceMerchant.service'
 import { EcommerceMerchantWizard } from '../components/EcommerceMerchantWizard'
 import { useAuth } from '@/context/AuthContext'
@@ -190,6 +191,9 @@ export default function VenueIntegrations() {
   const whatsappConnected = !!chatStatus?.mode && chatStatus.mode !== 'DISABLED'
   const ecommerceConnected = merchants.length > 0
   const banksConnected = bankConnections.some(c => c.status === 'CONNECTED')
+  // El banco conectado es legacy (founder, 27-dic: «ya no lo uso, es legacy»; docs/agentes/legacy.md del workspace): no se le ofrece a quien
+  // no lo tiene. Quien ya lo conectó conserva su tarjeta, también si toca reconectar o si su lectura falla (hz:054be7fb:D2).
+  const verBanks = banksConnected || bankConnections.some(c => c.status === 'NEEDS_REAUTH') || detalleNoCargo(banksQuery)
   const passesConnected = passesOverview?.connections.some(c => c.status === 'ACTIVE') ?? false
   const shopifyConnection = shopifyOverview?.connection ?? null
   // `ACTIVA` con un error permanente (FALTA_PERMISO…) sigue siendo ACTIVA en el server pero NADA sincroniza: no es «Conectada».
@@ -321,9 +325,9 @@ export default function VenueIntegrations() {
         />
 
         {/* Cuentas de banco — OWNER (financialConnections:manage). La gestión vive ahora en el hub
-            "Bancos" (sidebar); esta tarjeta solo redirige allá (una sola fuente de verdad). */}
+            "Bancos"; esta tarjeta solo redirige allá (una sola fuente de verdad), y sólo a quien ya tiene su banco. */}
         <PermissionGate permission="financialConnections:manage">
-          <IntegrationCard
+          {verBanks && <IntegrationCard
             icon={Landmark}
             title={t('edit.integrations.catalog.banks.title')}
             description={t('edit.integrations.catalog.banks.description')}
@@ -332,7 +336,7 @@ export default function VenueIntegrations() {
             actionVariant={banksConnected || banksSinLeer ? 'outline' : 'default'}
             onAction={() => navigate(`${fullBasePath}/bancos`)}
             dataTour="integration-card-banks"
-          />
+          />}
         </PermissionGate>
 
         {/* Crypto — OWNER+ only. No status dot: connection state isn't known
@@ -570,7 +574,8 @@ export function EcommercePaymentsSection({ venueId }: { venueId: string }) {
   }
 
   const renderStatus = (m: EcommerceMerchant) => {
-    if (m.provider?.code !== 'STRIPE_CONNECT') {
+    // hz:5889992b:D1: desactivado manda sobre el alta de Stripe, que sigue completa.
+    if (!m.active || m.provider?.code !== 'STRIPE_CONNECT') {
       return <Badge variant={m.active ? 'default' : 'secondary'}>{m.active ? 'Activo' : 'Inactivo'}</Badge>
     }
     if (m.chargesEnabled)
@@ -591,6 +596,7 @@ export function EcommercePaymentsSection({ venueId }: { venueId: string }) {
 
   return (
     <>
+      <NoCerrarMientras guarda={platformFeeMutation.isPending} sePuedeSalir />
       {mpStatus === 'connected' && (
         <Alert className="mb-4 border-emerald-500/40 bg-emerald-500/5">
           <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
@@ -656,14 +662,14 @@ export function EcommercePaymentsSection({ venueId }: { venueId: string }) {
                   key={m.id}
                   className="flex flex-col gap-2 rounded-xl border border-input p-4 hover:bg-muted/30 transition-colors group"
                 >
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
                     <button
                       type="button"
                       onClick={() => {
                         setWizardMerchant(m)
                         setWizardOpen(true)
                       }}
-                      className="flex flex-1 min-w-0 items-center justify-between gap-3 text-left cursor-pointer"
+                      className="flex flex-1 basis-full sm:basis-0 min-w-0 items-center justify-between gap-3 text-left cursor-pointer"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
@@ -704,21 +710,21 @@ export function EcommercePaymentsSection({ venueId }: { venueId: string }) {
                           <Link2 className="h-4 w-4 text-blue-600" />
                         </Button>
                       ))}
-                    {requiresSoftDelete(m) ? (
-                      /* COMPLETED Stripe → toggle active (soft delete). Hard
-                         delete needs Superadmin offboarding because the live
-                         acct_* in Stripe must be properly closed. */
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => toggleActiveMutation.mutate({ merchantId: m.id, active: !m.active })}
-                        disabled={toggleActiveMutation.isPending}
-                        className="h-8 w-8 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity cursor-pointer"
-                        title={m.active ? 'Desactivar canal (pausa pagos sin eliminar)' : 'Reactivar canal'}
-                      >
-                        <Power className={`h-4 w-4 ${m.active ? 'text-emerald-600' : 'text-muted-foreground'}`} />
-                      </Button>
-                    ) : (
+                    {/* hz:3e3883b6:D4: sale en todos los canales, porque es lo que el servidor pide cuando uno no se puede eliminar. */}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => toggleActiveMutation.mutate({ merchantId: m.id, active: !m.active })}
+                      disabled={toggleActiveMutation.isPending}
+                      className="h-8 w-8 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity cursor-pointer"
+                      title={m.active ? 'Desactivar canal (pausa pagos sin eliminar)' : 'Reactivar canal'}
+                    >
+                      <Power className={`h-4 w-4 ${m.active ? 'text-emerald-600' : 'text-muted-foreground'}`} />
+                    </Button>
+                    {/* COMPLETED Stripe → only toggle active (soft delete). Hard
+                        delete needs Superadmin offboarding because the live
+                        acct_* in Stripe must be properly closed. */}
+                    {!requiresSoftDelete(m) && (
                       <Button
                         variant="ghost"
                         size="icon"

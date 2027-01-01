@@ -28,6 +28,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { getAllNotificationTypes, notificationCategories } from '@/lib/notifications/categories'
@@ -35,6 +36,7 @@ import { cn } from '@/lib/utils'
 import * as notificationService from '@/services/notification.service'
 import { NotificationChannel, NotificationPreference, NotificationPriority, NotificationType } from '@/services/notification.service'
 import { canShowNotifications, requestNotificationPermission } from '@/utils/notification.utils'
+import { motivoParaAviso } from '@/utils/apiError'
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   BarChart3,
@@ -65,6 +67,7 @@ export default function NotificationPreferences5() {
   const queryClient = useQueryClient()
   const { t } = useTranslation('notifications')
   const { venueId } = useCurrentVenue()
+  const { role } = useAccess()
 
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState('')
@@ -104,7 +107,7 @@ export default function NotificationPreferences5() {
     },
     onError: (error: any, _enabled, ctx) => {
       queryClient.setQueryData(announcementKey, ctx?.previous)
-      toast({ title: t('error'), description: error?.message || t('failedToUpdate'), variant: 'destructive' })
+      toast({ title: t('error'), description: motivoParaAviso(error, t('failedToUpdate')), variant: 'destructive' })
     },
     // Tras guardar (bien o mal) se vuelve a leer lo que de verdad quedó en el servidor.
     onSettled: () => {
@@ -124,6 +127,18 @@ export default function NotificationPreferences5() {
       return next
     })
   }
+
+  // Lo que se le ofrece a este puesto: de aquí salen la lista, la búsqueda y los interruptores generales.
+  // Esconder es comodidad, no permiso: sin puesto conocido se ofrece, para que «apagar Correo» no se lo salte.
+  const categories = useMemo(
+    () =>
+      notificationCategories.map(category => ({
+        ...category,
+        types: category.types.filter(td => !td.roles || role === null || td.roles.includes(role)),
+      })),
+    [role],
+  )
+  const offeredTypes = useMemo(() => categories.flatMap(category => category.types), [categories])
 
   const preferenceMap = useMemo(() => {
     const map = new Map<NotificationType, NotificationPreference>()
@@ -149,7 +164,7 @@ export default function NotificationPreferences5() {
   const channelUsageCount = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const ch of channelConfig) counts[ch.channel] = 0
-    for (const td of allNotificationTypes) {
+    for (const td of offeredTypes) {
       const pref = getPreference(td.type)
       if (!pref.enabled) continue
       for (const ch of channelConfig) {
@@ -158,7 +173,7 @@ export default function NotificationPreferences5() {
       }
     }
     return counts
-  }, [getPreference])
+  }, [getPreference, offeredTypes])
 
   const applyOptimisticUpdate = useCallback(
     (type: NotificationType, updates: Partial<NotificationPreference>) => {
@@ -183,7 +198,7 @@ export default function NotificationPreferences5() {
       try {
         await notificationService.updatePreferences(payload, venueId)
       } catch (error: any) {
-        toast({ title: t('error'), description: error.message || t('failedToUpdate'), variant: 'destructive' })
+        toast({ title: t('error'), description: motivoParaAviso(error, t('failedToUpdate')), variant: 'destructive' })
       } finally {
         inFlightCount.current--
         removePending(pendingKey)
@@ -217,7 +232,7 @@ export default function NotificationPreferences5() {
     setConfirmDialog(prev => ({ ...prev, open: false }))
 
     const changes: { type: NotificationType; channels: NotificationChannel[] }[] = []
-    for (const td of allNotificationTypes) {
+    for (const td of offeredTypes) {
       if (!isChannelAvailable(td, channel)) continue
       const pref = getPreference(td.type)
       if (!pref.enabled) continue
@@ -244,7 +259,7 @@ export default function NotificationPreferences5() {
       await notificationService.updateManyPreferences(changes, venueId)
       toast({ title: t('saved'), description: t('preferencesSaved') })
     } catch (error: any) {
-      toast({ title: t('error'), description: error.message || t('failedToUpdate'), variant: 'destructive' })
+      toast({ title: t('error'), description: motivoParaAviso(error, t('failedToUpdate')), variant: 'destructive' })
     } finally {
       setMasterPending(false)
       // Refetch the server truth: confirms the change on success, or reverts the
@@ -258,12 +273,11 @@ export default function NotificationPreferences5() {
 
   const filteredCategories = useMemo(() => {
     if (!isSearching) {
-      return notificationCategories.map(category => ({ category, visibleTypes: category.types }))
+      return categories.map(category => ({ category, visibleTypes: category.types }))
     }
 
-    const result: { category: (typeof notificationCategories)[number]; visibleTypes: (typeof notificationCategories)[number]['types'] }[] =
-      []
-    for (const category of notificationCategories) {
+    const result: { category: (typeof categories)[number]; visibleTypes: (typeof categories)[number]['types'] }[] = []
+    for (const category of categories) {
       const categoryName = t(`categories.${category.id}`, { defaultValue: '' }).toLowerCase()
       const categoryDesc = t(`categoryDescriptions.${category.id}`, { defaultValue: '' }).toLowerCase()
       const categoryMatches = categoryName.includes(normalizedSearch) || categoryDesc.includes(normalizedSearch)
@@ -281,7 +295,7 @@ export default function NotificationPreferences5() {
       }
     }
     return result
-  }, [isSearching, normalizedSearch, t])
+  }, [isSearching, normalizedSearch, t, categories])
 
   function toggleCategory(id: string): void {
     setExpandedCategories(prev => {

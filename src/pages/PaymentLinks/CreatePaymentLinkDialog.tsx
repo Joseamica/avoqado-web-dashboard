@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banknote, Calendar, ChevronDown, DollarSign, Heart, Loader2, Plus, Settings, Tag, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
@@ -15,9 +15,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAuth } from '@/context/AuthContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
 import type {
   CreatePaymentLinkRequest,
@@ -67,6 +69,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
   const { venueId, venue, fullBasePath } = useCurrentVenue()
   const navigate = useNavigate()
   const { toast } = useToast()
+  const { getDisplayName: nombreDelPuesto } = useRoleConfig()
   const queryClient = useQueryClient()
   const { t } = useTranslation('paymentLinks')
   const { t: tCommon } = useTranslation()
@@ -75,6 +78,9 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
   const { can } = useAccess()
   const [customer, setCustomer] = useState<PaymentLinkCustomer | null>(null)
   const [customerBusy, setCustomerBusy] = useState(false)
+  // Un cliente nuevo a medio escribir: la liga saldría sin él, o con el que ya estaba elegido. Se avisa hasta que se intenta guardar.
+  const [altaDeCliente, setAltaDeCliente] = useState<'no' | 'pendiente' | 'avisada'>('no')
+  const alCambiarElAlta = useCallback((pendiente: boolean) => setAltaDeCliente(antes => (pendiente ? (antes === 'no' ? 'pendiente' : antes) : 'no')), [])
   const [createdLink, setCreatedLink] = useState<PaymentLink | null>(null)
   const [sendFailed, setSendFailed] = useState(false)
   const alive = useRef(true)
@@ -364,6 +370,11 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
       }
       return
     }
+    if (altaDeCliente !== 'no') {
+      setAltaDeCliente('avisada')
+      document.getElementById('pl-customer-name')?.focus()
+      return
+    }
     // For ITEM (bundle) purpose: derive title + amount from the items list.
     // With 1 product use its name + description; with N show "N artículos".
     // Total = sum(qty × price). The backend recomputes this too as a guard.
@@ -602,6 +613,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
         )
       }
     >
+      <NoCerrarMientras guarda={isSaving} sePuedeSalir />
       {step === 'type' ? (
         /* ─── Step 1: Purpose Selection (Square-style flat list) ──────── */
         <div className="mx-auto max-w-6xl p-6">
@@ -1080,6 +1092,14 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                 addingLater={isEditing && !!existingLink?.data && !existingLink.data.customer}
                 reusable={isReusable}
                 onBusyChange={setCustomerBusy}
+                onPendienteChange={alCambiarElAlta}
+                avisoDelAlta={
+                  altaDeCliente === 'avisada' && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {t('customer.pending', { save: t('customer.save'), cancel: t('customer.cancelNew') })}
+                    </p>
+                  )
+                }
               />
 
               {/* Shared Configuración — channel picker + commission attribution.
@@ -1124,8 +1144,9 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                     <div className="space-y-0.5">
                       <span className="text-sm font-medium">Atribuir comisión a</span>
                       <p className="text-xs text-muted-foreground">
-                        Elige uno o varios miembros del equipo. Si seleccionas más de uno, la comisión se divide en partes iguales (ej. 2
-                        personas = 50/50, 3 = 33/33/33). Si dejas vacío, no se genera comisión.
+                        Elige uno o varios miembros del equipo. Si seleccionas más de uno, la venta se divide en partes iguales (ej. 2
+                        personas = 50/50, 3 = 33/33/33) y cada quien cobra comisión de su parte con su propia tasa. Si dejas vacío, no se
+                        genera comisión.
                       </p>
                     </div>
                     <Popover open={staffPopoverOpen} onOpenChange={setStaffPopoverOpen}>
@@ -1147,8 +1168,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                               ))
                             ) : (
                               <span>
-                                {attributedStaffNames.length} personas · split {(100 / attributedStaffNames.length).toFixed(0)}/
-                                {(100 / attributedStaffNames.length).toFixed(0)}…
+                                {attributedStaffNames.length} personas · {(100 / attributedStaffNames.length).toFixed(1)}% c/u
                               </span>
                             )}
                           </span>
@@ -1166,7 +1186,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                                 return (
                                   <CommandItem
                                     key={m.staffId}
-                                    value={`${m.firstName} ${m.lastName} ${m.role}`}
+                                    value={`${m.firstName} ${m.lastName} ${nombreDelPuesto(m.role)}`}
                                     onSelect={() => {
                                       setAttributedStaffIds(prev => (checked ? prev.filter(id => id !== m.staffId) : [...prev, m.staffId]))
                                     }}
@@ -1176,7 +1196,7 @@ function PaymentLinkForm({ open, onClose, editingLinkId }: CreatePaymentLinkDial
                                     <span className="font-medium">
                                       {m.firstName} {m.lastName}
                                     </span>
-                                    <span className="text-xs text-muted-foreground ml-auto">{m.role}</span>
+                                    <span className="text-xs text-muted-foreground ml-auto">{nombreDelPuesto(m.role)}</span>
                                   </CommandItem>
                                 )
                               })}

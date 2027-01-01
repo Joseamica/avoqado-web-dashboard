@@ -26,12 +26,10 @@ const inv = vi.hoisted(() => ({
     shouldUseInventory: vi.fn(),
     getWizardProgress: vi.fn(),
     createProductWithInventory: vi.fn(),
-    configureSimpleStock: vi.fn(),
-    configureRecipe: vi.fn(),
+    editProduct: vi.fn(),
   },
   rawMaterialsApi: { getAll: vi.fn() },
   recipesApi: { get: vi.fn(), update: vi.fn(), create: vi.fn() },
-  productInventoryApi: { switchInventoryMethod: vi.fn() },
 }))
 vi.mock('@/services/inventory.service', () => inv)
 const delivery = vi.hoisted(() => ({ getChannels: vi.fn(), ponerProductoEnCanales: vi.fn() }))
@@ -96,7 +94,7 @@ function montar() {
     </QueryClientProvider>
   )
   const { rerender } = render(ui(true))
-  return { abrir: (open: boolean) => rerender(ui(open)) }
+  return { abrir: (open: boolean) => rerender(ui(open)), onOpenChange }
 }
 async function llenarAlta(nombre: string) {
   fireEvent.change(await screen.findByPlaceholderText('wizard.step1.namePlaceholder'), { target: { value: nombre } })
@@ -140,5 +138,23 @@ describe('asistente de alta: «Vender en» viaja con su envío (D1)', () => {
     })
     await waitFor(() => expect(delivery.ponerProductoEnCanales).toHaveBeenCalledWith('v1', 'A', { l1: false }))
     expect(delivery.ponerProductoEnCanales).not.toHaveBeenCalledWith('v1', 'A', { l1: true })
+  })
+})
+
+describe('cerrar un alta (hz:e8fc64b1:D6)', () => {
+  it('🔴 si sólo se eligió dónde se vende también pregunta', async () => {
+    const { onOpenChange } = montar()
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Rappi' }))
+    await userEvent.click(screen.getByRole('button', { name: 'cancel' }))
+    expect(await screen.findByText('wizard.discard.title')).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('🔴 lo que se buscó en «Categoría» no aparece en la siguiente apertura', async () => {
+    const vista = montar()
+    fireEvent.change(await screen.findByPlaceholderText('wizard.step1.categoryPlaceholder'), { target: { value: 'Beb' } })
+    vista.abrir(false)
+    vista.abrir(true)
+    expect(await screen.findByPlaceholderText('wizard.step1.categoryPlaceholder')).toHaveValue('')
   })
 })

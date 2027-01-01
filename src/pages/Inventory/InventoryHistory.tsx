@@ -1,4 +1,5 @@
 import DataTable from '@/components/data-table'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -25,12 +26,13 @@ import { FilterPill } from '@/components/filters/FilterPill'
 import { CheckboxFilterContent } from '@/components/filters/CheckboxFilterContent'
 import { ColumnCustomizer } from '@/components/filters/ColumnCustomizer'
 import { AmountFilterContent, DateFilterContent, type AmountFilter, type DateFilter } from '@/components/filters'
-import { Currency } from '@/utils/currency'
-import { isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWaste'
+import { aCentavos, Currency } from '@/utils/currency'
+import { aMilesimas } from '@/lib/existencia'
+import { conSigno, entroEnCero, importeDelMovimiento, isFolioWaste, wasteCostDisplay, wasteUnrecordedOf } from './historyWaste'
 import { wasteReasonLabelKey } from '@/lib/inventoryWaste'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import { filtrosQueNoLleganAlArchivo, rangoInicialDelExporte } from './historyExport'
-import { isCostCorrection, translateReason } from './movementReason'
+import { isCostCorrection, isShortfallCorrection, translateReason } from './movementReason'
 
 /** Valor del filtro para un movimiento sin proveedor: no cambia con el idioma. */
 const NO_SUPPLIER = '__none__'
@@ -52,6 +54,7 @@ function Historial() {
   const { hasAccess } = useTierFeatureAccess('INVENTORY_TRACKING')
   const { formatUnitWithQuantity: _formatUnitWithQuantity } = useUnitTranslation()
   const { start: startHistoryTour } = useHistoryReviewTour()
+  const veCostos = useVerCostos()
 
   // Detail dialog state
   const [selectedMovement, setSelectedMovement] = useState<GlobalInventoryMovement | null>(null)
@@ -63,7 +66,9 @@ function Historial() {
   const [dateFilter, setDateFilter] = useState<DateFilter | null>(null)
   const [skuFilter, setSkuFilter] = useState<string[]>([])
   const [providerFilter, setProviderFilter] = useState<string[]>([])
-  const [totalCostFilter, setTotalCostFilter] = useState<AmountFilter | null>(null)
+  const [totalCostElegido, setTotalCostFilter] = useState<AmountFilter | null>(null)
+  // Un filtro que ya no se ve no descarta nada (hz:e255fb63:D1).
+  const totalCostFilter = veCostos ? totalCostElegido : null
   const [typeFilter, setTypeFilter] = useState<string[]>([])
 
   // Exportar: el archivo se arma en el SERVIDOR (carril en segundo plano), con búsqueda, un tipo y fechas.
@@ -230,13 +235,15 @@ function Historial() {
           if (!showCostTypes.includes(movementType)) {
             return false // Exclude movements that don't show cost
           }
-          const unitCost = movement.unitCost || movement.cost || 0
-          if (!unitCost) {
+          const unitCost = movement.unitCost ?? movement.cost ?? 0
+          if (!unitCost && !entroEnCero(movement)) {
             return false
           }
           const qty = movement.quantity ? Math.abs(movement.quantity) : Math.abs(movement.newStock - movement.previousStock)
           totalCost = movement.totalCost || qty * unitCost || 0
         }
+        // A centavos, como se lee: 0.300 kg a $25.01 dice «$7.50» y se encuentra con 7.50 (hz:5b427945:D3).
+        totalCost = aCentavos(totalCost)
         switch (totalCostFilter.operator) {
           case 'gt':
             if (totalCost <= (totalCostFilter.value || 0)) return false
@@ -395,26 +402,11 @@ function Historial() {
             return <span className="text-muted-foreground">-</span>
           }
 
-          // Una corrección de costo trae su diferencia en pesos y no tiene precio por unidad.
-          const unitCost = movement.unitCost || movement.cost || 0
-          if (!unitCost && !isCostCorrection(movement)) {
-            return <span className="text-muted-foreground">-</span>
-          }
-
-          // El costo del backend ya viene CON SIGNO (negativo = salió valor del
-          // inventario). Antes se tomaba en valor absoluto y además se ocultaba
-          // todo lo que no fuera positivo: una merma de $200 se veía igual que
-          // una compra de $200, o directamente como "-".
-          const fallback = (movement.newStock - movement.previousStock) * unitCost
-          const totalCost = typeof movement.totalCost === 'number' ? movement.totalCost : fallback
-          if (!totalCost) {
-            return <span className="text-muted-foreground">-</span>
-          }
-
-          const salida = totalCost < 0
+          const importe = importeDelMovimiento(movement)
+          if (importe === null) return <span className="text-muted-foreground">-</span>
           return (
-            <span className={salida ? 'font-medium whitespace-nowrap text-destructive' : 'font-medium whitespace-nowrap'}>
-              {salida ? `−${Currency(Math.abs(totalCost))}` : Currency(totalCost)}
+            <span className={importe < 0 ? 'font-medium whitespace-nowrap text-destructive' : 'font-medium whitespace-nowrap'}>
+              {conSigno(importe)}
             </span>
           )
         },
@@ -426,7 +418,7 @@ function Historial() {
         cell: ({ row }) => {
           const type = row.original.type
           const rawQty = Math.abs(row.original.previousStock - row.original.newStock)
-          const qty = Number(rawQty.toFixed(3))
+          const qty = aMilesimas(rawQty)
 
           // Determine arrow direction based on type and stock change
           let isPositive: boolean
@@ -469,7 +461,7 @@ function Historial() {
                 {isCostCorrection(row.original) ? reasonLabel : `${qty} ${reasonLabel}`}
               </span>
               {unrecorded !== null && (
-                <span className="text-xs text-muted-foreground">{t('history.waste.unrecorded', { quantity: Number(unrecorded.toFixed(3)) })}</span>
+                <span className="text-xs text-muted-foreground">{t('history.waste.unrecorded', { quantity: aMilesimas(unrecorded) })}</span>
               )}
             </div>
           )
@@ -488,8 +480,8 @@ function Historial() {
       { id: 'provider', label: t('history.provider', { defaultValue: 'Proveedor' }), visible: visibleColumns.includes('provider') },
       { id: 'totalCost', label: t('history.totalCost', { defaultValue: 'Costo total' }), visible: visibleColumns.includes('totalCost') },
       { id: 'adjustment', label: t('history.adjustment', { defaultValue: 'Ajuste' }), visible: visibleColumns.includes('adjustment') },
-    ],
-    [t, visibleColumns],
+    ].filter(c => veCostos || c.id !== 'totalCost'),
+    [t, visibleColumns, veCostos],
   )
 
   // ── Exportar ────────────────────────────────────────────────────────────
@@ -527,8 +519,8 @@ function Historial() {
         defaultSelected: false,
       },
       { id: 'movementId', label: 'ID', defaultSelected: false },
-    ],
-    [t],
+    ].filter(c => veCostos || (c.id !== 'cost' && c.id !== 'totalCost')),
+    [t, veCostos],
   )
 
   // Lo que el servidor sabe filtrar: la búsqueda y UN tipo (las fechas las pone el diálogo).
@@ -574,7 +566,10 @@ function Historial() {
   }, [debouncedSearch, serverTypeFilter, skuFilter, providerFilter, totalCostFilter, typeFilter, t])
 
   // Filter columns based on visibility
-  const filteredColumns = useMemo(() => columns.filter(col => visibleColumns.includes(col.id as string)), [columns, visibleColumns])
+  const filteredColumns = useMemo(
+    () => columns.filter(col => visibleColumns.includes(col.id as string) && (veCostos || col.id !== 'totalCost')),
+    [columns, visibleColumns, veCostos],
+  )
 
   return (
     <div className="p-6 space-y-4">
@@ -712,14 +707,14 @@ function Historial() {
           </FilterPill>
 
           {/* 4. Total Cost (Column 5) */}
-          <FilterPill
+          {veCostos && <FilterPill
             label={t('history.totalCost', { defaultValue: 'Costo total' })}
             activeValue={getAmountFilterLabel(totalCostFilter)}
             isActive={totalCostFilter !== null}
             onClear={() => setTotalCostFilter(null)}
           >
             <AmountFilterContent value={totalCostFilter} onApply={setTotalCostFilter} />
-          </FilterPill>
+          </FilterPill>}
 
           {/* 5. Type (Adjustment column - last) */}
           <div data-tour="history-filter-type">
@@ -840,13 +835,14 @@ function Historial() {
                   <span className="text-sm font-medium text-muted-foreground">{t('history.adjustment')}</span>
                   <span className="text-sm text-foreground text-right">
                     {(() => {
-                      const qty = Math.abs(selectedMovement.previousStock - selectedMovement.newStock)
+                      const qty = aMilesimas(Math.abs(selectedMovement.previousStock - selectedMovement.newStock))
                       const isPositive = selectedMovement.newStock > selectedMovement.previousStock ||
                         selectedMovement.type === 'PURCHASE'
                       const reasonLabel = selectedMovement.reason
                         ? translateReason(t, selectedMovement.reason, qty)
                         : movementTypeLabel(t, selectedMovement.type).toLowerCase()
 
+                      if (isShortfallCorrection(selectedMovement)) return reasonLabel
                       // Un renglón que no movió el disponible (p. ej. piezas que regresan a un lote retenido) no es «más» ni «menos».
                       if (qty === 0) return t('history.detail.unchanged', { label: reasonLabel, value: selectedMovement.previousStock })
 
@@ -861,26 +857,29 @@ function Historial() {
                 </div>
 
                 {/* Costo total - Only for PURCHASE/RECEIVED/COUNT */}
-                {['PURCHASE', 'RECEIVED', 'COUNT'].includes(selectedMovement.type.toUpperCase()) && (
+                {veCostos && ['PURCHASE', 'RECEIVED', 'COUNT'].includes(selectedMovement.type.toUpperCase()) && (
                   <div className="flex justify-between">
                     <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost')}</span>
                     <span className="text-sm text-foreground">
                       {(() => {
-                        const movement = selectedMovement as any
-                        const unitCost = movement.unitCost || movement.cost || 0
-                        if (!unitCost) return '-'
-                        const qty = movement.quantity
-                          ? Math.abs(movement.quantity)
-                          : Math.abs(movement.newStock - movement.previousStock)
-                        const totalCost = movement.totalCost || (qty * unitCost)
-                        return totalCost > 0 ? Currency(totalCost) : '-'
+                        const importe = importeDelMovimiento(selectedMovement)
+                        return importe === null ? '-' : conSigno(importe)
                       })()}
                     </span>
                   </div>
                 )}
 
                 {/* Corrección de costo: cuánto cambió lo que había */}
-                {isCostCorrection(selectedMovement) && (
+                {!veCostos ? null : isShortfallCorrection(selectedMovement) ? (
+                  <div className="flex justify-between">
+                    <span className="text-sm font-medium text-muted-foreground">{t('history.detail.costOfSales')}</span>
+                    <span className="text-sm text-foreground">
+                      {t((selectedMovement.totalCost ?? 0) < 0 ? 'history.detail.costOfSalesUp' : 'history.detail.costOfSalesDown', {
+                        amount: Currency(Math.abs(selectedMovement.totalCost ?? 0)),
+                      })}
+                    </span>
+                  </div>
+                ) : isCostCorrection(selectedMovement) && (
                   <div className="flex justify-between">
                     <span className="text-sm font-medium text-muted-foreground">{t('history.detail.valueChange')}</span>
                     <span className="text-sm text-foreground">
@@ -902,7 +901,7 @@ function Historial() {
                         })()}
                       </span>
                     </div>
-                    <div className="flex justify-between">
+                    {veCostos && <div className="flex justify-between">
                       <span className="text-sm font-medium text-muted-foreground">{t('history.totalCost', { defaultValue: 'Costo total' })}</span>
                       <span className="text-sm text-foreground">
                         {(() => {
@@ -911,7 +910,7 @@ function Historial() {
                           return cost.amount < 0 ? `−${Currency(Math.abs(cost.amount))}` : Currency(cost.amount)
                         })()}
                       </span>
-                    </div>
+                    </div>}
                     {wasteUnrecordedOf(selectedMovement) !== null && (
                       <div className="flex justify-between">
                         <span className="text-sm font-medium text-muted-foreground">{t('history.waste.unrecordedLabel')}</span>

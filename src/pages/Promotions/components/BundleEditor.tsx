@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { ImagePlus, Layers, Plus, Trash2 } from 'lucide-react'
 import { DateTime } from 'luxon'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Cropper from 'react-easy-crop'
 import { type FieldPath, type UseFormReturn, useFieldArray, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useImageUploader } from '@/hooks/use-image-uploader'
 import { useToast } from '@/hooks/use-toast'
@@ -53,7 +54,7 @@ interface BundleEditorProps {
   onClose: () => void
   venueId: string
   editPromotion: Promotion | null
-  onSaved: () => void
+  onSaved: (guardada: Promotion) => void
 }
 
 const emptyOption = { productId: '', quantity: 1, chargedQuantity: 1, priceDelta: 0 }
@@ -71,14 +72,17 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
   })
   const groupsArray = useFieldArray({ control: form.control, name: 'groups' })
   const pricingMode = form.watch('pricingMode')
+  // Una publicada no pasa por borrador: lo que se guarda ya es lo que cobra la caja (hz:15ec4b14:D17).
+  const yaPublicada = editPromotion?.status === 'PUBLISHED'
 
   const {
     uploading, imageUrl, imageForCrop, crop, zoom, setImageForCrop, setCrop, setZoom,
-    onCropComplete, handleFileUpload, handleCropConfirm, handleFileRemove, initializeWithExistingUrl,
+    onCropComplete, handleFileUpload, handleCropConfirm, handleFileRemove, initializeWithExistingUrl, resetImage,
   } = useImageUploader(`venues/${venue?.slug}/promociones`, form.watch('name') || 'promocion', { minWidth: 320, minHeight: 320 })
 
   // Hidratar en modo edición cada vez que abre
   useEffect(() => {
+    resetImage() // al cerrar y al abrir: la foto que sigue subiendo, o elegida ya cerrando, caía en la siguiente (hz:01fda15a:D5)
     if (!open) return
     if (editPromotion) {
       form.reset({
@@ -102,25 +106,34 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
       initializeWithExistingUrl(editPromotion.imageUrl ?? null) // firma real: string | null (use-image-uploader.tsx:128)
     } else {
       form.reset({ name: '', pricingMode: 'FIXED_TOTAL', price: undefined, groups: [{ name: '', options: [{ ...emptyOption }] }], daysOfWeek: [] })
-      // 🔴 NUNCA handleFileRemove() aquí: ese helper BORRA el objeto de Firebase
-      // (use-image-uploader.tsx:156) — al abrir el editor limpio sólo se resetea estado local.
       initializeWithExistingUrl(null)
       setImageForCrop(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editPromotion?.id])
 
+  // Un doble clic mandaba dos altas: `isPending` apaga el botón un render tarde. Como D38 en las pantallas hermanas (hz:0555ee15:D38).
+  const enVuelo = useRef(false)
   const saveMutation = useMutation({
     mutationFn: (payload: UpsertPromotionRequest) =>
       editPromotion
-        ? promotionService.updatePromotion(venueId, editPromotion.id, payload)
+        ? promotionService.updatePromotion(venueId, editPromotion.id, { ...payload, seenUpdatedAt: editPromotion.updatedAt })
         : promotionService.createPromotion(venueId, payload),
-    onSuccess: () => {
+    onSuccess: guardada => {
       toast({ title: editPromotion ? t('bundles.form.savedEdit') : t('bundles.form.savedNew') })
-      onSaved()
+      onSaved(guardada)
     },
     onError: (error: any) => {
-      toast({ title: error?.response?.data?.message ?? t('bundles.form.saveFailed'), variant: 'destructive' })
+      // Una publicada se revisa como al publicar, y sus motivos vienen en `errors`.
+      const { errors, message } = error?.response?.data ?? {}
+      toast({
+        title: errors?.length ? t('bundles.form.saveFailed') : (message ?? t('bundles.form.saveFailed')),
+        description: errors?.join(' '),
+        variant: 'destructive',
+      })
+    },
+    onSettled: () => {
+      enVuelo.current = false
     },
   })
 
@@ -156,6 +169,8 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
       validFrom: values.validFrom ? DateTime.fromISO(values.validFrom, { zone: venueTz }).startOf('day').toUTC().toISO() : null,
       validUntil: values.validUntil ? DateTime.fromISO(values.validUntil, { zone: venueTz }).endOf('day').toUTC().toISO() : null,
     }
+    if (enVuelo.current) return
+    enVuelo.current = true
     saveMutation.mutate(payload)
   })
 
@@ -164,14 +179,15 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
       open={open}
       onClose={onClose}
       title={editPromotion ? t('bundles.form.editTitle') : t('bundles.form.createTitle')}
-      subtitle={t('bundles.form.subtitle')}
+      subtitle={yaPublicada ? t('bundles.form.subtitlePublished') : t('bundles.form.subtitle')}
       contentClassName="bg-muted/30"
       actions={
         <Button onClick={onSubmit} disabled={saveMutation.isPending || uploading} data-tour="bundle-save">
-          {saveMutation.isPending ? t('bundles.form.saving') : t('bundles.form.save')}
+          {saveMutation.isPending ? t('bundles.form.saving') : yaPublicada ? t('bundles.form.savePublished') : t('bundles.form.save')}
         </Button>
       }
     >
+      <NoCerrarMientras guarda={saveMutation.isPending} />
       <div className="mx-auto max-w-3xl space-y-6 p-6">
         {/* ── Básicos ─────────────────────────────────────────────── */}
         <section className="rounded-2xl border border-border/50 bg-card p-6 space-y-4" data-tour="bundle-basics">
@@ -202,14 +218,7 @@ export function BundleEditor({ open, onClose, venueId, editPromotion, onSaved }:
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => {
-                    // La foto EXISTENTE (ya guardada en la promo) sólo se desliga en
-                    // local — borrarla de Storage rompería la promo si el usuario
-                    // cancela. handleFileRemove (que SÍ borra de Firebase) es sólo
-                    // para la foto recién subida en esta edición.
-                    if (editPromotion?.imageUrl && imageUrl === editPromotion.imageUrl) initializeWithExistingUrl(null)
-                    else void handleFileRemove()
-                  }}
+                  onClick={handleFileRemove}
                 >
                   {t('bundles.form.imageRemove')}
                 </Button>

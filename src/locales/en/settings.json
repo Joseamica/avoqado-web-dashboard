@@ -25,6 +25,7 @@
       "merchantAccounts": "Merchant accounts",
       "tenderTypes": "Payment types",
       "serviceCharges": "Service charges",
+      "workOrders": "Custom orders",
       "receiptLayout": "Receipt design",
       "serviceCourses": "Service courses",
       "giftCards": "Gift cards"
@@ -50,6 +51,7 @@
     "submit": "Update password"
   },
   "rolePermissions": {
+    "filterPlaceholder": "Filter permission sets",
     "niveles": {
       "titulo": "Permission level",
       "ayuda": "A level ticks a list of checkboxes for you. Below you can see each one and adjust it.",
@@ -81,7 +83,7 @@
       "motivoOcupado": "Saving… Wait for it to finish.",
       "motivoTodos": "Turn off «All permissions» to choose a level.",
       "personalizar": {
-        "nombre": "Personalizar",
+        "nombre": "Customize",
         "frase": "You pick each checkbox, below.",
         "ejemplos": "For a role that fits no level"
       },
@@ -110,6 +112,7 @@
       "tpv": "TPV"
     },
     "permissionSets": {
+      "badge": "Set",
       "description": "Create reusable permission bundles and assign them to staff members",
       "create": "Create Set",
       "createTitle": "Create Permission Set",
@@ -295,7 +298,7 @@
       "billing": "Billing & Subscriptions",
       "reports": "Reports",
       "accounting": "Accounting",
-      "cash_out": "Cash Withdrawals",
+      "cash_out": "Commission Withdrawals",
       "activity": "Activity Log",
       "products": "Products",
       "estimates": "Estimates",
@@ -307,6 +310,7 @@
       "upsells": "Upsells",
       "area_tickets": "Area Tickets",
       "inventory_transfers": "Inter-venue Transfers",
+      "inventory_org": "Organization-level Inventory",
       "printers": "Printers",
       "receipt_layout": "Receipt design",
       "customer_display": "Customer display",
@@ -350,6 +354,7 @@
       "shifts": "Open, close, and manage staff shifts.",
       "tpv": "Configure and manage point of sale terminals.",
       "inventory": "Control stock levels, ingredients, and inventory movements.",
+      "inventory_org": "Manage inventory across all of the business's venues.",
       "reviews": "View and respond to customer reviews.",
       "teams": "Invite, edit roles, and manage team members.",
       "tables": "Configure tables, zones, and venue layout.",
@@ -378,7 +383,7 @@
       "tpv_factory_reset": "Reset the terminal to factory settings. Critical and irreversible action.",
       "venue_crypto": "Configure and manage cryptocurrency payments.",
       "accounting": "View, reconcile and manage the venue accounting.",
-      "cash_out": "View and perform cash withdrawals, and see their reports.",
+      "cash_out": "View and perform promoters' commission withdrawals, and see their reports.",
       "cash_machine": "Set up the cash machine on the device and resolve the payments the machine left in doubt.",
       "estimates": "Create estimates without turning them into a sale.",
       "manual_sales": "Record sales entered by hand, outside the checkout flow.",
@@ -522,6 +527,7 @@
       "reservations_create": "Create reservations",
       "reservations_update": "Edit reservations",
       "reservations_cancel": "Cancel reservations",
+      "reservations_configure": "Set up reservations (online hours, deposit, cancellation and branding)",
       "reservations_manage-passes": "Set up passes (TotalPass · Wellhub)",
       "settings_read": "View settings",
       "settings_manage": "Manage general settings",
@@ -625,11 +631,11 @@
       "accounting_read": "View accounting",
       "accounting_reconcile": "Reconcile accounts",
       "accounting_manage": "Manage accounting",
-      "cash-out_read": "View cash withdrawals",
-      "cash-out_view_own": "View own withdrawals",
-      "cash-out_withdraw": "Withdraw cash",
-      "cash-out_manage": "Manage cash withdrawals",
-      "cash-out_report": "View withdrawal reports",
+      "cash-out_read": "View commission withdrawals",
+      "cash-out_view_own": "View own commission withdrawals",
+      "cash-out_withdraw": "Withdraw own commissions",
+      "cash-out_manage": "Manage commission withdrawals",
+      "cash-out_report": "View commission withdrawal reports",
       "activity_read": "View activity log",
       "orders_cancel-unpaid": "Cancel unpaid checks",
       "orders_attach-customer": "Assign customers to paid sales (manager or above)",
@@ -718,6 +724,7 @@
       "customers_approve": "Approve new customers",
       "cash-drawer_view-expected": "See expected drawer cash (not a blind count)",
       "cash-drawer_pay-out": "Withdraw cash from the drawer",
+      "cash-drawer_open-no-sale": "Open the cash drawer without a sale",
       "cash-drawer_pos-section": "Use «Cash drawer» and «End of day» on the point of sale",
       "cash-registers_manage": "Manage cash registers",
       "cash-machine_configure": "Set up the machine on the device",
@@ -758,6 +765,7 @@
       "orders_merge": "Allows combining two open checks into one and closing the source check. This cannot be undone.",
       "cash-drawer_view-expected": "Sees during the day how much cash should be in the physical drawer. Without it the cashier counts blind and sees the result on close.",
       "cash-drawer_pay-out": "Take cash out of the drawer mid-shift (drops, payouts). Without it, the cashier needs a manager PIN.",
+      "cash-drawer_open-no-sale": "Tap «Open drawer» on the point of sale without charging, for example to make change. Without it the drawer does not open; if you turned on «Manager PIN», the PIN of someone who has it works. Cash payments still open the drawer. Every time is listed in Sales › Cash shifts. It works on registers with app 2.25.88 or later; on an older one anyone can open it and nothing is recorded.",
       "cash-drawer_pos-section": "Shows «Cash drawer» and «End of day» under «More» on the tablet and the «Open drawer» button when charging with the drawer closed. It turns on together with «View payments and transactions» and «Process payments», which opening, closing and counting the drawer need; withdrawing cash needs its own permission. Without it they are hidden: with the drawer closed, the tablet asks for someone who has it to open it.",
       "cash-registers_manage": "Choose which cash register each device charges into (or «None»). Opening and closing the register keep their own permissions."
     },
@@ -843,6 +851,7 @@
     "impliedByTooltip": "This permission comes bundled with \"{{permission}}\", which the role keeps. To remove it, remove that one too."
   },
   "roleDisplayNames": {
+    "appearance": "Appearance",
     "appearanceDesc": "Name, description and label color",
     "infoAlert": "Customize how role names appear in your venue. This only affects the display name, not the actual permissions.",
     "unsavedChanges": "You have unsaved changes",

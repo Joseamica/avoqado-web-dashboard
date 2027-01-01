@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, Clock, Settings, Volume2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { motivoParaAviso } from '@/utils/apiError'
 
 interface NotificationPreferencesProps {
   className?: string
@@ -45,7 +46,7 @@ export function NotificationPreferences({ className }: NotificationPreferencesPr
     onError: (error: any) => {
       toast({
         title: 'Error',
-        description: error.message || 'Failed to update preferences',
+        description: motivoParaAviso(error, t('notifications:failedToUpdate')),
         variant: 'destructive',
       })
     },

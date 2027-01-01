@@ -214,6 +214,7 @@ export async function previewCustomerImport(venueId: string, rows: RenglonDelExc
 }
 
 export async function importCustomerRows(venueId: string, rows: RenglonConfirmado[]): Promise<ResultadoDelRenglon[]> {
-  const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/customers/import`, { rows })
+  // `repetible: false`: contesta 200 aunque no entre nadie, y «Seguir donde se quedó» ya lo revisa persona por persona.
+  const { data } = await api.post(`/api/v1/dashboard/venues/${venueId}/customers/import`, { rows }, { repetible: false })
   return data.rows
 }

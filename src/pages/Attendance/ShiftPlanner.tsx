@@ -12,11 +12,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { attendanceService, type WorkShiftAssignment, type WorkShiftTemplate, type WorkShiftTemplateInput } from '@/services/attendance.service'
-import { teamService } from '@/services/team.service'
 import { LoadError } from './PunctualityReport'
 import { checaAsistencia } from './checaAsistencia'
+import { equipoCompleto } from './equipo'
 import { crossesMidnight, shiftWeek, shiftWeekOffset, type ShiftWeek } from './shiftWeek'
 
 /**
@@ -52,22 +53,7 @@ export function ShiftPlanner({ venueId, todayIso, enabled, canManage, settingsPa
     queryFn: () => attendanceService.getWorkShiftTemplates(venueId, true),
     enabled,
   })
-  // El servidor limita `pageSize` a 100 (visto en /full-testing: 200 daba 400). Se pide por páginas
-  // hasta traer a todo el equipo — un cuadrante con la mitad del personal miente.
-  const teamQ = useQuery({
-    queryKey: ['team', venueId, 'shift-planner'],
-    queryFn: async () => {
-      const first = await teamService.getTeamMembers(venueId, 1, 100)
-      const all = [...first.data]
-      const totalPages = first.meta?.totalPages ?? 1
-      for (let page = 2; page <= totalPages; page++) {
-        const next = await teamService.getTeamMembers(venueId, page, 100)
-        all.push(...next.data)
-      }
-      return { data: all }
-    },
-    enabled,
-  })
+  const teamQ = useQuery({ ...equipoCompleto(venueId), enabled })
   const assignmentsQ = useQuery({
     queryKey: ['work-shift-assignments', venueId, week.from, week.to],
     queryFn: () => attendanceService.getWorkShiftAssignments(venueId, week.from, week.to),
@@ -349,6 +335,7 @@ export function ShiftPlanner({ venueId, todayIso, enabled, canManage, settingsPa
       {/* Editor de plantilla */}
       <Dialog open={!!editing} onOpenChange={open => !open && setEditing(null)}>
         <DialogContent>
+          <NoCerrarMientras guarda={saveTemplate.isPending} />
           <DialogHeader>
             <DialogTitle>{editing?.id ? t('shifts.templates.edit') : t('shifts.templates.new')}</DialogTitle>
           </DialogHeader>
@@ -393,7 +380,7 @@ export function ShiftPlanner({ venueId, todayIso, enabled, canManage, settingsPa
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" className="rounded-full" onClick={() => setEditing(null)}>
+            <Button variant="outline" className="rounded-full" onClick={() => setEditing(null)} disabled={saveTemplate.isPending}>
               {t('shifts.templates.cancel')}
             </Button>
             <Button

@@ -12,7 +12,7 @@ const fila = (extra: Partial<AdvancedCSVRow>): AdvancedCSVRow => ({
   category: 'Botanas',
   ...extra,
 })
-const productos = (rows: AdvancedCSVRow[], avanzado = false) => transformCSVData(rows, avanzado).flatMap(c => c.products)
+const productos = (rows: AdvancedCSVRow[]) => transformCSVData(rows).flatMap(c => c.products)
 
 describe('adivinarMapeo — Marca', () => {
   it('«Marca» (plantilla en español), «Brand» y «Vendor» (Shopify) van a la marca', () => {
@@ -39,7 +39,7 @@ describe('adivinarMapeo — Marca', () => {
 describe('transformCSVData — Marca', () => {
   it('viaja limpia, en básico y en avanzado', () => {
     expect(productos([fila({ brand: '  Sabritas   ' })])[0].brand).toBe('Sabritas')
-    expect(productos([fila({ brand: 'Coca  Cola' })], true)[0].brand).toBe('Coca Cola')
+    expect(productos([fila({ brand: 'Coca  Cola' })])[0].brand).toBe('Coca Cola')
   })
 
   it('celda vacía o sin columna: no viaja `brand` (la marca del producto no se toca)', () => {
@@ -53,7 +53,7 @@ describe('exportCurrentMenu (avanzado) — la columna «brand» no sale como fó
   afterEach(() => vi.unstubAllGlobals())
 
   /** El texto del archivo que se descargaría. */
-  function exportar(products: Array<Record<string, unknown>>): string {
+  function exportar(products: Array<Record<string, unknown>>, veCostos?: boolean): string {
     const partes: string[] = []
     vi.stubGlobal(
       'Blob',
@@ -64,7 +64,7 @@ describe('exportCurrentMenu (avanzado) — la columna «brand» no sale como fó
       },
     )
     vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined })
-    exportCurrentMenu('v1', [{ id: 'c1', name: 'Botanas' }], products, [], 'advanced')
+    exportCurrentMenu('v1', [{ id: 'c1', name: 'Botanas' }], products, [], 'advanced', null, veCostos)
     return partes.join('')
   }
   const producto = (brand: string) => ({ id: 'p1', name: 'Papas', sku: 'SAB-45', price: 20, categoryId: 'c1', brand })
@@ -80,6 +80,14 @@ describe('exportCurrentMenu (avanzado) — la columna «brand» no sale como fó
     const lineas = exportar([producto('Sabritas')]).split('\n')
     expect(lineas[1]).toMatch(/^Papas,SAB-45,20\.00,/)
     expect(lineas[1].endsWith(',Sabritas')).toBe(true)
+  })
+
+  it('sin ver costos (hz:e255fb63:D1) el archivo no trae la columna `cost`: vacía parecería que nadie lo capturó', () => {
+    const p = { ...producto('Sabritas'), cost: '8' }
+    expect(exportar([p]).split('\n')[0]).toContain('price,cost,category')
+    const [titulos, renglon] = exportar([p], false).split('\n')
+    expect(titulos).toContain('price,category')
+    expect(renglon).toMatch(/^Papas,SAB-45,20\.00,Botanas,/)
   })
 
   it('re-importar el archivo devuelve la marca SIN el apóstrofo', () => {

@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import {
@@ -52,6 +53,7 @@ import { NextDepositHero } from './NextDepositHero'
 import { SettlementWeekStrip } from '@/components/settlement/SettlementWeekStrip'
 import { SettlementTimelineTable } from './SettlementTimelineTable'
 import { SettlementReportDialog } from './SettlementReportDialog'
+import { motivoParaAviso } from '@/utils/apiError'
 
 // Tab filter type
 type TabValue = 'all' | 'cards' | 'cash'
@@ -142,37 +144,21 @@ function AvailableBalanceContent() {
       .filter(entry => entry.byCardType.length > 0)
   }, [settlementCalendar, activeTab])
 
-  // Compute filtered summary based on tab
-  const filteredSummary = useMemo(() => {
-    if (!summary || activeTab === 'all') return summary
-
-    const breakdown = filteredCardBreakdown
-    return {
-      ...summary,
-      totalSales: breakdown.reduce((sum, c) => sum + c.totalSales, 0),
-      totalFees: breakdown.reduce((sum, c) => sum + c.fees, 0),
-      availableNow: breakdown.reduce((sum, c) => sum + c.settledAmount, 0),
-      pendingSettlement: breakdown.reduce((sum, c) => sum + c.pendingAmount, 0),
-      estimatedNextSettlement:
-        activeTab === 'cash'
-          ? { date: null, amount: 0 } // Cash has no pending settlement
-          : summary.estimatedNextSettlement,
-    }
-  }, [summary, filteredCardBreakdown, activeTab])
-
   // Upcoming deposit days still in transit — feeds the "en N depósitos" copy in the hero
   const pendingDepositCount = useMemo(
     () => filteredCalendar.filter(e => e.totalNetAmount > 0 && e.status !== 'SETTLED').length,
     [filteredCalendar],
   )
 
-  // Count transactions for tab badges
+  const efectivo = cardBreakdown.find(c => isCash(c.cardType))
+
+  // Count transactions for tab badges: el desglose no trae los pagos en línea (`uncostedCount`)
   const tabCounts = useMemo(() => {
-    const total = cardBreakdown.reduce((sum, c) => sum + c.transactionCount, 0)
-    const cashCount = cardBreakdown.filter(c => isCash(c.cardType)).reduce((sum, c) => sum + c.transactionCount, 0)
+    const total = cardBreakdown.reduce((sum, c) => sum + c.transactionCount, 0) + (summary?.uncostedCount ?? 0)
+    const cashCount = efectivo?.transactionCount ?? 0
     const cardsCount = total - cashCount
     return { total, cashCount, cardsCount }
-  }, [cardBreakdown])
+  }, [cardBreakdown, efectivo, summary])
 
   // Fetch data
   useEffect(() => {
@@ -287,7 +273,7 @@ function AvailableBalanceContent() {
       } else {
         toast({
           title: t('simulate.error'),
-          description: err.message || err.response?.data?.message || t('error.unexpected'),
+          description: motivoParaAviso(err, t('error.unexpected')),
           variant: 'destructive',
         })
       }
@@ -383,7 +369,7 @@ function AvailableBalanceContent() {
     )
   }
 
-  if (!summary || !filteredSummary) return null
+  if (!summary) return null
 
   return (
     <div className="space-y-6 p-6">
@@ -520,7 +506,7 @@ function AvailableBalanceContent() {
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">{t('kpi.availableNow')}</p>
-                <p className="text-4xl font-bold tracking-tight">{Currency(filteredSummary.availableNow)}</p>
+                <p className="text-4xl font-bold tracking-tight">{Currency(efectivo?.settledAmount ?? 0)}</p>
                 <p className="text-sm text-muted-foreground mt-1">
                   {t('instant')} · {tabCounts.cashCount} {t('breakdown.table.transactions').toLowerCase()}
                 </p>
@@ -546,13 +532,15 @@ function AvailableBalanceContent() {
       {/* Cash Closeout History - only on cash tab */}
       {activeTab === 'cash' && <CashCloseoutHistory venueId={venueId!} />}
 
-      {/* ===== NEXT DEPOSIT HERO — answers "¿cuándo me llega mi dinero?" first ===== */}
+      {/* ===== NEXT DEPOSIT HERO — answers "¿cuándo me llega mi dinero?" first =====
+          El resumen tal cual en «Todo» y en «Tarjetas»: el efectivo nunca está en camino (hz:52f90cc6:D9). */}
       {activeTab !== 'cash' && (
         <NextDepositHero
-          nextDate={filteredSummary.estimatedNextSettlement?.date ?? null}
-          nextAmount={filteredSummary.estimatedNextSettlement?.amount ?? 0}
-          pendingAmount={filteredSummary.pendingSettlement}
+          nextDate={summary.estimatedNextSettlement?.date ?? null}
+          nextAmount={summary.estimatedNextSettlement?.amount ?? 0}
+          pendingAmount={summary.pendingSettlement}
           pendingCount={pendingDepositCount}
+          pendingDeduction={summary.pendingDeduction}
           timezone={venueTimezone}
           formatCurrency={Currency}
         />
@@ -573,12 +561,18 @@ function AvailableBalanceContent() {
             fees: c.fees,
             transactionCount: c.transactionCount,
             settlementDays: c.settlementDays,
+            settlementDayType: c.settlementDayType,
           }))}
           formatCurrency={Currency}
           cardTypeLabel={key => t(`cardType.${key.toLowerCase()}`, key)}
           cashKey={TransactionCardType.CASH}
           title={t('breakdown.title')}
           description={t('breakdown.description')}
+          note={
+            summary.uncostedCount
+              ? t('breakdown.uncosted', { count: summary.uncostedCount, amount: Currency(summary.uncostedAmount ?? 0) })
+              : undefined
+          }
         />
       )}
 
@@ -816,9 +810,26 @@ function AvailableBalanceContent() {
 // so the page must show the upsell paywall instead of letting a non-PRO venue hit a 403.
 // Mirrors the SalesByItem / SalesSummary FeatureGate pattern.
 export default function AvailableBalance() {
+  const { hasAccess, isLoading, isResolved } = useTierFeatureAccess('ADVANCED_REPORTS', undefined, 'AVOQADO_BALANCE')
+  const { venueId } = useCurrentVenue()
+  // Se espera sólo la PRIMERA lectura del plan de cada sucursal: releer un plan que falló regresa a «cargando», y cerrar ahí la
+  // pantalla borraba lo que se estaba capturando. `isResolved` = ya se sabe (o ni se pregunta: superadmin, demo, marca blanca).
+  const [abiertaEn, setAbiertaEn] = useState<string | null>()
+  const lista = hasAccess && (isResolved || !isLoading || abiertaEn === venueId)
+  if (lista && abiertaEn !== venueId) setAbiertaEn(venueId)
   return (
-    <FeatureGate feature="ADVANCED_REPORTS">
-      <AvailableBalanceContent />
+    <FeatureGate feature="ADVANCED_REPORTS" cerrado={!hasAccess}>
+      {lista ? (
+        <AvailableBalanceContent />
+      ) : (
+        // Detrás del candado no se pide nada: antes se leía «No tienes permiso» bajo el cartel (hz:1931f580:D1).
+        // Tampoco mientras el plan se lee: ahí el candado todavía deja pasar y las peticiones salían igual. Si la lectura falla, se abre.
+        <div className="space-y-4 p-6">
+          <Skeleton className="h-8 w-64 animate-none" />
+          <Skeleton className="h-40 animate-none rounded-2xl" />
+          <Skeleton className="h-64 animate-none rounded-2xl" />
+        </div>
+      )}
     </FeatureGate>
   )
 }

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { AccountingErrorState } from '@/components/accounting/AccountingErrorState'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { falloDeCarga } from '@/lib/falloDeCarga'
@@ -25,9 +26,8 @@ import {
 } from '@/hooks/useFixedAssets'
 import { useToast } from '@/hooks/use-toast'
 import type { AssetTypeDef, FixedAssetView } from '@/services/fiscal/fixedAsset.service'
+import { hoyFiscal, mesFiscal } from '@/lib/diasDeNegocio'
 import { Currency } from '@/utils/currency'
-
-const today = () => new Date().toISOString().slice(0, 10)
 
 const SAMPLE_TYPES: AssetTypeDef[] = [
   { key: 'EQUIPO_COMPUTO', label: 'Equipo de cómputo', annualRate: 0.3, satRef: 'LISR 34-VII', satAccountGroup: '156', moiCapCents: null },
@@ -50,11 +50,12 @@ const parsePesos = (v: string): number | undefined => {
 
 function FixedAssetsInner() {
   const { t } = useTranslation('reports')
-  const { fullBasePath } = useCurrentVenue()
+  const { venue, fullBasePath } = useCurrentVenue()
+  const today = () => hoyFiscal(venue?.timezone)
   const { hasAccess } = useTierFeatureAccess('CFDI')
   const { toast } = useToast()
 
-  const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7))
+  const [period, setPeriod] = useState(() => mesFiscal(venue?.timezone))
   const [open, setOpen] = useState(false)
 
   const assetsQuery = useFixedAssets({ enabled: hasAccess })
@@ -309,6 +310,7 @@ function FixedAssetsInner() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={register.isPending || update.isPending} />
         <div className="mx-auto max-w-xl space-y-4 p-4">
           <div className="space-y-1">
             <label htmlFor="fa-desc" className="block text-xs text-muted-foreground">
@@ -441,6 +443,7 @@ function FixedAssetsInner() {
           </Button>
         }
       >
+        <NoCerrarMientras guarda={dispose.isPending} />
         <div className="mx-auto max-w-md space-y-4 p-4">
           <p className="text-xs text-muted-foreground">{t('fixedAssets.disposeHint')}</p>
           <div className="space-y-1">

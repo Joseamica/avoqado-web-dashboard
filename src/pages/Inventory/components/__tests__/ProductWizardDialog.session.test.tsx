@@ -23,12 +23,10 @@ const inv = vi.hoisted(() => ({
     shouldUseInventory: vi.fn(),
     getWizardProgress: vi.fn(),
     createProductWithInventory: vi.fn(),
-    configureSimpleStock: vi.fn(),
-    configureRecipe: vi.fn(),
+    editProduct: vi.fn(),
   },
   rawMaterialsApi: { getAll: vi.fn() },
   recipesApi: { get: vi.fn(), update: vi.fn(), create: vi.fn() },
-  productInventoryApi: { switchInventoryMethod: vi.fn() },
 }))
 vi.mock('@/services/inventory.service', () => inv)
 
@@ -46,6 +44,17 @@ vi.mock('@/hooks/use-current-venue', () => ({
     venue: { id: contexto.venueId, organizationId: 'o1' },
   }),
 }))
+const permisos = vi.hoisted(() => ({ con: ['menu:create', 'inventory:update'] }))
+// Sólo se deciden aquí los dos permisos del alta; lo demás contesta el hook real.
+vi.mock('@/hooks/use-access', async importOriginal => {
+  const real = await importOriginal<typeof import('@/hooks/use-access')>()
+  const useAccess = () => {
+    const acceso = real.useAccess()
+    const can = (p: string) => (['menu:create', 'inventory:update'].includes(p) ? permisos.con.includes(p) : acceso.can(p))
+    return { ...acceso, can }
+  }
+  return { ...real, useAccess }
+})
 const toastMock = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 const plan = vi.hoisted(() => ({ hasAccess: false, isResolved: true }))
@@ -154,7 +163,7 @@ beforeEach(() => {
   svc.getIvaPorProducto.mockResolvedValue({ encendido: true, bloqueos: [], avisos: [], facturasSinSello: [] })
   inv.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: {} } })
   inv.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
-  inv.productWizardApi.configureSimpleStock.mockResolvedValue({})
+  inv.productWizardApi.editProduct.mockResolvedValue({ data: {} })
   inv.productWizardApi.createProductWithInventory.mockResolvedValue({ data: { data: { productId: 'nuevo' } } })
   inv.recipesApi.get.mockResolvedValue({ data: { data: null } })
   http.get.mockImplementation(async (url: string) => ({ data: { data: producto(url.endsWith('/b') ? 'b' : 'a') } }))
@@ -241,6 +250,19 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     await llenarAlta('Producto de recetas')
     await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
   }
+
+  it.each([
+    [[], false],
+    [['menu:create'], true],
+    [['inventory:update'], true],
+  ])('Recetas con %j: ofrece «Crear … como nuevo producto»: %s (hz:nube0000:na678329)', async (con, sale) => {
+    permisos.con = con
+    montarRecetas()
+    fireEvent.change(await screen.findByPlaceholderText('recipeWizard.step1.searchPlaceholder'), { target: { value: 'Café' } })
+    await waitFor(() => expect(screen.getByPlaceholderText('recipeWizard.step1.searchPlaceholder')).toHaveAttribute('aria-expanded', 'true'))
+    expect(screen.queryByRole('button', { name: 'recipeWizard.step1.createProduct' }) !== null).toBe(sale)
+    permisos.con = ['menu:create', 'inventory:update']
+  })
 
   it('Recetas real recibe el ID devuelto, selecciona el producto y refresca products-without-recipes', async () => {
     const nuevo = { ...producto('producto-receta'), name: 'Producto seleccionado', category: { id: 'c1', name: 'Categoría' } }
@@ -440,10 +462,7 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     expect(vista.onOpenChange).not.toHaveBeenCalled()
     expect(vista.onSuccess).not.toHaveBeenCalled()
     expect(screen.queryByText('Bloqueo de A')).not.toBeInTheDocument()
-    // B no cambia, pero un guardado de A que falló con la ventana cerrada sí se avisa, con su nombre (D9).
-    if (resultado === 'éxito') expect(toastMock).not.toHaveBeenCalled()
-    else expect(toastMock.mock.calls).toEqual([[expect.objectContaining({ title: 'wizard.productNotSavedAfterClose', variant: 'destructive' })]])
-    expect(inv.productWizardApi.configureSimpleStock).not.toHaveBeenCalled()
+    expect(toastMock).toHaveBeenCalledTimes(1) // cómo acabó A se dice, sin tocar B
     expect(http.put).toHaveBeenCalledTimes(1)
   })
 
@@ -482,411 +501,83 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     expect(deleteObject).not.toHaveBeenCalled()
   })
 
-  it.each(['éxito', 'conflicto', 'error'])(
-    'configuración ya enviada: %s tardío de A no cierra B ni abre su conversión',
-    async resultado => {
-      inv.productWizardApi.getWizardProgress.mockResolvedValue({
-        data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-      })
-      const pendiente = diferida()
-      inv.productWizardApi.configureSimpleStock.mockReturnValueOnce(pendiente.promise)
-      const vista = montar()
-      await screen.findByDisplayValue('Producto a')
-      fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
-      await guardar()
-      await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-      expect(inv.productWizardApi.configureSimpleStock.mock.calls[0].slice(0, 2)).toEqual(['v1', 'a'])
-      vista.abrir(false)
-      vista.abrir(true, 'b')
-      await escribirB()
-      vista.onOpenChange.mockClear()
-      toastMock.mockClear()
-      await act(async () => {
-        if (resultado === 'éxito') pendiente.resolve({ data: {} })
-        else pendiente.reject({ response: { status: resultado === 'conflicto' ? 409 : 500, data: { message: 'Error de A' } } })
-        await pendiente.promise.catch(() => undefined)
-      })
-      expect(screen.getByDisplayValue('B sin perder')).toBeInTheDocument()
+  const conExistencias = () =>
+    inv.productWizardApi.getWizardProgress.mockResolvedValue({
+      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
+    })
+  const cerrarBtn = () => screen.getByRole('button', { name: /^(Cerrar|common:close)$/ })
+
+  // hz:2cf27d4c:D3: el guardado es uno solo y la ventana espera su respuesta; antes se podía cerrar a la mitad y quedaba el producto sin su inventario.
+  it.each([
+    ['sólo el producto', false],
+    ['con existencias', true],
+  ])('🔴 mientras guarda (%s) no se cierra ni se edita; si falla, lo escrito sigue ahí', async (_caso, conInventario) => {
+    conExistencias()
+    const pendiente = diferida()
+    const envio = conInventario ? inv.productWizardApi.editProduct : http.put
+    envio.mockReturnValueOnce(pendiente.promise)
+    const vista = montar()
+    fireEvent.change(await screen.findByDisplayValue('Producto a'), { target: { value: 'A corregido' } })
+    if (conInventario) fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
+    await guardar()
+    await waitFor(() => expect(envio).toHaveBeenCalledTimes(1))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(cerrarBtn()).catch(() => undefined)
+    expect(screen.getByRole('button', { name: 'cancel' })).toBeDisabled()
+    expect(screen.getByDisplayValue('A corregido')).toBeDisabled()
+    expect(vista.onOpenChange).not.toHaveBeenCalled()
+    await act(async () => { pendiente.reject({ response: { status: 400, data: { message: 'No se pudo' } } }); await pendiente.promise.catch(() => undefined) })
+    expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ description: 'No se pudo', variant: 'destructive' }))
+    await waitFor(() => expect(screen.getByDisplayValue('A corregido')).toBeEnabled())
+    // Como no se guardó, cerrar pregunta antes de tirarlo (hz:e8fc64b1:D6).
+    await userEvent.click(cerrarBtn())
+    expect(vista.onOpenChange).not.toHaveBeenCalled()
+    await userEvent.click(await screen.findByRole('button', { name: 'wizard.discard.confirm' }))
+    expect(vista.onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('🔴 sin internet no manda nada, lo dice y conserva lo escrito', async () => {
+    conExistencias()
+    const vista = montar()
+    fireEvent.change(await screen.findByDisplayValue('Producto a'), { target: { value: 'A corregido' } })
+    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
+    const red = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await guardar()
+    expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'wizard.offline.title', variant: 'destructive' }))
+    expect(inv.productWizardApi.editProduct).not.toHaveBeenCalled()
+    expect(vista.onOpenChange).not.toHaveBeenCalled()
+    red.mockReturnValue(true)
+    await guardar()
+    await waitFor(() => expect(inv.productWizardApi.editProduct).toHaveBeenCalledTimes(1))
+    expect(inv.productWizardApi.editProduct.mock.calls[0][2]).toMatchObject({ product: { name: 'A corregido' }, inventory: { initialStock: 33 } })
+  })
+
+  it.each([
+    ['no llegó', { response: { status: 424, data: { code: 'GUARDADO_NO_LLEGO', message: 'No se guardó' } } }, false],
+    ['no se sabe', { response: { status: 503, data: { code: 'GUARDADO_SIN_SABER', message: 'No sabemos' } } }, true],
+    ['contestó un intermediario, no el SERVIDOR (Codex un envío r2 #3)', { response: { status: 504, data: '<html>Gateway Timeout</html>' } }, true],
+    ['contestó un intermediario, con su propio mensaje (Codex un envío r3 #2)', { response: { status: 504, data: { message: 'Gateway Timeout' } } }, true],
+    ['el SERVIDOR no pudo ver la sesión: no llegó a guardar (Codex dirección r2 #3)', { response: { status: 503, data: { error: 'ServiceUnavailable', message: 'No se guardó' }, headers: { 'x-envio-unico': '1' } } }, false],
+    ['el SERVIDOR contestó que no pudo', { response: { status: 500, data: { message: 'No se guardó' }, headers: { 'x-envio-unico': '1' } } }, false],
+    ['se perdió la respuesta', new Error('Network Error'), true],
+  ])('🔴 respuesta perdida, %s: sólo se queda abierta si es seguro reintentar', async (_caso, error, seCierra) => {
+    conExistencias()
+    inv.productWizardApi.editProduct.mockRejectedValueOnce(error)
+    const vista = montar()
+    await screen.findByDisplayValue('Producto a')
+    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
+    const lecturas = inv.productWizardApi.getWizardProgress.mock.calls.length
+    await guardar()
+    await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1))
+    if (seCierra) {
+      expect(toastMock.mock.calls[0][0]).toMatchObject({ title: 'wizard.saveUnknown.title', variant: 'destructive' })
+      expect(vista.onOpenChange).toHaveBeenCalledWith(false)
+      await waitFor(() => expect(inv.productWizardApi.getWizardProgress.mock.calls.length).toBeGreaterThan(lecturas)) // al reabrir se ve cómo quedó
+    } else {
+      expect(toastMock.mock.calls[0][0]).toMatchObject({ description: 'No se guardó', variant: 'destructive' })
       expect(vista.onOpenChange).not.toHaveBeenCalled()
-      expect(vista.onSuccess).not.toHaveBeenCalled()
-      expect(screen.queryByText('conversion.toQuantity.title')).not.toBeInTheDocument()
-      // El aviso lleva el nombre de A y no se mete con B: cerrar no debe dejar un fallo sin que nadie se entere (D9).
-      if (resultado === 'éxito') expect(toastMock).not.toHaveBeenCalled()
-      else expect(toastMock.mock.calls).toEqual([[expect.objectContaining({ title: 'wizard.inventoryNotSavedAfterClose', variant: 'destructive' })]])
-      expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1)
-    },
-  )
-
-  // D9: cerrar con la X durante el primer PUT no tira lo capturado; termina de enviarse, con lo de ESA apertura.
-  it('cerrar durante el PUT: el inventario se manda igual, con lo capturado, y B no se entera', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    const putA = diferida()
-    http.put.mockReturnValueOnce(putA.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    vista.abrir(true, 'b')
-    await escribirB()
-    vista.onOpenChange.mockClear()
-    toastMock.mockClear()
-    await act(async () => { putA.resolve({ data: {} }); await putA.promise })
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    expect(inv.productWizardApi.configureSimpleStock.mock.calls[0]).toEqual(['v1', 'a', expect.objectContaining({ initialStock: 33, reorderPoint: 3, costPerUnit: 2 })])
-    expect(http.put.mock.calls[1]).toEqual(['/api/v1/dashboard/venues/v1/products/a', { trackInventory: true, inventoryMethod: 'QUANTITY' }])
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
-    expect(screen.getByDisplayValue('B sin perder')).toBeInTheDocument()
-    expect(vista.onOpenChange).not.toHaveBeenCalled()
-    expect(vista.onSuccess).not.toHaveBeenCalled()
-    expect(toastMock).not.toHaveBeenCalled()
-  })
-
-  // Codex r1: el envío tardío de A usa la misma mutación; al terminar antes que B dejaba `isPending` en falso con B todavía en camino.
-  it('el envío tardío de A no vuelve a habilitar «Guardar» mientras B sigue guardando', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    const putA = diferida()
-    const stockB = diferida()
-    http.put.mockReturnValueOnce(putA.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    vista.abrir(true, 'b')
-    await screen.findByDisplayValue('Producto b')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '44' } })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
-    inv.productWizardApi.configureSimpleStock.mockReturnValueOnce(stockB.promise)
-    await guardar()
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    expect(inv.productWizardApi.configureSimpleStock.mock.calls[0].slice(0, 2)).toEqual(['v1', 'b'])
-    await act(async () => { putA.resolve({ data: {} }); await putA.promise })
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(2))
-    expect(inv.productWizardApi.configureSimpleStock.mock.calls[1][1]).toBe('a')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
-    expect(screen.getByRole('button', { name: 'save' })).toBeDisabled()
-    await guardar().catch(() => undefined)
-    expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(2)
-    await act(async () => { stockB.resolve({}); await stockB.promise })
-    await waitFor(() => expect(vista.onOpenChange).toHaveBeenCalledWith(false))
-  })
-
-  // Codex r2: lo que termina de enviarse al cerrar no gana contra un guardado más nuevo del MISMO producto. Desde la ronda 5, reabrir el
-  // mismo producto espera a que el guardado anterior termine: los dos van en orden y el más nuevo queda al final, sin cruzarse.
-  it('reabrir el mismo producto y guardar 44: el 33 de antes termina primero y el 44 queda al final', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    const putViejo = diferida()
-    http.put.mockReturnValueOnce(putViejo.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    vista.abrir(true, 'a')
-    expect(await screen.findByText('wizard.savingPrevious')).toBeInTheDocument()
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 33, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    await act(async () => { putViejo.resolve({ data: {} }); await putViejo.promise })
-    fireEvent.change(await screen.findByDisplayValue('33'), { target: { value: '44' } })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
-    await guardar()
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(2))
-    expect(inv.productWizardApi.configureSimpleStock.mock.calls.map(([, , stock]) => stock.initialStock)).toEqual([33, 44])
-  })
-
-  // Codex r3: la comprobación del «último guardado» va justo antes de escribir, también si lo tardío ya venía en camino desde otra instancia.
-  it('otra instancia guarda 44 con el PUT de activación de la vieja en camino: el 33 ya no se manda', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    const putActivar = diferida()
-    http.put.mockResolvedValueOnce({ data: {} }).mockReturnValueOnce(putActivar.promise)
-    const lista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(2))
-    lista.abrir(false)
-    montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '44' } })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
-    await guardar()
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    await act(async () => { putActivar.resolve({ data: {} }); await putActivar.promise })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
-    expect(inv.productWizardApi.configureSimpleStock.mock.calls.map(([, , stock]) => stock.initialStock)).toEqual([44])
-  })
-
-  // Codex r3: lo tardío de A no le apaga «Guardar» a B, un producto distinto que todavía no está guardando.
-  it('el envío tardío de A no deshabilita «Guardar» de otro producto', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    const putA = diferida()
-    const stockA = diferida()
-    http.put.mockReturnValueOnce(putA.promise)
-    inv.productWizardApi.configureSimpleStock.mockReturnValueOnce(stockA.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    vista.abrir(true, 'b')
-    await screen.findByDisplayValue('Producto b')
-    await act(async () => { putA.resolve({ data: {} }); await putA.promise })
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
-    await act(async () => { stockA.resolve({}); await stockA.promise })
-  })
-
-  // Codex r4 #2: reabrir el MISMO producto mientras termina su guardado dejaba «Guardar» y «Cancelar» apagados sin explicación, y el
-  // formulario con la lectura de antes. Ahora lo dice, espera, relee lo que quedó y se habilita solo.
-  it('reabrir el mismo producto mientras termina su guardado: avisa, espera y se habilita con lo que quedó', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    const stockA = diferida()
-    inv.productWizardApi.configureSimpleStock.mockReturnValueOnce(stockA.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
-    await guardar()
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    vista.abrir(true, 'a')
-    expect(await screen.findByText('wizard.savingPrevious')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'save' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'cancel' })).toBeEnabled() // cerrar no cruza escrituras
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 33, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    await act(async () => { stockA.resolve({}); await stockA.promise })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
-    expect(screen.queryByText('wizard.savingPrevious')).not.toBeInTheDocument()
-    expect(await screen.findByDisplayValue('33')).toBeInTheDocument() // lo que quedó, no la lectura de antes
-    await guardar() // sin tocar nada: sólo el producto, sin reenviar existencias
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(3))
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
-    expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1)
-  })
-
-  // Codex r1 (ronda 5) #3: reabrir durante el PRIMER PUT (antes de que arranque el inventario) dejaba escribir y luego la relectura
-  // borraba lo escrito. La espera cubre todo el guardado anterior, desde su primer PUT.
-  it('reabrir el mismo producto durante el primer PUT del guardado anterior: espera desde el principio', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    const putA = diferida()
-    http.put.mockReturnValueOnce(putA.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '33' } })
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    vista.abrir(true, 'a')
-    expect(await screen.findByText('wizard.savingPrevious')).toBeInTheDocument()
-    expect(screen.queryByDisplayValue('Producto a')).not.toBeInTheDocument() // en espera: no hay campos donde escribir
-    expect(screen.getByRole('button', { name: 'save' })).toBeDisabled()
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 33, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    await act(async () => { putA.resolve({ data: {} }); await putA.promise })
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
-    expect(await screen.findByDisplayValue('33')).toBeInTheDocument()
-    expect(screen.queryByText('wizard.savingPrevious')).not.toBeInTheDocument()
-  })
-
-  it('cerrar durante el PUT de una receta: la receta se manda igual', async () => {
-    plan.hasAccess = true
-    // Premium según el SERVIDOR: la receta la decide su respuesta (na1d52b5, Codex r4 #6), no el cálculo del panel.
-    inv.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: true } } })
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'RECIPE', details: {} } } })
-    inv.recipesApi.get.mockResolvedValue({
-      data: { data: { portionYield: 1, lines: [{ rawMaterialId: 'rm1', rawMaterial: { name: 'Insumo' }, quantity: '1', unit: 'KILOGRAM', isOptional: false }] } },
-    })
-    inv.recipesApi.update.mockResolvedValue({})
-    inv.rawMaterialsApi.getAll.mockResolvedValue({ data: { data: [] } })
-    const putA = diferida()
-    http.put.mockReturnValueOnce(putA.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    await screen.findAllByText('Insumo', { selector: 'p' })
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    await act(async () => { putA.resolve({ data: {} }); await putA.promise })
-    await waitFor(() => expect(inv.recipesApi.update).toHaveBeenCalledTimes(1))
-    expect(inv.recipesApi.update.mock.calls[0][1]).toBe('a')
-  })
-
-  it('cerrar y que falle el primer PUT: también avisa, sin tocar B', async () => {
-    const putA = diferida()
-    http.put.mockReturnValueOnce(putA.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    vista.abrir(true, 'b')
-    await escribirB()
-    toastMock.mockClear()
-    await act(async () => {
-      putA.reject({ response: { status: 500, data: { message: 'Falló A' } } })
-      await putA.promise.catch(() => undefined)
-    })
-    await waitFor(() => expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'wizard.productNotSavedAfterClose', description: 'Falló A', variant: 'destructive' })))
-    expect(screen.getByDisplayValue('B sin perder')).toBeInTheDocument()
-  })
-
-  it.each(['éxito', 'error'])('conversión ya enviada: %s tardío de A no reintenta con B ni deja su diálogo abierto', async resultado => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    inv.productWizardApi.configureSimpleStock.mockRejectedValueOnce({
-      response: { status: 409, data: {} },
-      config: { data: JSON.stringify({ inventoryMethod: 'QUANTITY', simpleStock: { initialStock: 5, costPerUnit: 2, reorderPoint: 3 } }) },
-    })
-    const pendiente = diferida()
-    inv.productInventoryApi.switchInventoryMethod.mockReturnValueOnce(pendiente.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
-    await guardar()
-    await userEvent.click(await screen.findByRole('button', { name: 'conversion.toQuantity.confirm' }))
-    await waitFor(() => expect(inv.productInventoryApi.switchInventoryMethod).toHaveBeenCalledWith('v1', 'a', 'QUANTITY'))
-    vista.abrir(false)
-    vista.abrir(true, 'b')
-    // El diálogo viejo puede tapar B en RED; escribir al campo identifica lo que debe sobrevivir.
-    const nombreB = await screen.findByDisplayValue('Producto b')
-    fireEvent.change(nombreB, { target: { value: 'B sin perder' } })
-    vista.onOpenChange.mockClear()
-    toastMock.mockClear()
-    await act(async () => {
-      if (resultado === 'éxito') pendiente.resolve({ data: {} })
-      else pendiente.reject({ response: { status: 500, data: { message: 'Error de conversión A' } } })
-      await pendiente.promise.catch(() => undefined)
-    })
-    expect(screen.getByDisplayValue('B sin perder')).toBeInTheDocument()
-    expect(vista.onOpenChange).not.toHaveBeenCalled()
-    expect(vista.onSuccess).not.toHaveBeenCalled()
-    expect(screen.queryByText('conversion.toQuantity.title')).not.toBeInTheDocument()
-    expect(toastMock).not.toHaveBeenCalled()
-    expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1)
-    expect(http.put.mock.calls.every(([url]) => !String(url).includes('/products/b'))).toBe(true)
-  })
-
-  it('sin cerrar, la conversión reintenta la configuración de A con su captura original', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    const stock = { initialStock: 5, costPerUnit: 2, reorderPoint: 3 }
-    inv.productWizardApi.configureSimpleStock.mockRejectedValueOnce({
-      response: { status: 409, data: {} },
-      config: { data: JSON.stringify({ inventoryMethod: 'QUANTITY', simpleStock: stock }) },
-    })
-    inv.productInventoryApi.switchInventoryMethod.mockResolvedValue({})
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
-    await guardar()
-    await userEvent.click(await screen.findByRole('button', { name: 'conversion.toQuantity.confirm' }))
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(2))
-    expect(inv.productWizardApi.configureSimpleStock.mock.calls[1]).toEqual(['v1', 'a', stock])
-    await waitFor(() => expect(vista.onOpenChange).toHaveBeenCalledWith(false))
-  })
-
-  it('configuración pausada antes del primer servicio conserva el destino A al reanudar después de abrir B', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    http.put.mockImplementationOnce(async () => { onlineManager.setOnline(false); return { data: {} } })
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
-    await guardar()
-    await waitFor(() => expect(vista.qc.getMutationCache().getAll().some(m => m.state.isPaused)).toBe(true))
-    expect(http.put).toHaveBeenCalledTimes(1)
-    expect(inv.productWizardApi.configureSimpleStock).not.toHaveBeenCalled()
-    vista.abrir(false)
-    vista.abrir(true, 'b')
-    await escribirB()
-    vista.onOpenChange.mockClear()
-    await act(async () => { onlineManager.setOnline(true); await vista.qc.resumePausedMutations() })
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    expect(inv.productWizardApi.configureSimpleStock.mock.calls[0]).toEqual([
-      'v1', 'a', expect.objectContaining({ initialStock: 6, costPerUnit: 2, reorderPoint: 3 }),
-    ])
-    expect(http.put.mock.calls[1]).toEqual(['/api/v1/dashboard/venues/v1/products/a', { trackInventory: true, inventoryMethod: 'QUANTITY' }])
-    expect(screen.getByDisplayValue('B sin perder')).toBeInTheDocument()
-    expect(vista.onOpenChange).not.toHaveBeenCalled()
-  })
-
-  it('conversión pausada antes del servicio conserva producto y dirección A al reanudar después de abrir B', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    inv.productWizardApi.configureSimpleStock.mockRejectedValueOnce({
-      response: { status: 409, data: {} },
-      config: { data: JSON.stringify({ inventoryMethod: 'QUANTITY', simpleStock: { initialStock: 5, costPerUnit: 2, reorderPoint: 3 } }) },
-    })
-    inv.productInventoryApi.switchInventoryMethod.mockResolvedValue({})
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
-    await guardar()
-    const confirmar = await screen.findByRole('button', { name: 'conversion.toQuantity.confirm' })
-    act(() => onlineManager.setOnline(false))
-    await userEvent.click(confirmar)
-    await waitFor(() => expect(vista.qc.getMutationCache().getAll().some(m => m.state.isPaused)).toBe(true))
-    expect(inv.productInventoryApi.switchInventoryMethod).not.toHaveBeenCalled()
-    vista.abrir(false)
-    vista.abrir(true, 'b')
-    await escribirB()
-    vista.onOpenChange.mockClear()
-    toastMock.mockClear()
-    await act(async () => { onlineManager.setOnline(true); await vista.qc.resumePausedMutations() })
-    expect(inv.productInventoryApi.switchInventoryMethod).toHaveBeenCalledExactlyOnceWith('v1', 'a', 'QUANTITY')
-    expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1)
-    expect(screen.getByDisplayValue('B sin perder')).toBeInTheDocument()
-    expect(vista.onOpenChange).not.toHaveBeenCalled()
-    expect(toastMock).not.toHaveBeenCalled()
-  })
-
-  it('el éxito de configuración de edición A no muestra toast en una nueva alta B', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    const pendiente = diferida()
-    inv.productWizardApi.configureSimpleStock.mockReturnValueOnce(pendiente.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
-    await guardar()
-    await waitFor(() => expect(inv.productWizardApi.configureSimpleStock).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    vista.abrir(true, 'b', 'create')
-    fireEvent.change(await screen.findByPlaceholderText('wizard.step1.namePlaceholder'), { target: { value: 'Nueva alta B' } })
-    toastMock.mockClear()
-    vista.onOpenChange.mockClear()
-    await act(async () => { pendiente.resolve({}); await pendiente.promise })
-    expect(screen.getByDisplayValue('Nueva alta B')).toBeInTheDocument()
-    expect(toastMock).not.toHaveBeenCalled()
-    expect(vista.onOpenChange).not.toHaveBeenCalled()
+      expect(screen.getByDisplayValue('33')).toBeEnabled()
+    }
   })
 
   // Estas lecturas llenan el formulario una sola vez al abrir: con la copia de antes del guardado, volver a guardar sin tocar nada
@@ -936,65 +627,35 @@ describe('asistente — respuestas y fotos entre aperturas', () => {
     expect(screen.queryByText('Insumo viejo')).not.toBeInTheDocument()
   })
 
-  // El PUT de la edición de A no es una mutación: su candado es de ESA apertura. Ni le estorba a B ni A se lo quita al terminar.
-  it('PUT de edición A en camino: B guarda libre, y cuando A termina no suelta el candado de B', async () => {
-    const putA = diferida()
-    const putB = diferida()
-    http.put.mockReturnValueOnce(putA.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(1))
-    expect(screen.getByRole('button', { name: 'save' })).toBeDisabled()
-    vista.abrir(false)
-    vista.abrir(true, 'b')
-    await screen.findByDisplayValue('Producto b')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'save' })).toBeEnabled())
-    http.put.mockReturnValueOnce(putB.promise)
-    await guardar()
-    await waitFor(() => expect(http.put).toHaveBeenCalledTimes(2))
-    await act(async () => { putA.resolve({ data: {} }); await putA.promise })
-    expect(screen.getByRole('button', { name: 'save' })).toBeDisabled()
-    await guardar().catch(() => undefined)
-    expect(http.put).toHaveBeenCalledTimes(2)
-    await act(async () => { putB.resolve({ data: {} }); await putB.promise })
-    await waitFor(() => expect(vista.onOpenChange).toHaveBeenCalledWith(false))
+  it('🔴 mientras llega la receta no se escribe en ella: al llegar borraría lo escrito (Codex un envío r1 #4)', async () => {
+    plan.hasAccess = true
+    inv.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: true } } })
+    inv.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: 'RECIPE', details: {} } } })
+    inv.rawMaterialsApi.getAll.mockResolvedValue({ data: { data: [] } })
+    const lectura = diferida()
+    inv.recipesApi.get.mockReturnValue(lectura.promise)
+    montar()
+    const porciones = await screen.findByLabelText(/^recipes\.fields\.portionYield/)
+    await userEvent.click(screen.getByRole('button', { name: /advancedOptions|Opciones avanzadas/ }))
+    const campos = [porciones, ...['prepTime', 'cookTime', 'notes'].map(c => screen.getByLabelText(`recipes.fields.${c}`))]
+    campos.forEach(c => expect(c).toBeDisabled())
+    await act(async () => { lectura.resolve({ data: { data: { id: 'r', portionYield: 6, notes: 'Batir', lines: [] } } }); await lectura.promise })
+    await waitFor(() => campos.forEach(c => expect(c).toBeEnabled()))
+    expect(porciones).toHaveValue(6)
+    expect(screen.getByLabelText('recipes.fields.notes')).toHaveValue('Batir')
   })
 
-  it('B está guardando cuando A termina: onSettled de A no libera el candado de cierre de B', async () => {
-    inv.productWizardApi.getWizardProgress.mockResolvedValue({
-      data: { data: { inventoryMethod: 'QUANTITY', details: { currentStock: 5, minimumStock: 3, reservedStock: 0, costPerUnit: 2 } } },
-    })
-    inv.productWizardApi.configureSimpleStock.mockRejectedValueOnce({
-      response: { status: 409, data: {} },
-      config: { data: JSON.stringify({ inventoryMethod: 'QUANTITY', simpleStock: { initialStock: 5, costPerUnit: 2, reorderPoint: 3 } }) },
-    })
-    const conversionA = diferida()
-    inv.productInventoryApi.switchInventoryMethod.mockReturnValueOnce(conversionA.promise)
-    const guardadoB = diferida()
-    inv.productWizardApi.createProductWithInventory.mockReturnValueOnce(guardadoB.promise)
-    const vista = montar()
-    await screen.findByDisplayValue('Producto a')
-    fireEvent.change(await screen.findByDisplayValue('5'), { target: { value: '6' } })
-    await guardar()
-    await userEvent.click(await screen.findByRole('button', { name: 'conversion.toQuantity.confirm' }))
-    await waitFor(() => expect(inv.productInventoryApi.switchInventoryMethod).toHaveBeenCalledTimes(1))
-    vista.abrir(false)
-    vista.abrir(true, 'b', 'create')
-    fireEvent.change(await screen.findByPlaceholderText('wizard.step1.namePlaceholder'), { target: { value: 'Alta B guardando' } })
-    await userEvent.click(screen.getByPlaceholderText('wizard.step1.categoryPlaceholder'))
-    await userEvent.click(await screen.findByRole('option', { name: 'Categoría' }))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '35' } })
+  // Un alta sí se puede cerrar mientras se guarda: sigue hasta el final y avisa.
+  it('cerrar un alta que se está guardando no pregunta si descartar', async () => {
+    const guardado = diferida()
+    inv.productWizardApi.createProductWithInventory.mockReturnValueOnce(guardado.promise)
+    const vista = montar('create')
+    await llenarAlta()
     await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
     await waitFor(() => expect(inv.productWizardApi.createProductWithInventory).toHaveBeenCalledTimes(1))
-    expect(screen.getByRole('button', { name: 'wizard.finish' })).toBeDisabled()
-    vista.onOpenChange.mockClear()
-    await act(async () => { conversionA.resolve({}); await conversionA.promise })
-    expect(vista.onOpenChange).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: /^(Cerrar|common:close)$/ }))
+    await userEvent.click(cerrarBtn())
     expect(vista.onOpenChange).toHaveBeenCalledWith(false)
     expect(screen.queryByText('wizard.discard.title')).not.toBeInTheDocument()
-    await act(async () => { guardadoB.resolve({ data: { data: { productId: 'nuevo-B' } } }); await guardadoB.promise })
+    await act(async () => { guardado.resolve({ data: { data: { productId: 'nuevo-B' } } }); await guardado.promise })
   })
-
 })

@@ -9,6 +9,22 @@ export type WaitlistStatus = 'WAITING' | 'NOTIFIED' | 'PROMOTED' | 'CANCELLED' |
 /** hz:0e9fdf20:D1: qué pasó con el WhatsApp de la liga del anticipo. */
 export type EnvioPorWhatsApp = 'SENT' | 'FAILED' | 'NO_PHONE' | 'NOT_SENT'
 
+/** hz:0e9fdf20:D4: qué se hace con lo que el cliente ya pagó en línea: se le devuelve, se lo queda el negocio o ya se descontó en la caja. */
+export type DepositAnswer = 'REFUND' | 'KEEP' | 'SETTLED'
+
+/** Lo que hoy se puede contestar sobre ese dinero. Lo decide el SERVIDOR; aquí sólo se pinta. */
+export interface DepositDecision {
+  amount: string
+  /** Vacío: hoy no se pregunta nada. */
+  options: Array<DepositAnswer | 'NOT_CHARGED' | 'CHARGED_REMAINDER' | 'CHARGED_ALL' | 'NO_SHOW'>
+  /** Qué pasa con el dinero si se cancela ahora; null = ya no se puede cancelar. */
+  onCancel: 'REFUND' | 'ASK' | null
+  /** Vacío, salvo con `onCancel: 'ASK'`. */
+  cancelOptions: DepositAnswer[]
+  /** Qué se contesta al marcar «No se presentó»; vacío = no se pregunta. */
+  noShowOptions: Array<'REFUND' | 'KEEP'>
+}
+
 export interface Reservation {
   id: string
   venueId: string
@@ -87,7 +103,9 @@ export interface Reservation {
     lastName: string
   } | null
   /** hz:97e5caff:D1: su cuenta, si sigue sin cobrar. null = no debe nada; ausente = no se sabe (server anterior). */
-  unpaidOrder?: { id: string; orderNumber: string; amountDueCents: number; isTableOrder: boolean } | null
+  unpaidOrder?: { id: string; orderNumber: string; amountDueCents: number; paidCents?: number; isTableOrder: boolean } | null
+  /** hz:db4e970e:D1: ya llegó y por qué no se cambia quién la atendió. null = sí se puede; ausente = no se puede (server anterior). */
+  staffLocked?: { code: 'ORDER_CLOSED' | 'ORDER_SHARED'; orderNumber: string } | null
   depositAmount: number | null
   depositStatus: DepositStatus | null
   /** hz:ea4f509b:D2: la devolución del depósito al cancelar. Opcionales: un server previo no los manda. */
@@ -98,6 +116,17 @@ export interface Reservation {
   depositPaidAt?: string | null
   depositLinkSentAt?: string | null
   depositSettledAt?: string | null
+  /** hz:0e9fdf20:D24: lo dejó en la caja del punto de venta, y así se le devuelve; null, en línea. Opcional: un server previo no lo manda. */
+  depositPaidWith?: 'CASH' | 'TRANSFER' | null
+  /** Sólo en la ficha: quién lo recibió, si todavía se puede devolver ahí y quién lo devolvió. */
+  depositAtRegister?: {
+    paidWith: 'CASH' | 'TRANSFER'
+    receivedBy: string | null
+    receivedAt: string | null
+    canPayBack: boolean
+    returnedBy: string | null
+    returnedAt: string | null
+  } | null
   /** La liga para pagarlo; null si ya no se puede pagar. */
   depositPayUrl?: string | null
   /** Si el pedido todavía se puede pagar y, si no, por qué (código del SERVIDOR). */
@@ -112,6 +141,10 @@ export interface Reservation {
   }
   /** «¿Qué pasó en la caja?»: pagado y nadie lo ha usado. */
   depositQuestion?: { amount: string; since: string; orderWithoutDeposit: { id: string; orderNumber: string } | null } | null
+  /** hz:0e9fdf20:D4: null = no hay nada que decidir sobre lo que pagó; ausente = no se sabe (server anterior). */
+  depositDecision?: DepositDecision | null
+  /** Si «Devolver» se ofrece aparte; ausente = server anterior. */
+  depositRefundable?: boolean
   confirmedAt: string | null
   checkedInAt: string | null
   completedAt: string | null
@@ -253,10 +286,59 @@ export interface OperatingHours {
   sunday: DaySchedule
 }
 
+/** Un día con su propio horario, que le gana al de su día de la semana (hz:nube0000:na2e9b25). `date`: «2027-01-01», del negocio. */
+export interface SpecialDate extends DaySchedule {
+  date: string
+}
+
+/** Las reservas activas que quedan fuera del horario de esos días. Nadie las cancela: hay que avisarles. */
+export interface ReservationsOutside {
+  /** El exacto; `reservations` trae a lo más 500. */
+  total: number
+  /** Se manda al guardar: si ya cambió quién queda fuera, el SERVIDOR contesta 409 y no guarda. */
+  version: string
+  reservations: Array<{
+    id: string
+    confirmationCode: string
+    startsAt: string
+    partySize: number
+    name: string | null
+    service: string | null
+  }>
+}
+
+export interface SpecialDatesResult {
+  specialDates: SpecialDate[]
+  outside: ReservationsOutside
+}
+
+/** hz:15ec4b14:D14: una cita próxima que frenó prender «Personal disponible» porque nadie la atiende. */
+export interface CitaSinNadie {
+  id: string
+  confirmationCode: string
+  status: ReservationStatus
+  startsAt: string
+  productId: string | null
+  serviceName: string | null
+  customerName: string | null
+}
+
+/** Hasta 50 citas, las más próximas primero, y cuántas son en total. */
+export interface CitasSinNadie {
+  total: number
+  reservations: CitaSinNadie[]
+}
+
 export interface ReservationSettings {
+  /** Servicios de cita que nadie tiene asignados. Opcional: un SERVIDOR de antes no los manda. */
+  servicesWithoutStaff?: Array<{ id: string; name: string }>
+  /** «Calendario» sale en todas las cajas de la sucursal (hz:d3f49dab:D1). Un SERVIDOR de antes no lo manda. */
+  calendarInPos?: boolean
   scheduling: {
     slotIntervalMin: number
     defaultDurationMin: number
+    /** Cuánto dura una mesa reservada en línea; `null` = automática, según el grupo. Un SERVIDOR de antes no la manda. */
+    tableDurationMin?: number | null
     autoConfirm: boolean
     maxAdvanceDays: number
     minNoticeMin: number
@@ -334,6 +416,15 @@ export interface ReservationSettings {
     eventDetailLevel?: 'MINIMAL' | 'SERVICE' | 'FULL'
   }
   operatingHours: OperatingHours
+  /** Lo que topa las reservas de MESA en línea (hz:dfe25992:D22). Sólo en los giros que reciben mesas, y con un SERVIDOR que ya lo manda. */
+  mesasEnLinea?: {
+    mesas: number
+    lugares: number
+    /** Mesas activas que no dicen para cuántas personas son: no cuentan. */
+    sinPersonas: number
+    /** Tiene servicios, clases o eventos activos: su página ofrece eso y no mesas. */
+    ofreceServicios: boolean
+  }
   /**
    * Computed (read-only, backend-provided) capability flag: whether the venue can
    * actually collect money online (has a chargeable e-commerce merchant). Drives
@@ -395,6 +486,8 @@ export interface StaffScheduleResult extends StaffSchedulePayload {
 
 export interface ProductStaffResult {
   productId: string
+  /** `false`: está apagado, archivado o no es de citas; una cita ya hecha con él la atiende cualquiera. */
+  requiresStaff?: boolean
   staffVenueIds: string[]
   staff: Array<{ staffVenueId: string; staffId: string }>
   explicit: boolean
@@ -411,6 +504,10 @@ export interface UpdateReservationRequest {
   tableId?: string | null
   productId?: string | null
   assignedStaffId?: string | null
+  /** Hora, persona y servicios que se estaban viendo al cambiar a quien la atiende: si ya cambiaron, 409 `APPOINTMENT_CHANGED`. */
+  expectedStartsAt?: string
+  expectedStaffId?: string | null
+  expectedProductIds?: string[]
   specialRequests?: string | null
   internalNotes?: string | null
   tags?: string[]
@@ -423,4 +520,12 @@ export interface RescheduleRequest {
   endsAt: string
   notificationChannel?: RescheduleNotificationChannel
   customMessage?: string
+  /** hz:4088e050:D3: los minutos que eligió la persona. Sin ella, donde se agenda por profesionista el SERVIDOR conserva los de la cita. */
+  duration?: number
+  /**
+   * hz:4088e050:D6: el horario del que se partió, tal cual lo mandó el SERVIDOR. Si alguien ya se lo cambió, no guarda y contesta 409
+   * `APPOINTMENT_TIME_CHANGED` con el de hoy en su texto. Un SERVIDOR anterior lo ignora.
+   */
+  expectedStartsAt?: string
+  expectedEndsAt?: string
 }

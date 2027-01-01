@@ -35,7 +35,7 @@ async function devolver(err: unknown) {
   const user = userEvent.setup()
   await user.type(screen.getByRole('textbox'), '500')
   await user.selectOptions(screen.getByRole('combobox'), 'OTHER')
-  await user.click(screen.getByRole('button', { name: /^(Refund|Reembolsar)$/ }))
+  await user.click(screen.getByRole('button', { name: /^(Refund|Reembolsar) (MX)?\$/ }))
   await waitFor(() => expect(toast).toHaveBeenCalled())
   return toast.mock.calls[0][0]
 }

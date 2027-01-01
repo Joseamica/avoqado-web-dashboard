@@ -1,7 +1,8 @@
 import api from '@/api'
 import type { AmountFilter } from '@/components/filters'
-import type { PaymentsSummaryData } from '@/pages/Payment/paymentSummary'
+import type { PaymentStatusTab, PaymentsSummaryData } from '@/pages/Payment/paymentSummary'
 import type { Payment } from '@/types'
+import type { CardRefund, CardRefundResolveMethod, CardRefundResult } from '@/types/onlineOrdering'
 
 /**
  * Filtros del listado de pagos (los que viajan al servidor desde siempre).
@@ -24,8 +25,8 @@ export const SIN_APARATO = 'none'
 export type PaymentDevice = { id: string; name: string | null }
 
 /**
- * Los filtros que la pantalla aplicaba en el navegador sobre 10,000 filas y que ahora
- * viajan al resumen (2026-09-01): rangos de subtotal/propina/total, internacional y marca.
+ * Los filtros que la pantalla aplicaba en el navegador: rangos de subtotal/propina/total, internacional y marca. Viajan al
+ * resumen desde el 2026-09-01, y a la lista y su archivo desde hz:fe08a09c:D1.
  */
 export interface PaymentClientFilters {
   subtotal?: AmountFilter | null
@@ -45,18 +46,32 @@ export interface PaymentFilterOptions {
   devices?: PaymentDevice[]
 }
 
-export const getPayments = async (venueId: string, page: number, pageSize: number, filters: PaymentListFilters = {}) => {
-  const response = await api.get<{ data: Payment[]; meta?: { total?: number; totalPages?: number; page?: number; legacyUnavailable?: true } }>(
-    `/api/v1/dashboard/venues/${venueId}/payments`,
-    {
-      params: {
-        page,
-        pageSize,
-        responseMode: 'paginated-v1',
-        ...listFilterParams(filters),
-      },
+/** La lista y sus números se leen juntos y los repite la pantalla, los dos: si se repite uno solo, son de momentos distintos. Con tiempo
+ *  máximo, para que uno que no contesta nunca no deje al otro esperando (hz:15ec4b14:D3). */
+const JUNTAS = { repetible: false, timeout: 30_000 }
+
+export const getPayments = async (
+  venueId: string,
+  page: number,
+  pageSize: number,
+  filters: PaymentListFilters = {},
+  client: PaymentClientFilters = {},
+  statusTab: PaymentStatusTab = 'all',
+) => {
+  const response = await api.get<{
+    data: Payment[]
+    meta?: { total?: number; totalPages?: number; page?: number; legacyUnavailable?: true }
+  }>(`/api/v1/dashboard/venues/${venueId}/payments`, {
+    ...JUNTAS,
+    params: {
+      page,
+      pageSize,
+      responseMode: 'paginated-v1',
+      ...listFilterParams(filters),
+      ...clientFilterParams(client),
+      ...statusTabParams(statusTab),
     },
-  )
+  })
   return response.data
 }
 
@@ -93,8 +108,12 @@ export function clientFilterParams(client: PaymentClientFilters): Record<string,
   }
 }
 
+/** La pestaña, sólo en la lista y su archivo: el resumen cuenta todas. «Todas» no manda nada. */
+export const statusTabParams = (tab: PaymentStatusTab): Record<string, string> => (tab === 'all' ? {} : { statusTab: tab })
+
 export const getPaymentsSummary = async (venueId: string, filters: PaymentListFilters, client: PaymentClientFilters) => {
   const response = await api.get<{ success: boolean; data: PaymentsSummaryData }>(`/api/v1/dashboard/venues/${venueId}/payments/summary`, {
+    ...JUNTAS,
     params: { ...listFilterParams(filters), ...clientFilterParams(client) },
   })
   return response.data.data
@@ -106,3 +125,29 @@ export const getPaymentFilterOptions = async (venueId: string) => {
   )
   return response.data.data
 }
+
+// ── Reembolsar a la tarjeta un cobro de liga de pago con Stripe (hz:866db0a4:D5) ──
+
+/** Lo que el detalle del cobro dice de su tarjeta. Un SERVIDOR anterior, o un cobro que no es de Stripe, no lo manda. */
+export interface PaymentCardRefund {
+  /** ¿Se ofrece «A su tarjeta»? Lo decide el SERVIDOR. */
+  available: boolean
+  last4: string | null
+  /** La más reciente primero. */
+  refunds: CardRefund[]
+}
+/** Cómo se lo van a devolver, cuando el banco regresó el reembolso. */
+export type MedioDelRebote = CardRefundResolveMethod | 'STRIPE'
+
+/** `body`: lo mismo que «sólo anotar», con su `idempotencyKey` y `devolucionesVistas` (los reembolsos que se veían al abrir la ventana). */
+export const refundPaymentToCard = async (venueId: string, paymentId: string, body: Record<string, unknown>): Promise<CardRefundResult> =>
+  (await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/card-refund`, body)).data.data
+
+/** `replay`: ya estaba cerrado (otra persona, o tu propio intento cuya respuesta se perdió). */
+export const resolvePaymentCardRefund = async (
+  venueId: string,
+  paymentId: string,
+  cardRefundId: string,
+  method: MedioDelRebote,
+): Promise<{ replay?: boolean }> =>
+  (await api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/card-refunds/${cardRefundId}/resolve`, { method })).data.data

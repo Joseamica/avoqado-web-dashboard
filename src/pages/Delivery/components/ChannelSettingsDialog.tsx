@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 import { useAccess } from '@/hooks/use-access'
 import { updateChannel } from '@/services/delivery.service'
@@ -347,6 +348,7 @@ export function ChannelSettingsDialog({ open, onClose, venueId, channel }: Chann
         </Button>
       }
     >
+      <NoCerrarMientras guarda={mutation.isPending} />
       <div className="mx-auto max-w-2xl space-y-6 py-6">
         {conflicto && (
           <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4">

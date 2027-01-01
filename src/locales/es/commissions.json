@@ -76,7 +76,7 @@
       "title": "Nombre y Vigencia",
       "pending": "Asigna un nombre",
       "label": "Nombre de la configuración",
-      "placeholder": "Ej: Comisión Meseros",
+      "placeholder": "Ej: Comisión de ventas",
       "validitySection": "Vigencia",
       "from": "Desde",
       "to": "Hasta",
@@ -90,7 +90,8 @@
       "title": "Empleados",
       "onlyExcludeInFixed": "En un monto fijo todos ganan lo mismo por venta: aquí sólo puedes excluir a alguien. La tasa especial sólo aplica con comisión por porcentaje.",
       "allStaff": "Todos los empleados",
-      "excludedCount": "{{count}} excluidos",
+      "excludedCount_one": "{{count}} excluido",
+      "excludedCount_other": "{{count}} excluidos",
       "customCount": "{{count}} con tasa especial",
       "noneSelected": "Sin empleados seleccionados",
       "selectedCount": "{{count}} seleccionados",
@@ -105,6 +106,7 @@
       "excluded": "Excluido",
       "exclude": "Excluir",
       "addException": "Agregar excepción",
+      "emptyRateHint": "Si dejas vacío su porcentaje, le toca lo normal de esta comisión.",
       "addStaff": "Agregar empleado",
       "searchPlaceholder": "Buscar empleado...",
       "noResults": "No se encontraron empleados",
@@ -124,24 +126,11 @@
     "categories": {
       "title": "Categorías",
       "allCategories": "Todas las categorías",
-      "selectedCount": "{{count}} categorías",
-      "noneSelected": "Sin categorías seleccionadas",
+      "selectedCount_one": "{{count}} categoría",
+      "selectedCount_other": "{{count}} categorías",
+      "noneSelected": "Elige al menos una categoría",
       "filterLabel": "Filtrar por categorías",
       "filterDesc": "Solo calcular comisión sobre ventas de categorías específicas"
-    },
-    "period": {
-      "title": "Período de Resumen",
-      "description": "¿Cada cuándo se agrupan las comisiones para nómina?",
-      "options": {
-        "WEEKLY": "Semanal",
-        "BIWEEKLY": "Quincenal",
-        "MONTHLY": "Mensual"
-      },
-      "hints": {
-        "WEEKLY": "Se reinicia cada lunes. Ideal para pagos semanales.",
-        "BIWEEKLY": "Se reinicia cada quincena. El más común en México.",
-        "MONTHLY": "Se reinicia el día 1. Alineado con nómina mensual."
-      }
     },
     "tiers": {
       "title": "Comisión por Niveles",
@@ -194,7 +183,8 @@
     "fieldLocked": "Campo bloqueado",
     "locked": {
       "title": "Ya tiene comisiones calculadas",
-      "desc": "Para cambiar la tasa, el tipo o quién recibe, desactiva este esquema y crea uno nuevo: las {{count}} comisiones que ya calculó no cambian. Lo demás sí se puede editar aquí."
+      "desc_one": "Para cambiar la tasa, el tipo o quién recibe, desactiva este esquema y crea uno nuevo: la comisión que ya calculó no cambia. Lo demás sí se puede editar aquí.",
+      "desc_other": "Para cambiar la tasa, el tipo o quién recibe, desactiva este esquema y crea uno nuevo: las {{count}} comisiones que ya calculó no cambian. Lo demás sí se puede editar aquí."
     },
     "lockedChange": "Este esquema ya tiene comisiones calculadas y no se puede cambiar {{campo}}. Desactívalo y crea uno nuevo con el cambio.",
     "lockedFields": {
@@ -210,11 +200,16 @@
     "reactivate": "Reactivar",
     "reactivateTitle": "¿Reactivar «{{name}}»?",
     "reactivateDesc": "Vuelve a calcular comisiones desde ahora.",
+    "reactivateExpired": "Sus fechas ya vencieron: aunque lo reactives, no paga hasta que le cambies la fecha de fin en «Editar Configuración».",
+    "reactivateScheduled": "Todavía no empieza: calcula comisiones a partir del {{fecha}}.",
     "reactivateConfirm": "Reactivar",
     "reactivated": "«{{name}}» volvió a calcular comisiones",
+    "reactivatedExpired": "«{{name}}» quedó reactivado, pero sigue vencido: cámbiale la fecha de fin para que pague",
+    "reactivatedScheduled": "«{{name}}» quedó reactivado: calcula comisiones a partir del {{fecha}}",
     "reactivateReplacedBy": "Este esquema fue reemplazado por «{{otro}}».",
     "reactivateNoOverlap": "No comparte categorías con ningún esquema activo.",
     "overlap": {
+      "from": "A partir del {{fecha}}:",
       "categories": "«{{a}}» y «{{b}}» comparten {{categorias}}: paga sólo «{{paga}}», el de mayor prioridad.",
       "categoriesTie": "«{{a}}» y «{{b}}» comparten {{categorias}} y tienen la misma prioridad ({{prioridad}}): sube la prioridad del que deba pagar.",
       "general": "«{{a}}» y «{{b}}» son generales (todas las categorías): paga sólo «{{paga}}», el de mayor prioridad.",
@@ -270,13 +265,20 @@
     "active": "Activa",
     "activeDescription": "Activa o desactiva esta configuración",
     "inactive": "Inactiva",
+    "expired": "Vencida",
+    "startsOn": "Empieza el {{fecha}}",
     "noConfigs": "No hay configuraciones de comisión",
     "noConfigsDescription": "Crea tu primera configuración para empezar a calcular comisiones",
     "viewDetails": "Ver Detalles",
+    "otraCategoria": "Otra categoría",
+    "otraPersona": "Otra persona del negocio",
+    "otrasCategorias_one": "Y {{count}} más que no está en la lista de esta sucursal",
+    "otrasCategorias_other": "Y {{count}} más que no están en la lista de esta sucursal",
     "staffScope": {
       "title": "¿A quién aplica?",
       "all": "Todo el equipo",
       "allDesc": "Todo el equipo gana esta comisión. Para excluir a alguien o darle una tasa especial, usa las excepciones de la ficha del esquema.",
+      "allDescNegocio": "Todo el equipo gana esta comisión.",
       "chosen": "Sólo personas elegidas",
       "chosenDesc": "Sólo las personas que elijas ganan esta comisión.",
       "remove": "Quitar a {{name}}",
@@ -305,6 +307,9 @@
     "PROCESSOR_DESC": "Quien procesó el pago en la terminal"
   },
   "tiers": {
+    "createDescription": "Define desde cuánto aplica y qué tasa paga.",
+    "editDescription": "Lo que cambies aplica a las ventas de aquí en adelante.",
+    "sameForAll": "Todos los niveles de una comisión se miden igual, así que el tipo y el periodo ya no se cambian.",
     "title": "Niveles",
     "subtitle": "Tasas progresivas basadas en desempeño",
     "create": "Agregar Nivel",
@@ -528,6 +533,8 @@
     "saveError": "Error al guardar la configuración",
     "createError": "Error al crear",
     "notCreated": "No se creó el esquema: no se guardó nada",
+    "uncertainTitle": "No sabemos si se guardó",
+    "uncertain": "Vuelve a intentar: si ya se guardó, no se duplica.",
     "updateError": "Error al actualizar",
     "deleteError": "Error al eliminar",
     "approveError": "Error al aprobar",
@@ -589,14 +596,14 @@
     "step1": {
       "title": "¿Quién recibe esta comisión?",
       "subtitle": "Selecciona quién gana la comisión cuando se cierra una venta",
-      "optionServer": "Quien atendió la mesa",
-      "optionServerDesc": "El mesero o empleado que tomó la orden y atendió al cliente durante su visita.",
+      "optionServer": "Quien atendió",
+      "optionServerDesc": "El empleado que atendió al cliente durante su visita.",
       "optionServerRecommended": "Más común",
       "optionProcessor": "Quien cobró",
       "optionProcessorDesc": "El empleado que procesó el pago en la terminal. Útil si tienes un cajero dedicado.",
       "helpTitle": "¿Cuál es la diferencia?",
       "helpSame": "Si el mismo empleado atiende Y cobra → Da igual cuál elijas, ambos funcionan igual.",
-      "helpDifferent": "Si tienes cajero dedicado → \"Quien cobró\" le da la comisión al cajero, no al mesero."
+      "helpDifferent": "Si tienes cajero dedicado → \"Quien cobró\" le da la comisión al cajero, no a quien atendió."
     },
     "step2": {
       "title": "¿Cuánto es la comisión?",
@@ -625,7 +632,7 @@
       "commissionBase": "Base de la comisión",
       "commissionBaseNet": "Lo realmente cobrado",
       "commissionBaseList": "Precio de lista",
-      "commissionBaseNetHint": "Recomendado. Se comisiona lo que el cliente pagó de verdad: los descuentos y las promociones bajan la comisión. La propina nunca cuenta.",
+      "commissionBaseNetHint": "Recomendado. Se comisiona lo que el cliente pagó de verdad: los descuentos y las promociones bajan la comisión. La propina sólo cuenta si prendes «Incluir propinas».",
       "commissionBaseListHint": "Se comisiona el precio de catálogo aunque el negocio haya cobrado menos: los descuentos y las promociones NO bajan la comisión.",
       "commissionBaseAction": "Calcular sobre el precio de lista",
       "commissionBaseNowNet": "Ahora: lo realmente cobrado",
@@ -637,15 +644,17 @@
       "noCategories": "No hay categorías disponibles",
       "goalTier": "Meta como escalón",
       "goalTierDescription": "Cambiar la tasa al superar la meta mensual del empleado",
+      "goalTierWhich": "Sólo cuenta una meta «Mensual» y «Por monto» (pestaña Metas). Quien no tenga la suya tiene que llegar a la de toda la sucursal, si hay.",
       "baseRate": "Tasa base",
       "bonusRate": "Tasa al superar",
       "attendanceLinked": "La asistencia afecta la comisión",
       "attendanceLinkedHint": "Un día con retardo (fuera de la tolerancia del negocio) pierde un porcentaje de sus comisiones. Sin horario asignado o con el checador apagado, no pasa nada.",
+      "attendanceLawNotice": "La Ley Federal del Trabajo prohíbe multar a los trabajadores (art. 107) y cuenta la comisión como parte de su salario (art. 84). Antes de usarlo con empleados, revísalo con tu contador o abogado.",
       "attendancePenalty": "Castigo por retardo"
     },
     "step3": {
       "title": "¡Casi listo! Nombra esta configuración",
-      "namePlaceholder": "Comisión Meseros",
+      "namePlaceholder": "Comisión de ventas",
       "nameHint": "Un nombre que te ayude a identificarla después",
       "summaryTitle": "Resumen de tu configuración",
       "recipient": "Receptor",
@@ -672,14 +681,7 @@
       "subtotal": "Subtotal venta:",
       "commissionAmount": "Comisión ({{rate}}%):",
       "commissionFixed": "Comisión fija:",
-      "resultText": "El mesero que atendió ganaría {{amount}} de comisión",
-      "aggregationPeriod": "Período de resumen",
-      "aggregationPeriodHint": "Cada cuándo agrupar comisiones para nómina",
-      "periodOptions": {
-        "WEEKLY": "Semanal",
-        "BIWEEKLY": "Quincenal",
-        "MONTHLY": "Mensual"
-      },
+      "resultText": "El empleado ganaría {{amount}} de comisión por esta venta",
       "priority": "Prioridad",
       "priorityHint": "Mayor número = se aplica primero si hay varias configs"
     },
@@ -706,6 +708,8 @@
         "boundaryFixed": "Monto fijo",
         "boundaryGoal": "Meta del empleado",
         "boundaryGoalShort": "Meta",
+        "goalHint": "«Meta del empleado» es su meta «{{periodo}}» y «{{tipo}}» (pestaña Metas). Quien no la tenga no pasa al siguiente nivel.",
+        "goalHintNoPeriod": "No hay metas con el periodo «{{periodo}}»: nadie pasaría al siguiente nivel. Elige Semanal o Mensual.",
         "useGoalBoundary": "Cambiar a meta del empleado",
         "useFixedBoundary": "Cambiar a monto fijo",
         "totalCommission": "Total comisión",
@@ -777,7 +781,9 @@
         "tiersEnabled": "Comisión por niveles activada",
         "roleRatesDisabled": "Se desactivó \"Tasas por rol\" porque no pueden estar activas ambas opciones a la vez.",
         "roleRatesEnabled": "Tasas por rol activada",
-        "tiersDisabled": "Se desactivó \"Comisión por niveles\" porque no pueden estar activas ambas opciones a la vez."
+        "tiersDisabled": "Se desactivó \"Comisión por niveles\" porque no pueden estar activas ambas opciones a la vez.",
+        "goalTierEnabled": "Meta como escalón activada",
+        "goalTierDisabled": "Se desactivó \"Meta como escalón\" porque no pueden estar activas ambas opciones a la vez."
       }
     },
     "buttons": {
@@ -804,49 +810,28 @@
     }
   },
   "orgConfig": {
+    "ficha": {
+      "aviso": "Es de todo el negocio: la usan las sucursales que no tienen una comisión propia vigente.",
+      "cambia": "Lo que cambies aquí cambia en todas ellas.",
+      "soloVer": "Tú sólo puedes verla: la cambia el dueño o quien administra la organización.",
+      "niveles": "Los niveles de una comisión de todo el negocio no se cambian aquí. Para usar otros, crea una nueva en los ajustes de tu organización, en «Comisiones», y desactiva ésta."
+    },
     "title": "Configuración de negocio",
-    "description": "Configuraciones por defecto que heredan todas las tiendas sin configuración propia",
+    "description": "Configuraciones por defecto que heredan todas las sucursales sin configuración propia vigente. En las comisiones por niveles, cada sucursal cuenta sólo lo que se vende ahí.",
     "source": {
-      "venue": "Tienda",
+      "venue": "Sucursal",
       "organization": "Negocio"
     },
     "inherited": "Heredado del negocio",
     "custom": "Configuración personalizada",
     "customize": "Personalizar",
     "revertToOrg": "Usar la del negocio",
-    "revertConfirm": "¿Eliminar la configuración personalizada? La tienda heredará la configuración del negocio.",
+    "revertConfirm": "¿Eliminar la configuración personalizada? La sucursal heredará la configuración del negocio.",
     "empty": "Sin configuraciones del negocio",
-    "emptyDescription": "Las configuraciones del negocio se aplican como valores por defecto a todas las tiendas",
+    "emptyDescription": "Las configuraciones del negocio se aplican como valores por defecto a todas las sucursales",
     "createSuccess": "Configuración del negocio creada",
     "updateSuccess": "Configuración del negocio actualizada",
     "deleteSuccess": "Configuración del negocio eliminada",
     "error": "Error al guardar la configuración del negocio"
-  },
-  "orgPayout": {
-    "title": "Configuración de pagos del negocio",
-    "description": "Reglas de pago por defecto para todas las tiendas",
-    "aggregationPeriod": "Período de Agregación",
-    "requireApproval": "Requiere Aprobación",
-    "paymentMethods": "Métodos de Pago",
-    "periods": {
-      "WEEKLY": "Semanal",
-      "BIWEEKLY": "Quincenal",
-      "MONTHLY": "Mensual",
-      "QUARTERLY": "Trimestral"
-    },
-    "methods": {
-      "CASH": "Efectivo",
-      "BANK_TRANSFER": "Transferencia Bancaria"
-    },
-    "save": "Guardar Configuración",
-    "saveSuccess": "Configuración de pago guardada",
-    "deleteSuccess": "Configuración de pago eliminada",
-    "error": "Error al guardar configuración de pago",
-    "empty": "Sin configuración de pago",
-    "emptyDescription": "Configura las reglas de pago por defecto para el negocio",
-    "source": {
-      "venue": "Tienda",
-      "organization": "Negocio"
-    }
   }
 }

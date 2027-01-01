@@ -15,7 +15,7 @@ export interface TabletPreviewProps {
   ficha: CustomerDisplayFicha
   momento: Momento
   nombreDelNegocio: string
-  pasos: { tipSuggestions: number[]; showTipScreen: boolean; showReceiptScreen: boolean }
+  pasos: { tipSuggestions: number[]; showTipScreen: boolean; showReviewScreen: boolean; showReceiptScreen: boolean }
   tamano?: 'miniatura' | 'grande'
 }
 
@@ -28,7 +28,6 @@ export function TabletPreview({ ficha, momento, nombreDelNegocio, pasos, tamano 
   const { t, i18n } = useTranslation('customerDisplay')
   const paleta = PALETA_DE_LA_TABLET[ficha.theme]
   const acento = ficha.accent.custom ? ficha.accent.color : paleta.acento
-  const sobreAcento = ficha.accent.custom ? ficha.accent.on : paleta.sobreAcento
   const dinero = new Intl.NumberFormat(getIntlLocale(i18n.language), { style: 'currency', currency: 'MXN' })
   const total = MUESTRA.a + MUESTRA.b
   const propinas = pasos.tipSuggestions.slice(0, 3)
@@ -134,23 +133,6 @@ export function TabletPreview({ ficha, momento, nombreDelNegocio, pasos, tamano 
             </div>
           )}
 
-          {momento === 'calificar' && (
-            <div className="flex flex-col items-center justify-center gap-[3cqi] p-[4cqi] text-center">
-              <p className="text-[3.6cqi] font-semibold">{t('preview.reviewQuestion')}</p>
-              <div className="flex gap-[1.6cqi]" aria-hidden="true">
-                {[0, 1, 2, 3, 4].map(i => (
-                  <Star key={i} className="h-[6cqi] w-[6cqi]" style={{ color: acento, fill: acento }} />
-                ))}
-              </div>
-              <span
-                className="rounded-[1.6cqi] px-[4cqi] py-[1.8cqi] text-[2.6cqi] font-semibold"
-                style={{ backgroundColor: acento, color: sobreAcento }}
-              >
-                {t('preview.reviewSend')}
-              </span>
-            </div>
-          )}
-
           {momento === 'gracias' && (
             <div
               className={cn(
@@ -163,6 +145,17 @@ export function TabletPreview({ ficha, momento, nombreDelNegocio, pasos, tamano 
                 <span className="text-[2.2cqi]" style={secundario}>
                   {t('preview.paid', { amount: dinero.format(pagado) })}
                 </span>
+                {/* Las estrellas salen ya pagado, junto al ticket (founder, 25-dic-2026); antes, un paso antes de cobrar. */}
+                {pasos.showReviewScreen && (
+                  <div data-testid="tablet-preview-estrellas" className="mt-[1.6cqi] grid gap-[1.2cqi]">
+                    <p className="text-[2.8cqi] font-semibold">{t('preview.reviewQuestion')}</p>
+                    <div className={cn('flex gap-[1.2cqi]', !pasos.showReceiptScreen && 'justify-center')} aria-hidden="true">
+                      {[0, 1, 2, 3, 4].map(i => (
+                        <Star key={i} className="h-[5cqi] w-[5cqi]" style={{ color: acento }} />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
               {pasos.showReceiptScreen && (
                 <div data-testid="tablet-preview-qr" className="grid justify-items-center gap-[1cqi] text-[1.8cqi]" style={secundario}>

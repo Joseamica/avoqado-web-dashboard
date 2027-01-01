@@ -1,4 +1,4 @@
-import { useState, useMemo, Fragment } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
@@ -10,11 +10,13 @@ import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
-import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
+import { HORA_DE_CORTE, rangoParaArchivo } from '@/lib/diasDeNegocio'
+import { comisionConSigno, conSigno } from '@/lib/redondeoDeEfectivo'
 import { cn } from '@/lib/utils'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useRangoDeReporte } from '@/hooks/use-rango-de-reporte'
+import { reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { Currency } from '@/utils/currency'
-import { getLast7Days } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
 import {
   fetchPaymentMethods,
@@ -22,6 +24,7 @@ import {
   type PaymentBucket,
   type CardSubType,
 } from '@/services/reports/paymentMethods.service'
+import { SoloHoy } from './components/SoloHoy'
 import { Banknote, CreditCard, Wallet, QrCode, Download, ChevronDown, ChevronRight } from 'lucide-react'
 
 // ============================================
@@ -68,12 +71,8 @@ export default function PaymentMethods() {
   const { activeVenue } = useAuth()
   const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
-  // Date range state
-  const defaultDateRange = useMemo(() => getLast7Days(venueTimezone, HORA_DE_CORTE), [venueTimezone])
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
-    from: defaultDateRange.from,
-    to: defaultDateRange.to,
-  })
+  // Lee el Resumen de ventas: en el plan Gratis el SERVIDOR sólo contesta el día de hoy (hz:0a8a6dbd:D4).
+  const { hasAccess, alFallar, dateRange, setDateRange } = useRangoDeReporte(venueTimezone)
 
   // Which buckets are expanded to show their card sub-types
   const [expanded, setExpanded] = useState<Set<PaymentBucket>>(new Set())
@@ -99,8 +98,10 @@ export default function PaymentMethods() {
   const reportQuery = useQuery({
     queryKey: paymentMethodsKeys.report(apiFilters),
     queryFn: () => fetchPaymentMethods(apiFilters),
+    retry: reintentarSalvoSinPermiso,
     staleTime: 1000 * 60 * 5,
   })
+  useLayoutEffect(() => alFallar(reportQuery.error), [reportQuery.error, alFallar])
   const { data: apiResponse } = reportQuery
   const isLoading = apiResponse === undefined && !falloDeCarga(reportQuery)
 
@@ -160,14 +161,14 @@ export default function PaymentMethods() {
       apiResponse.totals.tips.toFixed(2),
       apiResponse.totals.refunds.toFixed(2),
       apiResponse.totals.platformFees.toFixed(2),
-      '100%',
+      '', // como en pantalla: si lo devuelto iguala a lo cobrado, los renglones dicen 0 %
     ])
 
     const csvContent = rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n')
     const blob = new Blob(['﻿' + csvContent], { type: 'text/csv;charset=utf-8;' })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = `payment-methods-${dateRange.from.toISOString().split('T')[0]}-${dateRange.to.toISOString().split('T')[0]}.csv`
+    link.download = `payment-methods-${rangoParaArchivo(dateRange, venueTimezone)}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   }
@@ -196,18 +197,22 @@ export default function PaymentMethods() {
       </div>
 
       {/* Date Range Picker */}
-      <div className="flex flex-wrap items-center gap-3">
-        <DateRangePicker
-          initialDateFrom={dateRange.from}
-          initialDateTo={dateRange.to}
-          onUpdate={handleDateRangeUpdate}
-          align="start"
-          locale={i18n.language}
-          showCompare={false}
-          horaDeCorte={HORA_DE_CORTE}
-        />
-        <LeyendaDelCorte />
-      </div>
+      {hasAccess ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <DateRangePicker
+            initialDateFrom={dateRange.from}
+            initialDateTo={dateRange.to}
+            onUpdate={handleDateRangeUpdate}
+            align="start"
+            locale={i18n.language}
+            showCompare={false}
+            horaDeCorte={HORA_DE_CORTE}
+          />
+          <LeyendaDelCorte />
+        </div>
+      ) : (
+        <SoloHoy />
+      )}
 
       {/* Debajo del filtro: sin red es la salida a un periodo ya leído. */}
       <AvisoDeCarga query={reportQuery} hayDatos={apiResponse !== undefined} />
@@ -308,16 +313,16 @@ export default function PaymentMethods() {
                           <span className="text-sm font-mono font-semibold">{Currency(method.amount)}</span>
                         </td>
                         <td className="px-4 py-3 text-right hidden sm:table-cell">
-                          <span className="text-sm font-mono text-muted-foreground">{method.tips > 0 ? Currency(method.tips) : '—'}</span>
+                          <span className="text-sm font-mono text-muted-foreground">{method.tips !== 0 ? Currency(method.tips) : '—'}</span>
                         </td>
                         <td className="px-4 py-3 text-right hidden md:table-cell">
                           <span className="text-sm font-mono text-muted-foreground">
-                            {method.refunds > 0 ? `-${Currency(method.refunds)}` : '—'}
+                            {method.refunds > 0 ? conSigno(-method.refunds) : '—'}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right hidden md:table-cell">
                           <span className="text-sm font-mono text-muted-foreground">
-                            {method.platformFees > 0 ? `-${Currency(method.platformFees)}` : '—'}
+                            {comisionConSigno(method.platformFees)}
                           </span>
                         </td>
                         <td className="px-4 py-3 hidden lg:table-cell">
@@ -353,7 +358,7 @@ export default function PaymentMethods() {
                             </td>
                             <td className="px-4 py-2.5 text-right hidden md:table-cell">
                               <span className="text-sm font-mono text-muted-foreground">
-                                {sub.platformFees > 0 ? `-${Currency(sub.platformFees)}` : '—'}
+                                {comisionConSigno(sub.platformFees)}
                               </span>
                             </td>
                             <td className="px-4 py-2.5 hidden lg:table-cell">
@@ -379,16 +384,16 @@ export default function PaymentMethods() {
                     <span className="text-sm font-mono">{Currency(apiResponse.totals.collected)}</span>
                   </td>
                   <td className="px-4 py-3 text-right hidden sm:table-cell">
-                    <span className="text-sm font-mono">{apiResponse.totals.tips > 0 ? Currency(apiResponse.totals.tips) : '—'}</span>
+                    <span className="text-sm font-mono">{apiResponse.totals.tips !== 0 ? Currency(apiResponse.totals.tips) : '—'}</span>
                   </td>
                   <td className="px-4 py-3 text-right hidden md:table-cell">
                     <span className="text-sm font-mono">
-                      {apiResponse.totals.refunds > 0 ? `-${Currency(apiResponse.totals.refunds)}` : '—'}
+                      {apiResponse.totals.refunds > 0 ? conSigno(-apiResponse.totals.refunds) : '—'}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right hidden md:table-cell">
                     <span className="text-sm font-mono">
-                      {apiResponse.totals.platformFees > 0 ? `-${Currency(apiResponse.totals.platformFees)}` : '—'}
+                      {comisionConSigno(apiResponse.totals.platformFees)}
                     </span>
                   </td>
                   <td className="px-4 py-3 hidden lg:table-cell" />

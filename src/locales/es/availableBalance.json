@@ -11,7 +11,9 @@
     "inTransitCount": "en {{count}} depósito",
     "inTransitCount_other": "en {{count}} depósitos",
     "noUpcoming": "Sin depósitos programados",
-    "noUpcomingHint": "Cuando cobres con tarjeta, aquí verás cuándo te llega tu dinero."
+    "noUpcomingHint": "Cuando cobres con tarjeta, aquí verás cuándo te llega tu dinero.",
+    "alreadyDeducted": "Ya trae descontados {{amount}} de devoluciones o comisiones anteriores.",
+    "willDeduct": "Faltan por descontar {{amount}} de devoluciones o comisiones. Se restarán de tu próximo depósito."
   },
 
   "calendar": {
@@ -59,6 +61,8 @@
   "breakdown": {
     "title": "Desglose por Tipo de Tarjeta",
     "description": "Detalles de liquidación por forma de pago",
+    "uncosted_one": "No incluye {{count}} transacción (por ejemplo, un pago en línea) que suma {{amount}} a tu saldo.",
+    "uncosted_other": "No incluye {{count}} transacciones (por ejemplo, pagos en línea) que suman {{amount}} a tu saldo.",
     "table": {
       "cardType": "Tipo de Tarjeta",
       "transactions": "Transacciones",
@@ -111,9 +115,9 @@
     "showEarlier": "Mostrar días anteriores ({{count}})",
     "daysSummary_one": "{{count}} día · {{net}} neto",
     "daysSummary_other": "{{count}} días · {{net}} neto",
-    "txns_one": "{{count}} txn",
-    "txns_other": "{{count}} txns",
-    "estimatedNote": "Fechas de liquidación estimadas según las reglas de cada comercio (días hábiles y festivos). Nada aquí es un depósito confirmado."
+    "txns_one": "{{count}} transacción",
+    "txns_other": "{{count}} transacciones",
+    "estimatedNote": "Fechas de liquidación estimadas según las reglas de cada comercio. Nada aquí es un depósito confirmado."
   },
 
   "status": {

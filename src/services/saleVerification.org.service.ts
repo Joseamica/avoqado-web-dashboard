@@ -84,10 +84,11 @@ export interface OrgSaleTerminal {
 
 export type NumberAlertCode = 'LINKING_DUPLICATE' | 'PORTED_DUPLICATE' | 'NOT_10_DIGITS' | 'LINKING_MISSING' | 'PORTED_MISSING'
 
-/** Dónde ya está el mismo número (fechas en ISO; `date` del histórico puede ser null). */
-export type NumberMatch =
+/** Dónde ya está el mismo número (fechas en ISO; `date` del histórico puede ser null). Un SERVIDOR viejo no manda `iccid`. */
+export type NumberMatch = { iccid?: string | null } & (
   | { kind: 'SALE'; verificationId: string; status: SaleVerificationStatus; date: string; staffName: string; venueName: string }
   | { kind: 'HISTORICAL'; date: string | null }
+)
 
 /** Una alerta del número; los repetidos traen cuántas otras ventas lo tienen y las más recientes. */
 export interface NumberAlert {
@@ -109,12 +110,15 @@ const MATCH_STATUS_LABELS: Record<SaleVerificationStatus, string> = {
 const shortDate = (iso: string) =>
   DateTime.fromISO(iso, { zone: 'utc' }).setZone('America/Mexico_City').setLocale('es-MX').toFormat('d-LLL')
 
-const matchText = (m: NumberMatch): string =>
-  m.kind === 'HISTORICAL'
-    ? ['Histórico (Excel)', m.date && shortDate(m.date)].filter(Boolean).join(', ')
-    : `${[m.staffName, m.venueName, shortDate(m.date)].filter(Boolean).join(', ')} (${MATCH_STATUS_LABELS[m.status] ?? m.status})`
+// La SIM va completa y primero: con ella el back-office busca la otra venta (Asana 1219829498479091).
+const matchText = (m: NumberMatch): string => {
+  const sim = m.iccid && `SIM ${m.iccid}`
+  return m.kind === 'HISTORICAL'
+    ? [sim, 'Histórico (Excel)', m.date && shortDate(m.date)].filter(Boolean).join(', ')
+    : `${[sim, m.staffName, m.venueName, shortDate(m.date)].filter(Boolean).join(', ')} (${MATCH_STATUS_LABELS[m.status] ?? m.status})`
+}
 
-/** El texto de una alerta, igual en «Razón» y en el Excel: «# de vinculación repetido · choca con …, 12-oct (Aprobada) y 2 más». */
+/** El texto de una alerta, igual en «Razón» y en el Excel: «# de vinculación repetido · choca con SIM …, 12-oct (Aprobada) y 2 más». */
 export function numberAlertText(a: NumberAlert): string {
   if (a.code === 'NOT_10_DIGITS') return 'Tiene 9 dígitos'
   if (a.code === 'LINKING_MISSING') return 'Falta número'
@@ -150,7 +154,10 @@ export interface OrgSaleRow {
   reviewedAt: string | null
   reviewNotes: string | null
   rejectionReasons: SaleVerificationRejectionReason[]
+  /** La fecha de la venta: si se regresó y el promotor la volvió a subir, la de esa última subida. */
   createdAt: string
+  /** La primera fecha, sólo si se volvió a subir. */
+  originalCreatedAt?: string | null
   updatedAt: string
   venue: OrgSaleVenue
   staff: OrgSaleStaff | null

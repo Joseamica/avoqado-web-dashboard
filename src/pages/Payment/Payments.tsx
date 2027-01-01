@@ -14,7 +14,6 @@ import {
 } from '@/components/filters'
 import { DateRangePicker } from '@/components/date-range-picker'
 import { LeyendaDelCorte } from '@/components/LeyendaDelCorte'
-import { diasEnteros, fechaDelNegocio } from '@/components/fechasDelSelector'
 import { HORA_DE_CORTE } from '@/lib/diasDeNegocio'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 import {
@@ -38,12 +37,12 @@ import { SelectionSummaryBar } from '@/components/selection-summary-bar'
 import { StatusFilterTabs, type StatusTab } from '@/components/StatusFilterTabs'
 import { SummaryCards, type SummaryCardItem } from '@/components/SummaryCards'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
-import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { AvisoCobrosQrIncompletos } from '@/components/AvisoCobrosQrIncompletos'
-import { falloDeCarga } from '@/lib/falloDeCarga'
+import { falloDeCarga, reintentarCarga } from '@/lib/falloDeCarga'
 import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { useSocketEvents } from '@/hooks/use-socket-events'
+import { estaEnPausa, releerVentasYPagos, useSocketEvents } from '@/hooks/use-socket-events'
+import { useUltimos12Meses } from '@/hooks/useUltimos12Meses'
 import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
 import { cn } from '@/lib/utils'
@@ -55,23 +54,35 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { ExportDialog, type ExportColumnOption } from '@/components/export-dialog'
 import getIcon from '@/utils/getIcon'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { InfiniteScrollFooter } from '@/components/infinite-scroll-footer'
+import { ListaEnPausa } from '@/components/lista-en-pausa'
 import { type ColumnDef } from '@tanstack/react-table'
 import { ArrowUpDown, Banknote, Bitcoin, Download, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { PaymentDrawerContent } from './PaymentDrawerContent'
+import { aBancos } from './aBancos'
 import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaymentDialog'
 import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { ChannelBadge } from '@/components/delivery/ChannelBadge'
 import { useAccess } from '@/hooks/use-access'
 import { useTerminology } from '@/hooks/use-terminology'
-import { getPaymentFilterOptions, getPayments, getPaymentsSummary, SIN_APARATO } from '@/services/payment.service'
+import {
+  clientFilterParams,
+  getPaymentFilterOptions,
+  getPayments,
+  getPaymentsSummary,
+  SIN_APARATO,
+  statusTabParams,
+  type PaymentClientFilters,
+  type PaymentListFilters,
+} from '@/services/payment.service'
 import { conteoParaExportar } from '@/lib/conteoParaExportar'
-import { paymentCardsForTab, paymentRowMatchesTab, paymentTabCounts } from './paymentSummary'
+import { fallo, paymentCardsForTab, paymentTabCounts, type PaymentsSummaryData, type PaymentStatusTab } from './paymentSummary'
 import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 
 // processorData.isInternational may arrive as boolean or as the string "true"/"false"
@@ -79,13 +90,6 @@ import { etiquetaDeMetodo } from './etiquetaDeMetodo'
 const isInternationalPayment = (payment: PaymentType): boolean => {
   const raw = (payment as any)?.processorData?.isInternational
   return raw === true || raw === 'true'
-}
-
-// Card brand can live on the top-level column or fall back to processorData
-// for legacy/imported rows. Always uppercase so filtering is case-insensitive.
-const getPaymentCardBrand = (payment: PaymentType): string => {
-  const raw = payment.cardBrand || (payment as any)?.processorData?.cardBrand || ''
-  return String(raw).toUpperCase()
 }
 
 // Friendly label for the few brands we actually receive. Unknowns render as
@@ -112,6 +116,14 @@ const formatCardBrandLabel = (brand: string): string => {
       return brand.charAt(0) + brand.slice(1).toLowerCase().replace(/_/g, ' ')
   }
 }
+
+type PaginaDePagos = Awaited<ReturnType<typeof getPayments>> & {
+  /** Los números de las pestañas y las tarjetas: sólo en la primera página. Sin ellos ahí, no se pudieron leer. */
+  resumen?: PaymentsSummaryData
+}
+
+/** Lo que se relee solo con cada cobro (`useSocketEvents`): la tabla, con los números de arriba, y las comisiones. */
+const LECTURAS_EN_VIVO = ['payments-infinite', 'commissions-batch']
 
 export default function Payments() {
   const { t } = useTranslation('payment')
@@ -153,7 +165,7 @@ export default function Payments() {
   }>({ amount: 0, tipAmount: 0, method: PaymentMethod.CASH, status: PaymentStatus.PAID })
 
   // Status tab filter
-  const [activeStatusTab, setActiveStatusTab] = useState('all')
+  const [activeStatusTab, setActiveStatusTab] = useState<PaymentStatusTab>('all')
 
   // Filter states (arrays for multi-select Stripe-style filters)
   const [merchantAccountFilter, setMerchantAccountFilter] = useState<string[]>([])
@@ -163,17 +175,28 @@ export default function Payments() {
   // Filtro «Aparato» (terminal o POS; SIN_APARATO = ligas de pago y panel): con él, las tarjetas dicen cuánto cobró ese aparato.
   const [deviceFilter, setDeviceFilter] = useState<string[]>([])
   // Date range state — defaults to last 365 days, en días de negocio (hz:117e7d39:D6: de las 4:00 a las 3:59:59.999).
-  const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>(() => {
-    const hoy = fechaDelNegocio(new Date(), venueTimezone, HORA_DE_CORTE)
-    return diasEnteros(hoy.minus({ days: 365 }), hoy, HORA_DE_CORTE)
-  })
+  // Mientras no se elija otro, es el de fábrica, que avanza solo con el día.
+  const rangoPorDefecto = useUltimos12Meses(venueTimezone)
+  const [rangoElegido, setDateRange] = useState<{ from: Date; to: Date } | null>(null)
+  const dateRange = rangoElegido ?? rangoPorDefecto
   const [subtotalFilter, setSubtotalFilter] = useState<AmountFilter | null>(null)
   const [tipFilter, setTipFilter] = useState<AmountFilter | null>(null)
   const [totalFilter, setTotalFilter] = useState<AmountFilter | null>(null)
-  // International filter — client-side. Values: 'yes' | 'no'.
+  // International filter. Values: 'yes' | 'no'.
   const [internationalFilter, setInternationalFilter] = useState<string[]>([])
-  // Card brand filter — client-side. Values: e.g. 'VISA', 'MASTERCARD', 'AMERICAN_EXPRESS'.
+  // Card brand filter. Values: e.g. 'VISA', 'MASTERCARD', 'AMERICAN_EXPRESS'.
   const [cardBrandFilter, setCardBrandFilter] = useState<string[]>([])
+  // Los mismos para el resumen, la lista y el archivo.
+  const clientFilters = useMemo<PaymentClientFilters>(
+    () => ({
+      subtotal: subtotalFilter,
+      tip: tipFilter,
+      total: totalFilter,
+      international: internationalFilter,
+      cardBrands: cardBrandFilter,
+    }),
+    [subtotalFilter, tipFilter, totalFilter, internationalFilter, cardBrandFilter],
+  )
   const [searchTerm, setSearchTerm] = useState('')
   const debouncedSearchTerm = useDebounce(searchTerm, 300)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
@@ -205,33 +228,65 @@ export default function Payments() {
     }
   }, [dateRange])
 
-  // Fetch payments — multi-select filters, search and date range are sent to backend.
+  // TODOS los filtros (también importes, internacional, marca y pestaña: hz:fe08a09c:D1) los aplica el SERVIDOR, para que la
+  // tabla, su total y el archivo exportado traigan los mismos pagos que cuentan las tarjetas.
   // Infinite query: page 1 → 2 → 3 ... each backend page returns PAGE_SIZE rows.
-  // Amount filters (subtotal/tip/total) and status tab remain client-side because the
-  // backend does not support them yet.
+  const filtrosDelServidor: PaymentListFilters = {
+    ...dateParams,
+    merchantAccountIds: merchantAccountFilter,
+    methods: methodFilter,
+    sources: sourceFilter,
+    staffIds: waiterFilter,
+    deviceIds: deviceFilter,
+    search: debouncedSearchTerm || undefined,
+  }
+  const filtrosDeLaLlave = [
+    dateParams,
+    merchantAccountFilter,
+    methodFilter,
+    sourceFilter,
+    waiterFilter,
+    deviceFilter,
+    debouncedSearchTerm,
+    clientFilters,
+  ]
+  const llaveDelResumen = ['payments-summary', venueId, ...filtrosDeLaLlave]
+  const llaveDeLaLista = ['payments-infinite', venueId, ...filtrosDeLaLlave, activeStatusTab]
+  const marcando = selectedPayments.length > 0
   const listQuery = useInfiniteQuery({
-    queryKey: [
-      'payments-infinite',
-      venueId,
-      dateParams,
-      merchantAccountFilter,
-      methodFilter,
-      sourceFilter,
-      waiterFilter,
-      deviceFilter,
-      debouncedSearchTerm,
-    ],
-    initialPageParam: 1,
-    queryFn: async ({ pageParam }) => {
-      return getPayments(venueId, pageParam as number, PAGE_SIZE, {
-        ...dateParams,
-        merchantAccountIds: merchantAccountFilter,
-        methods: methodFilter,
-        sources: sourceFilter,
-        staffIds: waiterFilter,
-        deviceIds: deviceFilter,
-        search: debouncedSearchTerm || undefined,
-      })
+    queryKey: llaveDeLaLista,
+    // La página se pide por posición: las siguientes se cortan en el cobro más nuevo de la primera. Si no, uno que entra al bajar
+    // recorre la lista y el último sale dos veces. 🔴 Sirve porque esta lista va por `createdAt`; la de ventas va por `updatedAt`.
+    initialPageParam: { page: 1, hasta: undefined as string | undefined },
+    queryFn: async ({ pageParam, signal, client, queryKey }): Promise<PaginaDePagos> => {
+      const filas = getPayments(
+        venueId,
+        pageParam.page,
+        PAGE_SIZE,
+        { ...filtrosDelServidor, ...(pageParam.hasta && { endDate: pageParam.hasta }) },
+        clientFilters,
+        activeStatusTab,
+      )
+      // Al bajar, sólo filas: los números son los de la primera página y se quedan con ella (la lista está en pausa).
+      if (pageParam.page > 1) return filas
+      // 🔴 Las filas y los números de arriba son UNA lectura (founder, 26-dic, en Historial de ventas: «A: pedirlos juntos», hz:15ec4b14:D2):
+      // pedidos por separado, con el negocio vendiendo, la tabla y las tarjetas eran de momentos distintos (Codex r5 · 1 a 3).
+      const [pagina, resumen] = await Promise.all([
+        filas,
+        getPaymentsSummary(venueId, filtrosDelServidor, clientFilters).catch(() => undefined),
+      ])
+      signal.throwIfAborted()
+      // Si sólo fallan los números, se repiten los dos una vez; si vuelven a fallar, las filas se ven igual y arriba dice «Reintentar».
+      // Igual si entró un cobro entre las filas y sus números (con internet malo llegan segundos después): decía 41 abajo y 42 arriba. Se compara
+      // con la pestaña y no con las tarjetas, que a propósito no cuentan los anticipos de reservas; con filtros de importe o de tarjeta la
+      // pestaña cuenta otra cosa y no se compara.
+      const parejos =
+        !!resumen &&
+        (Object.keys(clientFilterParams(clientFilters)).length > 0 ||
+          paymentTabCounts(resumen.groups)[activeStatusTab] === pagina.meta?.total)
+      if (!parejos && !client.getQueryState(queryKey)?.fetchFailureCount) throw new Error('resumen sin leer')
+      if (resumen) client.setQueryData(llaveDelResumen, resumen)
+      return { ...pagina, resumen }
     },
     getNextPageParam: (lastPage, allPages) => {
       const loadedSoFar = allPages.reduce((sum, p) => sum + (p.data?.length || 0), 0)
@@ -240,27 +295,37 @@ export default function Payments() {
       if (loadedSoFar >= HARD_CAP) return undefined
       if (total !== undefined && loadedSoFar >= total) return undefined
       if (!lastPage.data || lastPage.data.length < PAGE_SIZE) return undefined
-      return allPages.length + 1
+      return { page: allPages.length + 1, hasta: allPages[0]?.data?.[0]?.createdAt }
     },
+    // Sin esto, una falla sólo de los números (arriba) tiraría también la tabla.
+    retry: 3,
     refetchOnWindowFocus: true,
+    // También con casillas marcadas: quien suma pagos no los pierde porque entren otros (al desmarcar, sigue en vivo).
+    enabled: query => !estaEnPausa(query.state) && !(marcando && query.state.data !== undefined),
+    // Al volver a una pestaña o a un filtro se empieza por su primera página, recién leída: una guardada regresaba en pausa con lo de hace
+    // rato. El detalle de un pago abre encima, así que cerrarlo no la suelta.
+    gcTime: 0,
   })
-  const { data, isLoading, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
+  const enPausa = !listQuery.isEnabled
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = listQuery
+  // En pausa lo único que falta es la página que sigue: «Reintentar» pide ésa, y no vuelve a leer las que ya se ven.
+  // Sólo con casillas marcadas no falta ninguna: ahí sí se vuelve a leer la primera.
+  const listaConReintento = estaEnPausa(queryClient.getQueryState(llaveDeLaLista)) ? { ...listQuery, refetch: fetchNextPage } : listQuery
+  // Una relectura que ya venía en camino movería la tabla con las casillas marcadas: se deja, y al desmarcar se vuelve a pedir.
+  useEffect(() => {
+    if (marcando) void queryClient.cancelQueries({ queryKey: ['payments-infinite', venueId], predicate: q => !estaEnPausa(q.state) })
+  }, [marcando, queryClient, venueId])
+  const actualizar = () => releerVentasYPagos(queryClient, venueId)
 
   // Flat list of loaded payments across all pages — fed to DataTable.
   const paymentsLoaded = useMemo<PaymentType[]>(() => {
     return (data?.pages?.flatMap(p => p.data || []) as PaymentType[]) ?? []
   }, [data])
 
-  const totalPayments = data?.pages?.[0]?.meta?.total || 0
+  const totalPayments = data?.pages?.slice(-1)[0]?.meta?.total || 0
 
-  // --- SIN CAMBIOS EN useSocketEvents ---
-  // La lógica de refetch al recibir un evento sigue siendo correcta.
-  useSocketEvents(venueId, socketData => {
-    console.log('Received payment update via socket:', socketData)
-    refetch()
-    // Las pestañas y tarjetas viven en su propia consulta: sin esto se quedan 30 s atrás de la tabla.
-    queryClient.invalidateQueries({ queryKey: ['payments-summary', venueId] })
-  })
+  // La tabla y los números de arriba se ponen al día solos cuando entra un cobro o cambia una venta (hz:15ec4b14:D3).
+  useSocketEvents(venueId, LECTURAS_EN_VIVO)
 
   // Delete mutation (SUPERADMIN only)
   const deletePaymentMutation = useMutation({
@@ -270,8 +335,7 @@ export default function Payments() {
         title: tCommon('superadmin.delete.success'),
       })
       queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments-infinite', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments-summary', venueId] })
+      actualizar()
       setDeleteDialogOpen(false)
       setPaymentToDelete(null)
     },
@@ -299,8 +363,7 @@ export default function Payments() {
         title: tCommon('superadmin.edit.success'),
       })
       queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments-infinite', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments-summary', venueId] })
+      actualizar()
       setEditDialogOpen(false)
       setPaymentToEdit(null)
     },
@@ -361,51 +424,14 @@ export default function Payments() {
   const { data: filterOptionsData } = filterOptionsQuery
 
   // Resumen para las pestañas y las tarjetas (2026-09-01): el servidor agrega por estado×tipo
-  // con TODOS los filtros — los del listado (fechas, cuentas, métodos, orígenes, personal,
-  // búsqueda) y los que antes se aplicaban aquí sobre 10,000 filas (subtotal, propina, total,
-  // internacional, marca). `groups` trae sólo los del listado (pestañas); `filteredGroups`
-  // también los del navegador (tarjetas). La pestaña activa se aplica sobre los grupos.
-  const summaryQuery = useQuery({
-    queryKey: [
-      'payments-summary',
-      venueId,
-      dateParams,
-      merchantAccountFilter,
-      methodFilter,
-      sourceFilter,
-      waiterFilter,
-      deviceFilter,
-      debouncedSearchTerm,
-      subtotalFilter,
-      tipFilter,
-      totalFilter,
-      internationalFilter,
-      cardBrandFilter,
-    ],
-    queryFn: () =>
-      getPaymentsSummary(
-        venueId,
-        {
-          ...dateParams,
-          merchantAccountIds: merchantAccountFilter,
-          methods: methodFilter,
-          sources: sourceFilter,
-          staffIds: waiterFilter,
-          deviceIds: deviceFilter,
-          search: debouncedSearchTerm || undefined,
-        },
-        { subtotal: subtotalFilter, tip: tipFilter, total: totalFilter, international: internationalFilter, cardBrands: cardBrandFilter },
-      ),
-    staleTime: 30 * 1000,
-    // Consulta pesada (agrega todo el rango): un solo reintento y sin refetch por foco —
-    // el socket y las mutaciones ya la invalidan cuando algo cambia.
-    retry: 1,
-    refetchOnWindowFocus: false,
-  })
-  const { data: paymentsSummary, refetch: refetchSummary } = summaryQuery
+  // con TODOS los filtros menos la pestaña. `groups` va sin `clientFilters` (pestañas); `filteredGroups`, con ellos
+  // (tarjetas). La pestaña activa se aplica sobre los grupos.
+  // Vienen dentro de la primera página de la tabla (arriba, `listQuery`). Mientras llega la de otra pestaña se ven los que ya había con
+  // estos mismos filtros.
+  const paymentsSummary = data ? data.pages[0]?.resumen : queryClient.getQueryData<PaymentsSummaryData>(llaveDelResumen)
   // Sin leer no hay tarjetas en $0: sin internet la consulta se pausa sin marcar error, y al reintentar ya no «carga» aunque siga sin datos.
-  const isSummaryLoading = paymentsSummary === undefined && !falloDeCarga(summaryQuery)
-  const isSummaryError = paymentsSummary === undefined && falloDeCarga(summaryQuery)
+  const isSummaryError = paymentsSummary === undefined && (data !== undefined || falloDeCarga(listQuery))
+  const isSummaryLoading = paymentsSummary === undefined && !isSummaryError
 
   const { merchantAccounts, methods, sources, waiters, cardBrands } = useMemo(
     () => ({
@@ -473,100 +499,7 @@ export default function Payments() {
     }
   }
 
-  // Apply client-side multi-select filtering
-  const filteredPayments = useMemo(() => {
-    let payments: PaymentType[] = paymentsLoaded
-
-    // Status tab filter — la MISMA regla que usan los conteos de las pestañas (paymentSummary.ts),
-    // para que la tabla y la pestaña nunca se contradigan.
-    if (activeStatusTab !== 'all') {
-      payments = payments.filter((p: PaymentType) => paymentRowMatchesTab(p, activeStatusTab))
-    }
-
-    // NOTE: merchant/method/source/waiter/search filters are applied server-side (query params).
-    // We no longer filter them client-side, otherwise we'd only be filtering within the
-    // current paginated page, which misses records on other pages.
-    // Amount filters (subtotal/tip/total) remain client-side because the backend does not
-    // yet support them.
-    // Subtotal amount filter
-    if (subtotalFilter) {
-      payments = payments.filter((p: PaymentType) => {
-        const subtotal = Number(p.amount) || 0
-        switch (subtotalFilter.operator) {
-          case 'gt':
-            return subtotal > (subtotalFilter.value || 0)
-          case 'lt':
-            return subtotal < (subtotalFilter.value || 0)
-          case 'eq':
-            return subtotal === (subtotalFilter.value || 0)
-          case 'between':
-            return subtotal >= (subtotalFilter.value || 0) && subtotal <= (subtotalFilter.value2 || 0)
-          default:
-            return true
-        }
-      })
-    }
-    // Tip amount filter
-    if (tipFilter) {
-      payments = payments.filter((p: PaymentType) => {
-        const tip = Number(p.tipAmount) || 0
-        switch (tipFilter.operator) {
-          case 'gt':
-            return tip > (tipFilter.value || 0)
-          case 'lt':
-            return tip < (tipFilter.value || 0)
-          case 'eq':
-            return tip === (tipFilter.value || 0)
-          case 'between':
-            return tip >= (tipFilter.value || 0) && tip <= (tipFilter.value2 || 0)
-          default:
-            return true
-        }
-      })
-    }
-    // Total amount filter
-    if (totalFilter) {
-      payments = payments.filter((p: PaymentType) => {
-        const total = (Number(p.amount) || 0) + (Number(p.tipAmount) || 0)
-        switch (totalFilter.operator) {
-          case 'gt':
-            return total > (totalFilter.value || 0)
-          case 'lt':
-            return total < (totalFilter.value || 0)
-          case 'eq':
-            return total === (totalFilter.value || 0)
-          case 'between':
-            return total >= (totalFilter.value || 0) && total <= (totalFilter.value2 || 0)
-          default:
-            return true
-        }
-      })
-    }
-    // International filter (client-side, like the amount filters). Backend
-    // does not expose processorData.isInternational as a query parameter yet.
-    if (internationalFilter.length > 0) {
-      const wantYes = internationalFilter.includes('yes')
-      const wantNo = internationalFilter.includes('no')
-      if (!(wantYes && wantNo)) {
-        payments = payments.filter((p: PaymentType) => {
-          const intl = isInternationalPayment(p)
-          return wantYes ? intl : !intl
-        })
-      }
-    }
-    // Card brand filter (client-side). Brand is independent from method
-    // (e.g. AMEX can be CREDIT or DEBIT), so we keep it as its own pill.
-    if (cardBrandFilter.length > 0) {
-      payments = payments.filter((p: PaymentType) => cardBrandFilter.includes(getPaymentCardBrand(p)))
-    }
-
-    return payments
-    // NOTE: multi-select filters and search are applied server-side, so they no longer
-    // belong in the dep array. Only amount filters (subtotal/tip/total), the
-    // international filter, card brand filter, and status tab still affect this memo's output.
-  }, [paymentsLoaded, activeStatusTab, subtotalFilter, tipFilter, totalFilter, internationalFilter, cardBrandFilter])
-
-  // Status tab counts — sobre TODOS los pagos filtrados por el servidor (no sólo la página
+  // Status tab counts — sobre TODOS los pagos del rango y los filtros del listado (no sólo la página
   // cargada): "Completados 450" significa 450 en todo el rango. Vienen agregados.
   const statusTabCounts = useMemo(() => paymentTabCounts(paymentsSummary?.groups), [paymentsSummary])
 
@@ -580,8 +513,8 @@ export default function Payments() {
     [t, statusTabCounts],
   )
 
-  // Summary cards — sobre TODOS los pagos filtrados (no sólo la página), con los filtros del
-  // navegador ya aplicados por el servidor (`filteredGroups`) y la pestaña activa aplicada aquí.
+  // Summary cards — sobre TODOS los pagos filtrados (no sólo la página): `filteredGroups` del
+  // servidor, con la pestaña activa aplicada aquí.
   // Los reembolsos llevan monto NEGATIVO, así que se restan solos de "Total cobrado" y de
   // "Ventas netas" — lo que espera quien mira una ventana filtrada por reembolsos.
   const summaryCards = useMemo<SummaryCardItem[]>(() => {
@@ -593,16 +526,19 @@ export default function Payments() {
     ]
   }, [paymentsSummary, activeStatusTab, t])
 
-  // Get unique payment IDs from filtered payments to fetch their commissions
+  // Get unique payment IDs from the loaded payments to fetch their commissions
   const paymentIds = useMemo(() => {
-    return filteredPayments.map((p: PaymentType) => p.id)
-  }, [filteredPayments])
+    return paymentsLoaded.map((p: PaymentType) => p.id)
+  }, [paymentsLoaded])
 
   // Fetch commissions for all payments in a single batch request
   const { data: commissionsData } = useQuery({
     queryKey: ['commissions-batch', venueId, paymentIds],
     queryFn: () => commissionService.getCommissionsByPaymentIds(venueId!, paymentIds),
-    enabled: !!venueId && paymentIds.length > 0,
+    // En pausa tampoco se mueven; las de una página recién cargada sí se piden.
+    enabled: query => !!venueId && paymentIds.length > 0 && (!enPausa || query.state.data === undefined),
+    // Con cada cobro nuevo cambia la llave: mientras llega su comisión, las de los demás siguen a la vista (van por id de pago).
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   })
@@ -861,7 +797,9 @@ export default function Payments() {
                 <Badge
                   variant="soft"
                   // De quién es: puede ser de otra persona que la de la columna, o de varias.
-                  title={(commission?.breakdown ?? [commission]).map(c => `${c?.staffName} (${c?.configName}): ${Currency(c?.netCommission ?? 0)}`).join(' · ')}
+                  title={(commission?.breakdown ?? [commission])
+                    .map(c => `${c?.staffName} (${c?.configName}): ${Currency(c?.netCommission ?? 0)}`)
+                    .join(' · ')}
                   className="bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 border-transparent text-xs px-2 py-0.5 mt-0.5"
                 >
                   {Currency(commissionAmount)}
@@ -876,9 +814,13 @@ export default function Payments() {
         accessorKey: 'amount',
         meta: { label: t('columns.subtotal') },
         header: t('columns.subtotal'),
-        cell: ({ cell }) => {
+        cell: ({ cell, row }) => {
           const value = cell.getValue()
-          return <span className="text-sm text-muted-foreground dark:text-foreground">{Currency(Math.abs(Number(value) || 0))}</span>
+          return (
+            <span className={cn('text-sm text-muted-foreground', fallo(row.original) ? 'line-through' : 'dark:text-foreground')}>
+              {Currency(Math.abs(Number(value) || 0))}
+            </span>
+          )
         },
       },
       {
@@ -900,6 +842,7 @@ export default function Payments() {
         ),
         cell: ({ cell, row }) => {
           const totalTip = (cell.getValue() as number) || 0
+          if (fallo(row.original)) return <span className="text-sm text-muted-foreground line-through">{Currency(Math.abs(totalTip))}</span>
           // CAMBIO: El subtotal ahora es el campo `amount` (numérico)
           const subtotal = Number(row.original.amount) || 0
           const tipPercentage = subtotal > 0 ? (totalTip / subtotal) * 100 : 0
@@ -1045,6 +988,13 @@ export default function Payments() {
         cell: ({ cell, row }) => {
           const value = cell.getValue()
           const isRefund = row.original.type === PaymentRecordType.REFUND
+          if (fallo(row.original))
+            return (
+              <div className="flex flex-col text-muted-foreground">
+                <span className="text-sm font-medium line-through">{Currency(Math.abs(Number(value) || 0))}</span>
+                <span className="text-xs">{t(isRefund ? 'types.refundFailed' : 'statuses.failed')}</span>
+              </div>
+            )
           return (
             <div className="flex flex-col">
               <span className={cn('text-sm font-medium', isRefund && 'text-red-600 dark:text-red-400')}>
@@ -1128,7 +1078,8 @@ export default function Payments() {
       { id: 'amount', label: t('columns.subtotal'), defaultSelected: true },
       { id: 'tipAmount', label: t('columns.tip'), defaultSelected: true },
       { id: 'totalAmount', label: t('columns.total'), defaultSelected: true },
-      { id: 'status', label: t('columns.status', { defaultValue: 'Estatus' }), defaultSelected: false },
+      // De fábrica: sin él, un cobro que falló se lee como bueno (hz:2949dded:D4).
+      { id: 'status', label: t('columns.status', { defaultValue: 'Estatus' }), defaultSelected: true },
       { id: 'paymentId', label: 'ID', defaultSelected: false },
     ],
     [t, term],
@@ -1143,8 +1094,10 @@ export default function Payments() {
       ...(waiterFilter.length > 0 && { staffIds: waiterFilter.join(',') }),
       ...(deviceFilter.length > 0 && { deviceIds: deviceFilter.join(',') }),
       ...(debouncedSearchTerm && { search: debouncedSearchTerm }),
+      ...clientFilterParams(clientFilters),
+      ...statusTabParams(activeStatusTab),
     }
-  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, debouncedSearchTerm])
+  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, debouncedSearchTerm, clientFilters, activeStatusTab])
 
   // Read-only summary of active filters surfaced in the dialog.
   const exportFilterSummary = useMemo<Array<{ label: string; value: string }>>(() => {
@@ -1160,8 +1113,39 @@ export default function Payments() {
       })
     }
     if (debouncedSearchTerm) out.push({ label: t('search', { defaultValue: 'Búsqueda' }), value: debouncedSearchTerm })
+    if (activeStatusTab !== 'all') out.push({ label: t('columns.status'), value: t(`statusTabs.${activeStatusTab}`) })
+    if (internationalFilter.length > 0) {
+      out.push({
+        label: t('columns.international', { defaultValue: 'Internacional' }),
+        value: internationalFilter
+          .map(v => (v === 'yes' ? t('international.yes', { defaultValue: 'Sí' }) : t('international.no', { defaultValue: 'No' })))
+          .join(', '),
+      })
+    }
+    if (cardBrandFilter.length > 0) {
+      out.push({ label: t('columns.cardBrand', { defaultValue: 'Marca' }), value: cardBrandFilter.map(formatCardBrandLabel).join(', ') })
+    }
+    if (subtotalFilter) out.push({ label: t('columns.subtotal'), value: getAmountFilterLabel(subtotalFilter)! })
+    if (tipFilter) out.push({ label: t('columns.tip'), value: getAmountFilterLabel(tipFilter)! })
+    if (totalFilter) out.push({ label: t('columns.total'), value: getAmountFilterLabel(totalFilter)! })
     return out
-  }, [merchantAccountFilter, methodFilter, sourceFilter, waiterFilter, deviceFilter, deviceOptions, debouncedSearchTerm, t, term])
+  }, [
+    merchantAccountFilter,
+    methodFilter,
+    sourceFilter,
+    waiterFilter,
+    deviceFilter,
+    deviceOptions,
+    debouncedSearchTerm,
+    activeStatusTab,
+    internationalFilter,
+    cardBrandFilter,
+    subtotalFilter,
+    tipFilter,
+    totalFilter,
+    t,
+    term,
+  ])
 
   return (
     <div className={`p-4 bg-background text-foreground`}>
@@ -1176,7 +1160,8 @@ export default function Payments() {
             })}
           />
           <p className="text-sm text-muted-foreground">
-            {data !== undefined && `${t('filters.showing')} ${filteredPayments.length} ${t('filters.of')} ${totalPayments} ${t('filters.payments')}`}
+            {data !== undefined &&
+              `${t('filters.showing')} ${paymentsLoaded.length} ${t('filters.of')} ${totalPayments} ${t('filters.payments')}`}
           </p>
         </div>
         {canCreateManualPayment && (
@@ -1187,31 +1172,35 @@ export default function Payments() {
         )}
       </div>
 
-      {paymentsSummary !== undefined && <AvisoDeCarga query={summaryQuery} hayDatos />}
       {/* D15: al resumen o a la lista le pueden faltar cobros del sistema anterior de QR; un solo aviso para los dos. */}
       <AvisoCobrosQrIncompletos
         incompleto={paymentsSummary?.legacyUnavailable || data?.pages?.some(pagina => pagina.meta?.legacyUnavailable)}
-        onRetry={() => {
-          void refetchSummary()
-          void refetch()
-        }}
+        onRetry={actualizar}
       />
       <SummaryQueryBoundary
         isLoading={isSummaryLoading}
         isError={isSummaryError}
         message={t('summaryUnavailable')}
         retryLabel={tCommon('retry')}
-        onRetry={() => void refetchSummary()}
+        onRetry={actualizar}
       >
-        <StatusFilterTabs tabs={statusTabs} activeTab={activeStatusTab} onTabChange={setActiveStatusTab} className="mb-4" />
+        <StatusFilterTabs
+          tabs={statusTabs}
+          activeTab={activeStatusTab}
+          onTabChange={tab => setActiveStatusTab(tab as PaymentStatusTab)}
+          className="mb-4"
+        />
         <SummaryCards cards={summaryCards} className="mb-4" />
       </SummaryQueryBoundary>
+
+      {/* No por una casilla marcada: la franja recorría la tabla con el botón abajo y se marcaba otro renglón (lo dice `SelectionSummaryBar`). */}
+      {((data?.pages.length ?? 0) > 1 || isFetchingNextPage) && <ListaEnPausa onRefresh={actualizar} />}
 
       {/* Data Table — wrapper kept only for the tour anchor (live-demo venta-tpv tour, useDemoTour) */}
       <div data-tour="payments-table">
         <DataTable
-          query={listQuery}
-          data={filteredPayments}
+          query={listaConReintento}
+          data={paymentsLoaded}
           rowCount={totalPayments}
           columns={filteredColumns}
           isLoading={isLoading}
@@ -1543,19 +1532,20 @@ export default function Payments() {
           }
           footer={
             <InfiniteScrollFooter
-              loadedCount={filteredPayments.length}
-              fetchedCount={paymentsLoaded.length}
-              totalCount={totalPayments || undefined}
-              hasMore={!!hasNextPage}
+              loadedCount={paymentsLoaded.length}
+              totalCount={enPausa ? undefined : totalPayments || undefined}
+              // Con una lectura detenida (sin internet) no se ofrece: ella sigue sola al volver.
+              hasMore={!listQuery.isPaused && !!hasNextPage}
               isFetching={isFetchingNextPage}
-              onLoadMore={() => fetchNextPage()}
-              softCap={SOFT_CAP}
+              // Con la última lectura fallida «Cargar más» es a mano: solo, la pedía sin parar mientras el SERVIDOR fallaba.
+              onLoadMore={() => (listQuery.isError ? reintentarCarga(listaConReintento) : void fetchNextPage())}
+              softCap={listQuery.isError ? 0 : SOFT_CAP}
               hardCap={HARD_CAP}
-              hidden={isLoading || filteredPayments.length === 0}
+              hidden={isLoading || paymentsLoaded.length === 0}
             />
           }
           getRowClassName={row =>
-            row.type === PaymentRecordType.REFUND
+            row.type === PaymentRecordType.REFUND && !fallo(row)
               ? '!bg-red-50/50 dark:!bg-red-950/20 hover:!bg-red-100/50 dark:hover:!bg-red-950/30'
               : undefined
           }
@@ -1569,19 +1559,11 @@ export default function Payments() {
         selectedRows={selectedPayments}
         fields={[
           // Refunds carry a negative `amount`; keep the sign so selecting a refund row
-          // subtracts from the total rather than inflating it.
-          { label: t('columns.subtotal'), getValue: row => Number(row.amount) || 0 },
-          { label: t('columns.tip'), getValue: row => Number(row.tipAmount) || 0 },
-          { label: t('columns.total'), getValue: row => (Number(row.amount) || 0) + (Number(row.tipAmount) || 0) },
-          {
-            label: t('detail.summary.toBank'),
-            getValue: row => {
-              const total = (Number(row.amount) || 0) + (Number(row.tipAmount) || 0)
-              const fee = (Number(row.transactionCost?.venueChargeAmount) || 0) + (Number(row.transactionCost?.venueFixedFee) || 0)
-              // Fees on refunds are typically 0, but subtract whichever sign the row carries.
-              return total - fee
-            },
-          },
+          // subtracts from the total rather than inflating it. Lo que falló no suma ni resta.
+          { label: t('columns.subtotal'), getValue: row => (fallo(row) ? 0 : Number(row.amount) || 0) },
+          { label: t('columns.tip'), getValue: row => (fallo(row) ? 0 : Number(row.tipAmount) || 0) },
+          { label: t('columns.total'), getValue: row => (fallo(row) ? 0 : (Number(row.amount) || 0) + (Number(row.tipAmount) || 0)) },
+          { label: t('detail.summary.toBank'), getValue: aBancos },
         ]}
         onClear={() => {
           setSelectedPayments([])
@@ -1614,6 +1596,7 @@ export default function Payments() {
       {/* Edit dialog (SUPERADMIN only) */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-md">
+          <NoCerrarMientras guarda={updatePaymentMutation.isPending} />
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Badge className="bg-linear-to-r from-amber-400 to-pink-500 text-primary-foreground border-0">
@@ -1703,7 +1686,7 @@ export default function Payments() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)} disabled={updatePaymentMutation.isPending}>
               {tCommon('cancel')}
             </Button>
             <Button
@@ -1750,7 +1733,7 @@ export default function Payments() {
         columns={exportColumns}
         initialDateFrom={dateRange.from}
         initialDateTo={dateRange.to}
-        estimatedCount={conteoParaExportar(filteredPayments.length, totalPayments)}
+        estimatedCount={conteoParaExportar(paymentsLoaded.length, totalPayments)}
         filenameStem="payments"
         segundoPlano={venueId ? { venueId, kind: 'cobros' } : undefined}
         activeFilterSummary={exportFilterSummary}

@@ -1,13 +1,98 @@
+import { limpiarPagina, traeLlave } from './paginaLimpia'
 import { isPrivateDocumentPage } from './privateDocumentPage'
 
 // src/lib/gtag.ts
 //
-// Helpers for the Google tag (gtag.js) loaded in index.html — Google Ads
-// (AW-18201754401) + GA4 (G-F6JCDF9K3P). The dashboard is an ad-conversion
-// destination (ads → landing → "Empieza ahora" → /signup), so it must carry the
-// Google tag and fire the signup event to attribute paid conversions.
-//
-// Undefined-safe: no-ops if gtag isn't present (SSR / blocked by an ad blocker).
+// Etiquetas de anuncios y medición: Google (Analytics y Ads), ChatGPT Ads y Meta. El panel es destino de anuncios
+// (anuncio → landing → «Empieza ahora» → /signup), así que las lleva para saber de cuál vino cada alta.
+// Medir nunca rompe la app: si un bloqueador las tumba, no hacen nada.
+
+/** GA4 «Avoqado»: todo el uso del panel. */
+const GA_PRODUCTO = 'G-RHVHM6V578'
+const GOOGLE_ADS = 'AW-18201754401'
+
+type Ventana = {
+  dataLayer?: unknown[]
+  gtag?: (...a: unknown[]) => void
+}
+
+function agregarScript(src: string): void {
+  const script = document.createElement('script')
+  script.async = true
+  script.src = src
+  document.head.appendChild(script)
+}
+
+/**
+ * ¿Esta página se abre con una llave en la dirección (cambiar contraseña, invitación, recibo…), o en el mismo segundo puede pasar a
+ * una (la vuelta de Google y el login que regresa a una invitación)?
+ *
+ * 🔴 Ahí ni se cargan las etiquetas ni se cuenta nada: Google Ads y Meta mandan la ruta real aunque se les dé otra, y Google
+ * lee la de esta página también desde `/medicion` (medido el 29 y 30-dic).
+ */
+const paginaConLlave = ({ pathname, search }: Location): boolean =>
+  traeLlave(pathname) || /^\/auth\/google\/callback/i.test(pathname) || traeLlave(new URLSearchParams(search).get('returnTo') ?? '')
+
+/** Altas y cobros que se cuentan al llegar a la siguiente página sin llave. */
+const porContar: (() => void)[] = []
+
+function contar(manda: () => void): void {
+  porContar.push(manda)
+  anotarPagina()
+}
+
+/** Carga Google, una sola vez, en la primera página que se pueda. */
+function cargarEtiquetas(): void {
+  const { hostname } = window.location
+  const w = window as unknown as Ventana
+  if (w.gtag || isPrivateDocumentPage() || paginaConLlave(window.location)) return
+  if (/^(localhost|127\.0\.0\.1|192\.168\..*|.*\.local)$/.test(hostname)) return
+
+  w.dataLayer = w.dataLayer || []
+  w.gtag = function () {
+    // Google exige el objeto `arguments`, no un arreglo.
+    // eslint-disable-next-line prefer-rest-params
+    w.dataLayer?.push(arguments)
+  }
+  gtag('consent', 'default', {
+    ad_storage: 'granted',
+    ad_user_data: 'granted',
+    ad_personalization: 'granted',
+    analytics_storage: 'granted',
+    functionality_storage: 'granted',
+    security_storage: 'granted',
+  })
+  decirPagina()
+  gtag('js', new Date())
+  gtag('config', GA_PRODUCTO)
+  gtag('config', GOOGLE_ADS)
+  agregarScript(`https://www.googletagmanager.com/gtag/js?id=${GA_PRODUCTO}`)
+
+  // Llegó de un anuncio de ChatGPT: la página vacía le entrega el clic a su programa, que lo guarda 30 días si hay permiso.
+  clicDeChatGPT = new URLSearchParams(window.location.search).get('oppref')?.trim() || undefined
+  if (clicDeChatGPT) abrirMedicion({ oppref: clicDeChatGPT })
+}
+
+/** El clic con que se abrió ESTA página. Sólo en memoria, como lo tenía su programa cuando corría aquí; si no hay, él lee su galleta. */
+let clicDeChatGPT: string | undefined
+
+let paginaAnotada = ''
+
+/** Le dice a Google en qué página está, ya sin datos de clientes. Si no, la lee sola y completa. */
+function decirPagina(): void {
+  const pagina = limpiarPagina(window.location.href)
+  if (pagina === paginaAnotada) return
+  paginaAnotada = pagina
+  gtag('set', { page_location: pagina, page_referrer: limpiarPagina(document.referrer) })
+}
+
+/** Al abrir (`main.tsx`, antes que el panel) y en cada cambio de página (`App.tsx`). */
+export function anotarPagina(): void {
+  if (typeof window === 'undefined') return
+  cargarEtiquetas()
+  if ((window as unknown as Ventana).gtag) decirPagina()
+  if (!paginaConLlave(window.location)) porContar.splice(0).forEach(manda => manda())
+}
 
 function gtag(...args: unknown[]): void {
   if (typeof window === 'undefined' || isPrivateDocumentPage()) return
@@ -16,20 +101,6 @@ function gtag(...args: unknown[]): void {
     w.gtag?.(...args)
   } catch {
     /* never break the app for analytics */
-  }
-}
-
-/**
- * Píxel de ChatGPT Ads (OpenAI), cargado en index.html. Mismo patrón que `gtag`: si un bloqueador
- * de anuncios lo tumba, o no existe (local), no hace nada.
- */
-function oaiq(...args: unknown[]): void {
-  if (typeof window === 'undefined' || isPrivateDocumentPage()) return
-  const w = window as unknown as { oaiq?: (...a: unknown[]) => void }
-  try {
-    w.oaiq?.(...args)
-  } catch {
-    /* medir nunca rompe la app */
   }
 }
 
@@ -44,7 +115,7 @@ type Fbq = ((...args: unknown[]) => void) & {
 }
 
 /**
- * Píxel de Meta (Facebook e Instagram Ads). NO va en index.html como el de ChatGPT: el DASHBOARD es una app con datos de
+ * Píxel de Meta (Facebook e Instagram Ads). NO se carga al abrir: el DASHBOARD es una app con datos de
  * los negocios y el script de Meta no tiene nada que hacer en cada pantalla. Se carga aquí, la primera vez que se le pide
  * algo (hoy sólo al nacer una cuenta), y sólo en producción: local y pruebas no ensucian la campaña.
  * `autoConfig` apagado: Meta no lee por su cuenta botones ni datos de la página.
@@ -79,27 +150,42 @@ function fbq(...args: unknown[]): void {
 }
 
 /**
+ * Abre `public/medicion.html`, vacía e invisible, que le avisa a la propiedad de marketing de Google (`G-F6JCDF9K3P`) y a ChatGPT Ads.
+ *
+ * 🔴 Esos dos programas nunca corren en una página del panel, porque la leen solos: Google manda búsquedas y enlaces de salida con su
+ * dirección completa (el WhatsApp a un cliente, con su nombre y su pase), y ChatGPT la huella de lo escrito en los formularios.
+ * Callarlos después no alcanza: guardan lo que pasa mientras y lo mandan con la siguiente conversión (medido el 29 y 30-dic).
+ */
+function abrirMedicion(datos: Record<string, string | undefined>): void {
+  if (isPrivateDocumentPage() || !(window as unknown as Ventana).gtag) return
+  try {
+    const pagina = limpiarPagina(window.location.href)
+    const dato = new URLSearchParams({ pagina })
+    for (const [llave, valor] of Object.entries(datos)) if (valor) dato.set(llave, valor)
+    const marco = document.createElement('iframe')
+    marco.hidden = true
+    marco.referrerPolicy = 'no-referrer'
+    // Sin `.html`: Cloudflare Pages lo quita, y `_headers` abre sólo esta ruta. El anuncio va en su dirección porque Google guarda el
+    // clic leyéndola.
+    marco.src = `${window.location.origin}/medicion${new URL(pagina).search}#${dato}`
+    document.body.appendChild(marco)
+  } catch {
+    /* medir nunca rompe la app */
+  }
+}
+
+/**
  * Fire the GA4 `sign_up` event when an account is created. Mark `sign_up` as a
  * conversion in GA4 → it imports into Google Ads via the linked account, so
  * ad-driven signups attribute without a separate native Ads conversion action.
  */
 export function trackSignup(method = 'email', launchOfferCode?: string): void {
-  // Configure the MARKETING property just-in-time — it is intentionally NOT
-  // configured in index.html, so daily dashboard usage sends NOTHING to it
-  // (general usage goes to the product property G-RHVHM6V578 instead).
-  // send_page_view:false so this JIT config emits no page_view; the shared
-  // .avoqado.io cookies keep the ad-click session/attribution intact.
-  gtag('config', 'G-F6JCDF9K3P', { send_page_view: false })
-  // sign_up is the ONE event that must land in marketing so it keeps importing
-  // into Google Ads as a conversion.
-  gtag('event', 'sign_up', { send_to: 'G-F6JCDF9K3P', method, ...(launchOfferCode ? { launch_offer_code: launchOfferCode } : {}) })
-  // ChatGPT Ads. Va AQUÍ y no en las pantallas porque esta función ya es el embudo único de las
-  // dos puertas del alta — correo y Google —, así que una sola línea cubre ambas y no pueden
-  // divergir con el tiempo. Se llama DESPUÉS de crear la cuenta: un correo que ya existe no llega.
-  oaiq('measure', 'registration_completed', { type: 'customer_action' })
-  // Meta: `Lead`, el MISMO evento que manda el formulario de la LANDING al crear la cuenta (GTM, tag 56). Así una campaña
-  // que optimiza por «Lead» cuenta igual a quien se registra aquí, sin cambiar nada en Meta.
-  fbq('track', 'Lead')
+  contar(() => {
+    abrirMedicion({ evento: 'sign_up', method, oferta: launchOfferCode, oppref: clicDeChatGPT })
+    // Meta: `Lead`, el MISMO evento que manda el formulario de la LANDING al crear la cuenta (GTM, tag 56). Así una campaña
+    // que optimiza por «Lead» cuenta igual a quien se registra aquí, sin cambiar nada en Meta.
+    fbq('track', 'Lead')
+  })
 }
 
 /**
@@ -111,11 +197,5 @@ export function trackSignup(method = 'email', launchOfferCode?: string): void {
  * convierte una sola vez, desde los centavos que devolvió el servidor.
  */
 export function trackPurchase(valueMXN: number, launchOfferCode?: string): void {
-  gtag('config', 'G-F6JCDF9K3P', { send_page_view: false })
-  gtag('event', 'purchase', {
-    send_to: 'G-F6JCDF9K3P',
-    value: valueMXN,
-    currency: 'MXN',
-    items: [{ item_id: launchOfferCode ?? 'plan' }],
-  })
+  contar(() => abrirMedicion({ evento: 'purchase', valor: String(valueMXN), oferta: launchOfferCode }))
 }

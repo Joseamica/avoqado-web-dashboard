@@ -1,5 +1,5 @@
 import { getProducts, updateProduct, deleteProduct } from '@/services/menu.service'
-import { productInventoryApi, type AdjustInventoryStockDto } from '@/services/inventory.service'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { useToast } from '@/hooks/use-toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -18,10 +18,9 @@ import {
   X,
   ChevronRight,
 } from 'lucide-react'
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useMemo } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDebounce } from '@/hooks/useDebounce'
-import { usePlanQueTrae } from '@/hooks/usePlanQueTrae'
 import { FilterPill, CheckboxFilterContent, ColumnCustomizer } from '@/components/filters'
 import { useVenueDateTime } from '@/utils/datetime'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -57,7 +56,7 @@ import { Currency } from '@/utils/currency'
 import { PermissionGate } from '@/components/PermissionGate'
 import { InventoryBadge } from '@/components/inventory/InventoryBadge'
 import { InventoryDetailsModal } from '@/components/inventory/InventoryDetailsModal'
-import { AdjustStockDialog } from '@/components/AdjustStockDialog'
+import { AjustarExistencias } from './components/AjustarExistencias'
 import { useMenuSocketEvents } from '@/hooks/use-menu-socket-events'
 import { PageTitleWithInfo } from '@/components/PageTitleWithInfo'
 
@@ -83,8 +82,8 @@ import { filasConFamilias, rangoDePrecio, type FilaProducto } from '@/pages/Menu
 import { esAgrupable, sugerirDesdeNombres, type EstadoAgrupar } from '@/features/product-variants/groupExisting'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAccess } from '@/hooks/use-access'
+import { umbralDePocoStock } from '@/lib/pocoStock'
 import { mensajeDelServidor4xx, textoDelServidor } from '@/utils/apiError'
-import { quedoEnDuda, useEnvioUnico } from '@/pages/Commissions/envioUnico'
 
 // 🔴 `flexRender` pinta cada `cell` como componente: si `columns` cambia, React remonta TODAS las celdas y el foco del teclado cae al
 // <body>. Por eso las columnas no dependen de nada que cambie en cada render: la fecha usa su propio hook, el interruptor la `mutate`
@@ -191,14 +190,16 @@ export default function Products() {
   // Variantes: la familia abierta en ProductGroupDialog (`?familia=<groupId>` la abre al cargar) y las desplegadas en la lista.
   const { t: tV } = useTranslation('variants')
   // El plan que trae el inventario, de la versión vigente (null = ya ningún plan), para el aviso de «Ajustar existencias».
-  const planQueTrae = usePlanQueTrae()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [familiaAbierta, setFamiliaAbierta] = useState<string | null>(() => searchParams.get('familia') || null)
   const [expandidas, setExpandidas] = useState<Set<string>>(() => new Set())
 
   // Agrupar productos que ya existen: modo «elegir» (casillas + barra) → diálogo con vista previa → la familia nueva se abre.
-  const puedeAgrupar = useAccess().can('menu:update')
+  const { can } = useAccess()
+  const veCostos = useVerCostos()
+  const puedeEditar = can('menu:update')
+  const puedeBorrar = can('menu:delete')
   const [modoAgrupar, setModoAgrupar] = useState(false)
   const [elegidos, setElegidos] = useState<Map<string, Product>>(() => new Map())
   const [agrupando, setAgrupando] = useState<EstadoAgrupar | null>(null)
@@ -227,7 +228,7 @@ export default function Products() {
 
   const entradasDeVariantes = useMemo(
     () => [
-      ...(puedeAgrupar
+      ...(puedeEditar
         ? [
             { key: 'agrupar', label: tV('agrupar.elegir'), onSelect: () => setModoAgrupar(true), requierePlan: true },
             { key: 'fuentes', label: tV('fuentes.titulo'), onSelect: () => setFuentesAbiertas(true), requierePlan: true },
@@ -239,7 +240,7 @@ export default function Products() {
         onSelect: () => navigate(`${fullBasePath}/menumaker/product-options`),
       },
     ],
-    [tV, navigate, fullBasePath, puedeAgrupar],
+    [tV, navigate, fullBasePath, puedeEditar],
   )
 
   // Interactive onboarding tours
@@ -373,17 +374,13 @@ export default function Products() {
       // For QUANTITY method: check against reorder point OR custom threshold
       if (product.inventoryMethod === 'QUANTITY') {
         const currentStock = Number(product.inventory?.currentStock ?? 0)
-        // Use custom threshold if set, otherwise fall back to reorderPoint
-        const threshold = product.lowStockThreshold ?? Number(product.inventory?.minimumStock ?? 10)
-        return currentStock <= threshold
+        return currentStock <= umbralDePocoStock(product)
       }
 
       // For RECIPE method: check availableQuantity against custom threshold
       if (product.inventoryMethod === 'RECIPE') {
         const availableQuantity = product.availableQuantity ?? 0
-        // Use custom threshold if set, otherwise default to 5 portions
-        const threshold = product.lowStockThreshold ?? 5
-        return availableQuantity <= threshold
+        return availableQuantity <= umbralDePocoStock(product)
       }
 
       return false
@@ -643,74 +640,6 @@ export default function Products() {
     },
   })
 
-  const { enviar: enviarAjuste } = useEnvioUnico()
-  // D2 (Codex r3 #2): la llave es de ESTA ventana abierta y de lo que se guarda. Volver a guardar lo mismo en la misma ventana (tras
-  // perder la respuesta) lleva la misma llave; otra ventana es otro ajuste, aunque sea igual (dos entradas de 5 son dos entradas).
-  const aperturaDelAjuste = useRef('')
-  const adjustStockMutation = useMutation({
-    mutationFn: async ({
-      productId,
-      adjustment,
-      reason,
-      notes,
-      apertura,
-    }: {
-      productId: string
-      adjustment: number
-      reason: string
-      notes: string
-      apertura: string
-    }) => {
-      const payload: AdjustInventoryStockDto = {
-        type: 'ADJUSTMENT',
-        quantity: adjustment,
-        reason: `${reason}${notes ? ` - ${notes}` : ''}`,
-      }
-      // D2 (Codex r1 #7, r2 #3): una llave por ajuste (`useEnvioUnico`, el de Comisiones). Si la respuesta se pierde, volver a guardar lo
-      // MISMO en la misma ventana lleva la misma llave y el SERVIDOR no lo suma otra vez.
-      const huella = `ajuste:${apertura}:${venueId}:${productId}:${JSON.stringify(payload)}`
-      return await enviarAjuste(huella, paso => paso('ajuste', clave => productInventoryApi.adjustStock(venueId!, productId, payload, clave)))
-    },
-    onSuccess: resultado => {
-      // Un segundo envío mientras el primero sigue en vuelo no hace nada (`useEnvioUnico`): no es un «guardado».
-      if (resultado === undefined) return
-      setAdjustStockDialogOpen(false)
-      setProductToAdjust(null)
-      queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-      toast({
-        title: t('products.toasts.saved'),
-        description: 'Stock adjusted successfully',
-      })
-    },
-    onError: (error: any) => {
-      // D2 (18-nov-2026, Codex r1 #7, r3 #2): sin respuesta (o un 5xx) no se sabe si el SERVIDOR ya sumó las piezas. La ventana se
-      // queda abierta con su llave: volver a tocar Guardar no lo suma dos veces. Se releen las existencias y se avisa.
-      if (quedoEnDuda(error)) {
-        queryClient.invalidateQueries({ queryKey: ['products', venueId] })
-        toast({
-          title: t('products.toasts.adjustStockEnDudaTitle'),
-          description: t('products.toasts.adjustStockEnDuda'),
-          variant: 'destructive',
-        })
-        return
-      }
-      // na1d52b5 (17-nov-2026): el SERVIDOR decide el plan al confirmar, en vivo, y su rechazo, que viene en inglés, se dice aquí en
-      // español: no se cambió nada. Desde D2 el ajuste simple de esta lista es de todos los planes; el rechazo sólo sale con un
-      // SERVIDOR anterior a D2. Sólo el plan que NO lo incluye (`subscriptionRequired`); una prueba vencida o una suscripción
-      // suspendida traen su propio motivo y cómo recuperarlo, y se muestran como antes (Codex r9 #5).
-      const rechazoDePlan =
-        error.response?.status === 403 &&
-        error.response?.data?.featureCode === 'INVENTORY_TRACKING' &&
-        error.response?.data?.subscriptionRequired === true
-      const planDelInventario = planQueTrae('INVENTORY_TRACKING')
-      toast({
-        title: rechazoDePlan ? (planDelInventario ? t('products.toasts.adjustStockPremiumTitle', { plan: planDelInventario.plan }) : t('billing:featureGate.notInPlans')) : tCommon('error'),
-        description: rechazoDePlan ? t('products.toasts.adjustStockPremium') : error.response?.data?.message || 'Failed to adjust stock',
-        variant: 'destructive',
-      })
-    },
-  })
-
   const columns: ColumnDef<FilaProducto, unknown>[] = useMemo(() => [
     // AI column - only show if venue has chatbot feature
     ...(hasChatbot
@@ -816,7 +745,7 @@ export default function Products() {
     {
       id: 'recipe',
       meta: { label: 'Receta' },
-      header: 'Costo / Receta',
+      header: veCostos ? 'Costo / Receta' : 'Receta',
       enableColumnFilter: false,
       cell: ({ row }) => {
         const product = row.original
@@ -825,7 +754,7 @@ export default function Products() {
           <Button variant="ghost" size="sm" asChild className="h-8 px-2 text-muted-foreground hover:text-primary">
             <Link to={`${fullBasePath}/inventory/recipes?productId=${product.id}`}>
               <ChefHat className="mr-2 h-4 w-4" />
-              <span className="text-xs decoration-dashed underline">Ver Costo</span>
+              <span className="text-xs decoration-dashed underline">{veCostos ? 'Ver Costo' : 'Ver receta'}</span>
             </Link>
           </Button>
         )
@@ -941,6 +870,7 @@ export default function Products() {
           <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
             <Switch
               checked={isActive}
+              disabled={!puedeEditar}
               onCheckedChange={checked => {
                 cambiarActivo({ productId: product.id, status: checked })
               }}
@@ -997,6 +927,8 @@ export default function Products() {
           )
         }
 
+        if (!puedeEditar && !puedeBorrar) return null // a quien sólo ve le salía un menú vacío
+
         return (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
@@ -1026,7 +958,6 @@ export default function Products() {
                   <DropdownMenuItem
                     onClick={e => {
                       e.stopPropagation()
-                      aperturaDelAjuste.current = crypto.randomUUID()
                       setProductToAdjust(product)
                       setAdjustStockDialogOpen(true)
                     }}
@@ -1071,7 +1002,7 @@ export default function Products() {
         )
       },
     },
-  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto])
+  ], [hasChatbot, t, tCommon, tV, imageErrors, cambiarActivo, fullBasePath, abrirProducto, puedeEditar, puedeBorrar, veCostos])
 
   const variantesDesplegadas = useCallback(
     (fila: FilaProducto) => {
@@ -1080,7 +1011,7 @@ export default function Products() {
       return (
         <FamilyVariantRows
           familia={familia}
-          onToggleActive={(variante, activa) => cambiarActivo({ productId: variante.id, status: activa })}
+          onToggleActive={puedeEditar ? (variante, activa) => cambiarActivo({ productId: variante.id, status: activa }) : undefined}
           onVerExistencias={variante => {
             setSelectedProduct(variante)
             setIsInventoryModalOpen(true)
@@ -1089,7 +1020,7 @@ export default function Products() {
         />
       )
     },
-    [estaDesplegada, cambiarActivo],
+    [estaDesplegada, cambiarActivo, puedeEditar],
   )
 
   // ✅ STRIPE-STYLE: Column options for ColumnCustomizer
@@ -1370,24 +1301,7 @@ export default function Products() {
 
       <InventoryDetailsModal product={selectedProduct} open={isInventoryModalOpen} onOpenChange={setIsInventoryModalOpen} />
 
-      {/* ✅ TOAST POS PATTERN: Quick stock adjustment dialog */}
-      <AdjustStockDialog
-        open={adjustStockDialogOpen}
-        onOpenChange={setAdjustStockDialogOpen}
-        product={productToAdjust}
-        onConfirm={(adjustment, reason, notes) => {
-          if (productToAdjust) {
-            adjustStockMutation.mutate({
-              productId: productToAdjust.id,
-              adjustment,
-              reason,
-              notes,
-              apertura: aperturaDelAjuste.current,
-            })
-          }
-        }}
-        isLoading={adjustStockMutation.isPending}
-      />
+      <AjustarExistencias open={adjustStockDialogOpen} onOpenChange={setAdjustStockDialogOpen} product={productToAdjust} />
 
       {/* Product Type Selector Modal (shown first) */}
       <ProductTypeSelectorModal

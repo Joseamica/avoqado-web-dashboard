@@ -12,6 +12,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const navigate = vi.fn()
 const googleOAuthCallback = vi.fn()
 const trackSignup = vi.fn()
+const track = vi.fn()
+vi.mock('@/lib/posthog', () => ({ track: (...args: unknown[]) => track(...args) }))
 let params = new URLSearchParams('code=c-1&state=s-1')
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate, useSearchParams: () => [params] }))
@@ -41,6 +43,7 @@ beforeEach(() => {
   navigate.mockReset()
   googleOAuthCallback.mockReset()
   trackSignup.mockReset()
+  track.mockReset()
   toast.mockReset()
   params = new URLSearchParams('code=c-1&state=s-1')
   reiniciarCanjesParaPruebas()
@@ -62,7 +65,9 @@ describe('GoogleOAuthCallback — alta', () => {
   it('si la invitación abierta ya no es válida, la borra y no se queda para el siguiente login', async () => {
     datos.set('avoqado_pending_invite_token', 'tok-a')
     datos.set('avoqado_google_purchase_return', '/invite/tok-a')
-    googleOAuthCallback.mockRejectedValue({ response: { status: 403, data: { code: 'INVITACION_NO_VALIDA', message: 'Esta invitación ya no es válida' } } })
+    googleOAuthCallback.mockRejectedValue({
+      response: { status: 403, data: { code: 'INVITACION_NO_VALIDA', message: 'Esta invitación ya no es válida' } },
+    })
     render(<GoogleOAuthCallback />)
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/invite/tok-a', { replace: true }))
     expect(datos.size).toBe(0)
@@ -165,6 +170,15 @@ describe('GoogleOAuthCallback — alta', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login?returnTo=%2Fsupport%2Fwhatsapp', { replace: true }))
     expect(datos.has('avoqado_support_google_intent')).toBe(false)
   })
+  it('atribuye al mismo negocio el alta por Google que viene de un anuncio', async () => {
+    guardarIntentoDeAltaGoogle({ legalVersion: 'v1', utm: { utm_campaign: 'mx_registro_giros_t01', utm_content: 'salon_cita_v9' } })
+    googleOAuthCallback.mockResolvedValue({ isNewUser: true, businessCreated: true, user: { organizationId: 'org_1' } })
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(track).toHaveBeenCalledWith('signup_account_verified', expect.objectContaining({
+      method: 'google', signup_version: 'email_code_v3', signup_ad: 'salon_cita_v9', signup_org_id: 'org_1',
+    })))
+  })
+
   it('🔴 manda el intento del alta, registra la conversión y lleva al asistente', async () => {
     guardarIntentoDeAltaGoogle({ legalVersion: 'v1', launchCampaignCode: 'POS22MX', utm: { utm_source: 'google' }, referrer: 'avoqado.io' })
     googleOAuthCallback.mockResolvedValue({ isNewUser: true, businessCreated: true })
@@ -215,6 +229,30 @@ describe('GoogleOAuthCallback — alta', () => {
     googleOAuthCallback.mockResolvedValue({ isNewUser: false })
     render(<GoogleOAuthCallback />)
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/', { replace: true }))
+    expect(trackSignup).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['error=access_denied&state=private', 'cancelled'],
+    ['state=private', 'missing_code'],
+    ['code=private&state=private', 'callback'],
+  ])('mide %s una sola vez sin compartir datos del proveedor', async (input, reason) => {
+    guardarIntentoDeAltaGoogle({ legalVersion: 'v1', utm: { utm_campaign: 'mx_registro_giros_t01', utm_content: 'salon_cita_v9' } })
+    params = new URLSearchParams(input)
+    googleOAuthCallback.mockRejectedValue(new Error('private'))
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalled())
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith('signup_error', expect.objectContaining({ method: 'google', signup_ad: 'salon_cita_v9', reason }))
+    expect(JSON.stringify(track.mock.calls)).not.toContain('private')
+    expect(trackSignup).not.toHaveBeenCalled()
+  })
+
+  it('un anuncio cancelado permite reintentar sin copiar la autorización en la URL', async () => {
+    guardarIntentoDeAltaGoogle({ legalVersion: 'v1', utm: { utm_campaign: 'mx_registro_giros_t01', utm_content: 'salon_cita_v9' } })
+    params = new URLSearchParams('error=access_denied&state=private')
+    render(<GoogleOAuthCallback />)
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/signup', { replace: true, state: { signupRetry: true } }))
     expect(trackSignup).not.toHaveBeenCalled()
   })
 

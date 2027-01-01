@@ -30,6 +30,7 @@ vi.mock('@/hooks/use-image-uploader', () => ({
     crop: { x: 0, y: 0 },
     zoom: 1,
     setImageForCrop: () => {},
+    resetImage: () => {},
     setCrop: () => {},
     setZoom: () => {},
     onCropComplete: () => {},

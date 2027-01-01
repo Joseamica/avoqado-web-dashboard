@@ -1,21 +1,28 @@
 import api from '@/api'
+import { DatoOculto, useContacto } from '@/components/ContactoOculto'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useAccess } from '@/hooks/use-access'
-import { useTierFeatureAccess } from '@/hooks/use-tier-feature-access'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
+import { nombreDeMarca } from '@/lib/nombreDeMarca'
 import { FaltaParaFacturarDialog } from '@/pages/Cfdi/components/FaltaParaFacturarDialog'
 import { useFaltaParaFacturar } from '@/pages/Cfdi/components/faltaParaFacturar'
 import { IssueCfdiDialog } from '@/pages/Cfdi/components/IssueCfdiDialog'
+import { correoValido } from '@/pages/GiftCards/giftCardText'
+import { CorreoDelTicket } from '@/pages/Payment/components/CorreoDelTicket'
+import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
+import { fallo } from '@/pages/Payment/paymentSummary'
+import { clienteDeLaVenta } from '@/pages/Order/clienteDeLaVenta'
 import type { Order } from '@/types'
 import { Currency } from '@/utils/currency'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { useAccionesDeLaVenta } from './useAccionesDeLaVenta'
 
 interface Props {
   order: Order
@@ -28,33 +35,40 @@ type View = 'menu' | 'select-for-view' | 'select-for-receipt' | 'send-receipt'
 
 export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: Props) {
   const { t } = useTranslation('orders')
+  const { t: tPayment } = useTranslation('payment')
   const { t: tCfdi } = useTranslation('cfdi')
+  const { t: tCommon } = useTranslation('common')
   const { venueId } = useCurrentVenue()
-  const { can } = useAccess()
-  const { hasAccess: hasCfdi } = useTierFeatureAccess('CFDI')
+  const { verPagos, facturar } = useAccionesDeLaVenta()
   const { toast } = useToast()
   const navigate = useNavigate()
   const [view, setView] = useState<View>('menu')
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
   const [email, setEmail] = useState(order.customerEmail ?? '')
+  const [correoMalo, setCorreoMalo] = useState(false)
   const [issueCfdiOpen, setIssueCfdiOpen] = useState(false)
 
-  // "Facturar" is an action, not a discovery teaser — hide it unless the user
-  // can issue CFDIs AND the venue has the CFDI feature active.
-  const canIssueCfdi = can('cfdi:issue') && hasCfdi
-  const faltaParaFacturar = useFaltaParaFacturar({ enabled: canIssueCfdi && (open || issueCfdiOpen), abierto: issueCfdiOpen })
+  const faltaParaFacturar = useFaltaParaFacturar({ enabled: facturar && (open || issueCfdiOpen), abierto: issueCfdiOpen })
 
   const payments = order.payments ?? []
+  // Sin ver su correo se manda la ficha y el SERVIDOR pone el correo; uno escrito a mano gana (hz:e255fb63:D1).
+  const { nombre } = useContacto()
+  const cliente = clienteDeLaVenta(order)
+  const deCorreoOculto = cliente?.contactoOculto?.correo ? cliente : null
   const hasOne = payments.length === 1
+  const conTicket = payments.filter(p => !fallo(p)) // un cobro que falló no tiene ticket que mandar
   const reset = () => {
     setView('menu')
     setSelectedPaymentId(null)
     setEmail(order.customerEmail ?? '')
+    setCorreoMalo(false)
   }
 
+  // Doble toque: `isPending` llega tarde y al cliente le llegaban dos correos iguales (hz:828283a6:D5).
+  const enviarUnaVez = useCandado(RATO_DEL_DOBLE_CLIC_MS)
   const sendMutation = useMutation({
-    mutationFn: async ({ paymentId, recipientEmail }: { paymentId: string; recipientEmail: string }) => {
-      return api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, { recipientEmail })
+    mutationFn: async ({ paymentId, ...destino }: { paymentId: string; recipientEmail?: string; recipientCustomerId?: string }) => {
+      return api.post(`/api/v1/dashboard/venues/${venueId}/payments/${paymentId}/send-receipt`, destino)
     },
     onSuccess: () => {
       toast({ title: t('drawer.toast.receiptSent', { defaultValue: 'Ticket enviado' }) })
@@ -80,8 +94,8 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
     else setView('select-for-view')
   }
   const handleSendReceipt = () => {
-    if (hasOne) {
-      setSelectedPaymentId(payments[0].id)
+    if (conTicket.length === 1) {
+      setSelectedPaymentId(conTicket[0].id)
       setView('send-receipt')
     } else setView('select-for-receipt')
   }
@@ -96,6 +110,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
         }}
       >
       <DialogContent className="max-w-sm">
+        <NoCerrarMientras guarda={sendMutation.isPending} />
         <DialogHeader>
           <DialogTitle>
             {view === 'menu' && t('drawer.actions.title', { defaultValue: 'Acciones' })}
@@ -106,23 +121,27 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
 
         {view === 'menu' && (
           <div className="space-y-2">
-            <Button
-              variant="secondary"
-              className="w-full justify-center h-12 rounded-full"
-              onClick={handleViewTransaction}
-              disabled={payments.length === 0}
-            >
-              {t('drawer.actions.viewTransaction')}
-            </Button>
-            <Button
-              variant="secondary"
-              className="w-full justify-center h-12 rounded-full"
-              onClick={handleSendReceipt}
-              disabled={payments.length === 0}
-            >
-              {t('drawer.actions.sendReceipt')}
-            </Button>
-            {canIssueCfdi && (
+            {verPagos && (
+              <>
+                <Button
+                  variant="secondary"
+                  className="w-full justify-center h-12 rounded-full"
+                  onClick={handleViewTransaction}
+                  disabled={payments.length === 0}
+                >
+                  {t('drawer.actions.viewTransaction')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full justify-center h-12 rounded-full"
+                  onClick={handleSendReceipt}
+                  disabled={conTicket.length === 0}
+                >
+                  {t('drawer.actions.sendReceipt')}
+                </Button>
+              </>
+            )}
+            {facturar && (
               <Button
                 variant="secondary"
                 className="w-full justify-center h-12 rounded-full"
@@ -141,7 +160,7 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
 
         {(view === 'select-for-view' || view === 'select-for-receipt') && (
           <div className="space-y-2">
-            {payments.map(p => (
+            {(view === 'select-for-view' ? payments : conTicket).map(p => (
               <Button
                 key={p.id}
                 variant="outline"
@@ -154,8 +173,11 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
                   }
                 }}
               >
-                <span>{(p as any).cardBrand || (p as any).method}</span>
-                <span>{Currency(Number((p as any).amount) + Number((p as any).tipAmount))}</span>
+                <span>{nombreDeMarca(p.cardBrand, t) || etiquetaDeMetodo(p.method, tPayment, p.tenderSystemKind)}</span>
+                <span>
+                  {Currency(Number((p as any).amount) + Number((p as any).tipAmount))}
+                  {fallo(p) && ` · ${t('detail.statuses.FAILED')}`}
+                </span>
               </Button>
             ))}
           </div>
@@ -164,19 +186,31 @@ export function OrderActionsSheet({ order, open, onOpenChange, fullBasePath }: P
         {view === 'send-receipt' && selectedPaymentId && (
           <div className="space-y-3">
             <Label htmlFor="recipient-email">{t('drawer.details.email')}</Label>
-            <Input
+            <CorreoDelTicket
               id="recipient-email"
-              type="email"
               value={email}
-              onChange={e => setEmail(e.target.value)}
+              onChange={e => {
+                setEmail(e.target.value)
+                setCorreoMalo(false)
+              }}
               placeholder="cliente@email.com"
+              malo={correoMalo}
+              aSuCorreo={deCorreoOculto && nombre(deCorreoOculto)}
+              readOnly={sendMutation.isPending}
             />
+            {!deCorreoOculto && !email && <DatoOculto de={order} dato="correo" />}
             <Button
               className="w-full"
-              disabled={!email || sendMutation.isPending}
-              onClick={() => sendMutation.mutate({ paymentId: selectedPaymentId, recipientEmail: email })}
+              disabled={!(email || deCorreoOculto) || sendMutation.isPending}
+              onClick={() => {
+                const suFicha = email.trim() ? null : deCorreoOculto
+                if (!suFicha && !correoValido(email)) return setCorreoMalo(true)
+                const destino = suFicha ? { recipientCustomerId: suFicha.id } : { recipientEmail: email.trim() }
+                // El error ya lo avisa `onError`.
+                enviarUnaVez(() => sendMutation.mutateAsync({ paymentId: selectedPaymentId, ...destino })).catch(() => undefined)
+              }}
             >
-              {sendMutation.isPending ? '...' : t('drawer.actions.sendReceipt')}
+              {sendMutation.isPending ? tCommon('sending') : t('drawer.actions.sendReceipt')}
             </Button>
           </div>
         )}

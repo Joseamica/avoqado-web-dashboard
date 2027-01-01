@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useDebounce } from '@/hooks/useDebounce'
 import { useToast } from '@/hooks/use-toast'
+import { sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import { getOrganizationVenues } from '@/services/organization.service'
 import {
   assignOrgTerminalMerchants,
@@ -37,7 +38,7 @@ import {
 } from '@/services/organizationDashboard.service'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BookOpen, Plus, Smartphone, Terminal, Wifi, WifiOff } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { OrgTerminalDialog } from './components/OrgTerminalDialog'
@@ -312,6 +313,8 @@ export default function OrganizationTerminals() {
     description: string
     action: () => void
     variant?: 'destructive' | 'default'
+    /** Sigue abierta hasta que la acción termine: la cierra su mutación. */
+    waits?: boolean
   }>({ open: false, title: '', description: '', action: () => {} })
 
   // Selection (for bulk actions)
@@ -340,16 +343,28 @@ export default function OrganizationTerminals() {
     toast({
       variant: 'destructive',
       title: t('terminals.actions.error'),
-      description: err.response?.data?.message ?? err.message,
+      description: err.response?.data?.message ?? t('terminals.toast.noAnswer'), // sin el del SERVIDOR, el de la red viene en inglés
     })
 
+  const deleting = useRef(false) // el segundo de un doble clic llega antes de que `isPending` apague el botón
   const deleteMutation = useMutation({
     mutationFn: (terminalId: string) => deleteOrgTerminal(orgId!, terminalId),
-    onSuccess: () => {
+    onSettled: () => {
+      deleting.current = false
+      setConfirmDialog(prev => ({ ...prev, open: false }))
       invalidateTerminals()
+    },
+    onSuccess: () => {
+      // `replace`: con «Atrás» no se vuelve a abrir el cajón de una terminal que ya no existe.
+      updateParams(p => p.delete('terminal'))
       toast({ title: t('terminals.toast.deleted') })
     },
-    onError: avisaElRechazo,
+    onError: (err: any) => {
+      // Tras un corte la petición se repite sola (src/api.ts): si la primera sí la borró, la segunda contesta 404.
+      if (err.response?.status !== 404) return avisaElRechazo(err)
+      updateParams(p => p.delete('terminal'))
+      toast({ title: t('terminals.toast.alreadyGone') })
+    },
   })
 
   const activationCodeMutation = useMutation({
@@ -382,11 +397,22 @@ export default function OrganizationTerminals() {
 
   const remoteActivationMutation = useMutation({
     mutationFn: (terminalId: string) => sendOrgTerminalRemoteActivation(orgId!, terminalId),
-    onSuccess: () => {
-      invalidateTerminals()
-      toast({ title: t('terminals.toast.remoteActivationSent') })
+    // También si falló: pudo quedar activada y perderse la respuesta (hz:4c6cc82a:D13). Y sin la lectura que ya venía en camino, que es de
+    // antes: mientras una lista baja por primera vez, invalidarla la reusa. `org-terminal` es el cajón, si no viene en esta página de la lista.
+    onSettled: async () => {
+      const keys = [['org-terminals'], ['org-terminal', orgId]]
+      await Promise.all(keys.map(queryKey => queryClient.cancelQueries({ queryKey })))
+      keys.forEach(queryKey => queryClient.invalidateQueries({ queryKey }))
     },
-    onError: avisaElRechazo,
+    onSuccess: data => toast({ title: t('terminals.toast.remoteActivationSent'), description: data?.message, duration: 15_000 }),
+    onError: err =>
+      sinRespuestaClara(err)
+        ? toast({
+            title: t('terminals.toast.remoteActivationUnknown'),
+            description: t('terminals.toast.remoteActivationUnknownDesc'),
+            duration: 15_000,
+          })
+        : avisaElRechazo(err),
   })
 
   const commandMutation = useMutation({
@@ -444,8 +470,14 @@ export default function OrganizationTerminals() {
     }
   }
 
-  const confirmAction = (title: string, description: string, action: () => void, variant?: 'destructive' | 'default') => {
-    setConfirmDialog({ open: true, title, description, action, variant })
+  const confirmAction = (
+    title: string,
+    description: string,
+    action: () => void,
+    variant?: 'destructive' | 'default',
+    waits?: boolean,
+  ) => {
+    setConfirmDialog({ open: true, title, description, action, variant, waits })
   }
 
   const handleCommandFromDrawer = (terminal: OrgTerminal, command: OrgTerminalCommand) => {
@@ -663,12 +695,18 @@ export default function OrganizationTerminals() {
                 t('terminals.confirm.delete.title'),
                 t('terminals.confirm.delete.description', { name: terminal.name }) +
                   (terminal.status === 'RETIRED' ? ` ${t('terminals.confirm.delete.retired')}` : ''),
-                () => deleteMutation.mutate(terminal.id),
+                () => {
+                  if (deleting.current) return
+                  deleting.current = true
+                  deleteMutation.mutate(terminal.id)
+                },
                 'destructive',
+                true,
               )
             }
             onGenerateActivationCode={terminal => activationCodeMutation.mutate(terminal.id)}
             onRemoteActivate={terminal => remoteActivationMutation.mutate(terminal.id)}
+            isRemoteActivateBusy={remoteActivationMutation.isPending}
             // La condición va DENTRO: una terminal dada de alta a mano que nunca se conectó no
             // tiene `deviceUid` ni sesiones que cerrar, y ahí el botón avisa en vez de fallar.
             onRevokeSessions={t2 => {
@@ -734,24 +772,29 @@ export default function OrganizationTerminals() {
         )}
 
         {/* Single-terminal command confirm */}
-        <AlertDialog open={confirmDialog.open} onOpenChange={open => setConfirmDialog(prev => ({ ...prev, open }))}>
+        <AlertDialog
+          open={confirmDialog.open}
+          onOpenChange={open => !deleteMutation.isPending && setConfirmDialog(prev => ({ ...prev, open }))}
+        >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{confirmDialog.title}</AlertDialogTitle>
               <AlertDialogDescription>{confirmDialog.description}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>{t('terminals.confirm.cancel')}</AlertDialogCancel>
+              <AlertDialogCancel disabled={deleteMutation.isPending}>{t('terminals.confirm.cancel')}</AlertDialogCancel>
               <AlertDialogAction
-                onClick={() => {
+                onClick={e => {
                   confirmDialog.action()
+                  if (confirmDialog.waits) return e.preventDefault()
                   setConfirmDialog(prev => ({ ...prev, open: false }))
                 }}
+                disabled={deleteMutation.isPending}
                 className={
                   confirmDialog.variant === 'destructive' ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' : ''
                 }
               >
-                {t('terminals.confirm.confirm')}
+                {deleteMutation.isPending ? t('common:deleting') : t('terminals.confirm.confirm')}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

@@ -23,12 +23,10 @@ const inventory = vi.hoisted(() => ({
     shouldUseInventory: vi.fn(),
     getWizardProgress: vi.fn(),
     createProductWithInventory: vi.fn(),
-    configureSimpleStock: vi.fn(),
-    configureRecipe: vi.fn(),
+    editProduct: vi.fn(),
   },
   rawMaterialsApi: { getAll: vi.fn() },
-  recipesApi: { get: vi.fn(), update: vi.fn() },
-  productInventoryApi: { switchInventoryMethod: vi.fn() },
+  recipesApi: { get: vi.fn() },
 }))
 vi.mock('@/services/inventory.service', () => inventory)
 const groups = vi.hoisted(() => ({ createProductGroup: vi.fn(), listOptionLibrary: vi.fn() }))
@@ -67,6 +65,7 @@ vi.mock('@/hooks/use-print-stations', () => ({
   usePrintStations: () => ({ data: access.stations ? [{ id: 'station1', name: 'Empaque', active: true }] : [], isLoading: false }),
 }))
 vi.mock('@/hooks/use-terminology', () => ({ useTerminology: () => ({ term: (key: string) => key }) }))
+const cargador = vi.hoisted(() => ({ handleFileUpload: vi.fn() }))
 // Stable functions mirror the uploader's setters; vi.fn implementations are reset by Vitest.
 vi.mock('@/hooks/use-image-uploader', () => {
   const uploader = {
@@ -76,7 +75,7 @@ vi.mock('@/hooks/use-image-uploader', () => {
     crop: { x: 0, y: 0 },
     zoom: 1,
     onCropComplete: () => undefined,
-    handleFileUpload: () => undefined,
+    handleFileUpload: cargador.handleFileUpload,
     handleCropConfirm: () => undefined,
     handleFileRemove: () => undefined,
     resetImage: () => undefined,
@@ -168,11 +167,9 @@ beforeEach(() => {
   inventory.productWizardApi.shouldUseInventory.mockResolvedValue({ data: { data: { hasInventoryFeature: true } } })
   inventory.productWizardApi.getWizardProgress.mockResolvedValue({ data: { data: { inventoryMethod: null, details: null } } })
   inventory.productWizardApi.createProductWithInventory.mockResolvedValue({ data: { data: { productId: 'p9' } } })
-  inventory.productWizardApi.configureSimpleStock.mockResolvedValue({})
-  inventory.productWizardApi.configureRecipe.mockResolvedValue({})
+  inventory.productWizardApi.editProduct.mockResolvedValue({ data: {} })
   inventory.rawMaterialsApi.getAll.mockResolvedValue({ data: { data: rawMaterials } })
   inventory.recipesApi.get.mockResolvedValue({ data: { data: null } })
-  inventory.recipesApi.update.mockResolvedValue({})
   groups.listOptionLibrary.mockResolvedValue([])
   groups.createProductGroup.mockResolvedValue({ groupId: 'g1', productIds: ['p1', 'p2'], categoryId: 'c1' })
   http.get.mockResolvedValue({ data: { data: existingProduct } })
@@ -204,6 +201,16 @@ describe('simple product sections', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await saveCreate()
     expect(inventory.productWizardApi.createProductWithInventory.mock.calls[0][1].product.categoryId).toBe('c1')
+  })
+  it('«Suelta la imagen aquí» acepta la foto arrastrada, y sólo una imagen (hz:01fda15a:D4)', async () => {
+    mount()
+    const zona = await screen.findByText('wizard.step1.dropImage')
+    expect(fireEvent.dragOver(zona)).toBe(false) // sin esto el navegador no la suelta aquí: la abre y saca del panel
+    fireEvent.drop(zona, { dataTransfer: { files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] } })
+    expect(cargador.handleFileUpload).not.toHaveBeenCalled()
+    const foto = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
+    fireEvent.drop(zona, { dataTransfer: { files: [foto] } })
+    expect(cargador.handleFileUpload).toHaveBeenCalledWith(foto)
   })
   it('starts with only the four core fields and no sidebar preview', async () => {
     mount()
@@ -282,12 +289,14 @@ describe('simple product sections', () => {
     if (mode === 'create') { await fillProduct(); await waitFor(() => expect(opener('recipe')).toBeEnabled()); await openOptional('recipe') }
     else await screen.findByDisplayValue('Café en grano')
     const add = await screen.findByRole('button', { name: 'recipes.addIngredient' })
+    // Al editar, una receta que no se empezó a armar no frena lo demás (hz:2cf27d4c:D3): aquí sí se empezó.
+    if (mode === 'edit') await waitFor(() => { expect(document.getElementById('portionYield')).toBeEnabled(); changeValue('portionYield', '4') })
     const scroll = vi.spyOn(add, 'scrollIntoView')
     await userEvent.click(screen.getByRole('button', { name: mode === 'edit' ? 'save' : 'wizard.finish' }))
     await waitFor(() => expect(add).toHaveFocus())
     expect(scroll).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
     expect(inventory.productWizardApi.createProductWithInventory).not.toHaveBeenCalled()
-    expect(inventory.productWizardApi.configureRecipe).not.toHaveBeenCalled()
+    expect(inventory.productWizardApi.editProduct).not.toHaveBeenCalled()
     expect(http.put).not.toHaveBeenCalled()
   })
   it('opening a blank section is not capture and removal does not ask', async () => {
@@ -339,8 +348,8 @@ describe('simple product sections', () => {
     expect(inventory.productWizardApi.createProductWithInventory).not.toHaveBeenCalled()
   })
   it('an unchanged server rejection keeps the inventory section and entered core values', async () => {
-    inventory.productWizardApi.createProductWithInventory.mockRejectedValue({ response: { status: 400, data: { message: 'Costo requerido' } } })
-    mount(); await fillProduct(); await openOptional('inventory'); changeValue('initialStock', '3')
+    inventory.productWizardApi.createProductWithInventory.mockRejectedValue({ response: { status: 400, data: { message: 'No se pudo' } } })
+    mount(); await fillProduct(); await openOptional('inventory'); changeValue('initialStock', '3'); changeValue('costPerUnit', '12')
     await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
     await waitFor(() => expect(inventory.productWizardApi.createProductWithInventory).toHaveBeenCalledTimes(1))
     expect(section('inventory')).toBeVisible()
@@ -394,6 +403,18 @@ describe('simple product sections', () => {
     for (const id of ['codes', 'description', 'modifiers', 'preparation', 'weight']) expect(within(section(id)).queryByRole('button', { name: 'wizard.optional.remove' })).not.toBeInTheDocument()
     expect(screen.getByPlaceholderText('wizard.step1.namePlaceholder')).toBeDisabled()
     expect(await screen.findByDisplayValue('Tueste medio')).toBeDisabled()
+  })
+  it('en una variante, la foto soltada en el recuadro apagado no se carga ni la abre el navegador (hz:01fda15a:D4)', async () => {
+    http.get.mockResolvedValue({ data: { data: { ...existingProduct, productGroupId: 'g1', imageUrl: null } } })
+    cargador.handleFileUpload.mockClear()
+    mount({ mode: 'edit' }); await screen.findByDisplayValue('Café en grano')
+    const zona = screen.getByRole('button', { name: 'wizard.step1.browseFile' })
+    expect(zona).toHaveAttribute('aria-disabled', 'true')
+    expect(zona).not.toHaveClass('pointer-events-none')
+    const files = [new File(['x'], 'a.jpg', { type: 'image/jpeg' })]
+    expect(fireEvent.dragOver(zona)).toBe(false)
+    expect(fireEvent.drop(zona, { dataTransfer: { files } })).toBe(false)
+    expect(cargador.handleFileUpload).not.toHaveBeenCalled()
   })
   it('paid unavailable options stay visible and disabled without bypassing access', async () => {
     access.variants = false; access.inventory = false

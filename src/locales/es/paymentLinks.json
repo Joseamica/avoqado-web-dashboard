@@ -34,6 +34,7 @@
     "expired": "Expirada",
     "archived": "Archivada",
     "used": "Pagada",
+    "channelInactive": "Canal desactivado",
     "label": "Estado"
   },
   "statusTabs": {
@@ -278,8 +279,11 @@
     "countrySearch": "Buscar país o código…",
     "save": "Guardar cliente",
     "saving": "Guardando cliente…",
+    "pending": "Falta guardar al cliente nuevo. Toca «{{save}}» o «{{cancel}}».",
     "invalidContact": "Escribe un correo válido o un teléfono válido, y revisa el código de país. El nombre es opcional.",
     "chooseExisting": "No pudimos confirmar un único cliente con todos esos datos. Busca y elige la ficha correcta antes de continuar.",
+    "phoneTaken": "Ese teléfono ya es de {{name}}. Elegimos su ficha.",
+    "emailTaken": "Ese correo ya es de {{name}}. Elegimos su ficha.",
     "createFailed": "No se pudo confirmar el alta del cliente. Revisa la conexión y reintenta con los mismos datos.",
     "reusableWarning": "Todos los pagos de esta liga se atribuirán a este cliente.",
     "onlineOnly": "Crear clientes, ligas y enviar por WhatsApp requiere internet.",

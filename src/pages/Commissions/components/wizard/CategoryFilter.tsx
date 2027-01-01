@@ -40,6 +40,8 @@ export default function CategoryFilter({ categoryIds, onChange }: CategoryFilter
 	const selectedNames = activeCategories
 		.filter((c: any) => categoryIds.includes(c.id))
 		.map((c: any) => ({ id: c.id, name: c.name }))
+	// Elegidas que no están en esta lista (de otra sucursal, o apagadas): siguen contando, así que se dicen.
+	const otras = categories.length > 0 ? categoryIds.length - selectedNames.length : 0
 
 	return (
 		<div className="space-y-2">
@@ -60,6 +62,8 @@ export default function CategoryFilter({ categoryIds, onChange }: CategoryFilter
 					))}
 				</div>
 			)}
+
+			{otras > 0 && <p className="text-xs text-muted-foreground">{t('config.otrasCategorias', { count: otras })}</p>}
 
 			{/* Category picker */}
 			<Popover>
@@ -93,6 +97,7 @@ export default function CategoryFilter({ categoryIds, onChange }: CategoryFilter
 					)}
 				</PopoverContent>
 			</Popover>
+			{categoryIds.length === 0 && <p className="text-xs text-destructive">{t('setup.categories.noneSelected')}</p>}
 		</div>
 	)
 }

@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,7 +22,7 @@ import { supplierService, type Supplier } from '@/services/supplier.service'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef } from '@tanstack/react-table'
-import { AlertTriangle, ChevronDown, Download, HelpCircle, MoreHorizontal, Printer, Search, Star, Upload, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Download, HelpCircle, Loader2, MoreHorizontal, Printer, Search, Star, Upload, X } from 'lucide-react'
 import { useStockAdjustmentTour } from '@/hooks/useStockAdjustmentTour'
 import { useInventoryWelcomeTour } from '@/hooks/useInventoryWelcomeTour'
 import { useUnitTranslation } from '@/hooks/use-unit-translation'
@@ -33,12 +34,16 @@ import { useDebounce } from '@/hooks/useDebounce'
 import { InventoryLabelModal } from './components/InventoryLabelModal'
 import { FeatureGate } from '@/components/billing/FeatureGate'
 import { SummaryQueryBoundary } from '@/components/SummaryQueryBoundary'
+import { aMilesimas } from '@/lib/existencia'
+import { Currency } from '@/utils/currency'
 import { includesNormalized } from '@/lib/utils'
 import { esSinPermiso, reintentarSalvoSinPermiso } from '@/lib/reintentoSinPermiso'
 import { inventoryKeys, invalidateStockOverviewQueries, invalidateWasteQueries } from '@/lib/queryKeys/inventory'
 import { formatWasteQuantity, previewAfterWaste, readWasteSummary } from '@/lib/inventoryWaste'
 import { getIntlLocale } from '@/utils/i18n-locale'
-import { buildSummaryAdjustment, isSummaryAmountValid, isSummaryLossAction, type SummaryStockAction } from './summaryAdjustment'
+import { useAjusteUnaSolaVez } from './useAjusteUnaSolaVez'
+import { llaveNueva } from '@/lib/llaveDeEnvio'
+import { buildSummaryAdjustment, costoTotal, isSummaryAmountValid, isSummaryLossAction, type SummaryStockAction } from './summaryAdjustment'
 import { physicalRowsToExport, recipeRowsToExport } from './stockOverviewExport'
 import { NombreDeFamilia, TablaConFamilias } from './components/TablaConFamilias'
 import { familiaDeProducto, filasDeExistencias, sumarExistencias, type FilaConFamilia } from './stockFamilies'
@@ -127,12 +132,22 @@ export default function InventorySummary() {
     if (ingredientsLoadFailed) void refetchRawMaterials()
   }
 
+  const { ajustar, recontar, dialogo: preguntaDelAjuste } = useAjusteUnaSolaVez()
   // Stock Adjustment Mutation
   const adjustStockMutation = useMutation({
-    // El cuerpo se arma ANTES de mutar (en el `onSave` de la fila): un reintento reusa el mismo folio.
-    mutationFn: async ({ productId, payload }: { productId: string; payload: AdjustInventoryStockDto }) =>
-      await inventoryApi.adjustStock(venueId!, productId, payload),
-    onSuccess: (response, variables) => {
+    // El cuerpo y su llave se arman ANTES de mutar (en el `onSave` de la fila): «Reintentar» manda lo mismo (`useAjusteUnaSolaVez`).
+    // `enseñaba` sólo viene en un recuento: ahí `payload.quantity` es el total contado y `recontar` saca la diferencia.
+    mutationFn: ({ productId, nombre, payload, llave, enseñaba }: AjusteDelResumen) => {
+      const enviar = (cambios: Partial<AdjustInventoryStockDto>) =>
+        inventoryApi.adjustStock(venueId!, productId, { ...payload, ...cambios }, llave)
+      return enseñaba === undefined
+        ? ajustar(lastSeenMovementId => enviar({ lastSeenMovementId }), { nombre, cantidad: payload.quantity })
+        : recontar(enviar, nombre, payload.quantity, enseñaba)
+    },
+    // Sin internet contesta al momento: con el modo de fábrica se quedaba guardando y salía solo al volver la red.
+    networkMode: 'always',
+    onSuccess: response => {
+      if (!response) return
       const waste = readWasteSummary(response.data)
       const unrecorded = waste ? Number(waste.unrecorded) : 0
       toast({
@@ -141,17 +156,24 @@ export default function InventorySummary() {
           ? { description: tInventory('waste.unrecordedShort', { quantity: formatWasteQuantity(waste.unrecorded, getIntlLocale(i18n.language)) }) }
           : {}),
       })
+    },
+    // También si no se guardó o no se supo: lo que la lista enseñaba pudo cambiar.
+    onSettled: (_r, _e, variables) => {
       const target = { kind: 'product' as const, id: variables.productId }
       // Una merma también mueve el Historial y la lista de «Mermas».
       if (variables.payload.type === 'LOSS') invalidateWasteQueries(queryClient, venueId!, target)
       else invalidateStockOverviewQueries(queryClient, venueId!, target)
     },
-    onError: () => {
-      toast({ title: tInventory('stockOverview.toast.updateFailed'), description: tInventory('stockOverview.toast.tryAgain'), variant: 'destructive' })
+    onError: (error: any) => {
+      toast({
+        title: tInventory('stockOverview.toast.updateFailed'),
+        description: error.response?.data?.message || tInventory('stockOverview.toast.tryAgain'),
+        variant: 'destructive',
+      })
     },
   })
-  // `mutate` es estable; el objeto de useMutation es nuevo en cada render y, en las dependencias de las columnas, remontaría las celdas.
-  const { mutate: ajustarExistencias } = adjustStockMutation
+  // `mutateAsync` es estable; el objeto de useMutation es nuevo en cada render y, en las dependencias de las columnas, remontaría las celdas.
+  const { mutateAsync: ajustarExistencias } = adjustStockMutation
 
   // Stock filter options
   const stockFilterOptions = useMemo(() => [{ value: 'low_stock', label: tInventory('stockOverview.filters.lowStockOption') }], [tInventory])
@@ -160,8 +182,8 @@ export default function InventorySummary() {
   const disponibleFilterOptions = useMemo(
     () => [
       { value: 'sin_stock', label: tInventory('stockOverview.filters.outOfStock') },
-      { value: '1_10', label: '1 - 10' },
-      { value: '11_50', label: '11 - 50' },
+      { value: '1_10', label: tInventory('stockOverview.filters.upTo10') },
+      { value: '11_50', label: tInventory('stockOverview.filters.from10To50') },
       { value: '50_plus', label: '50+' },
     ],
     [tInventory],
@@ -242,8 +264,8 @@ export default function InventorySummary() {
         const stock = row.stock
         matchesDisponibleFilter = disponibleFilter.some(filter => {
           if (filter === 'sin_stock') return stock === 0
-          if (filter === '1_10') return stock >= 1 && stock <= 10
-          if (filter === '11_50') return stock >= 11 && stock <= 50
+          if (filter === '1_10') return stock > 0 && stock <= 10
+          if (filter === '11_50') return stock > 10 && stock <= 50
           if (filter === '50_plus') return stock > 50
           return true
         })
@@ -412,8 +434,14 @@ export default function InventorySummary() {
                   productId={product.id}
                   currentStock={item.stock}
                   defaultUnitCost={item.cost ?? undefined}
-                  onSave={(action, quantity, unitCost, supplier) =>
-                    ajustarExistencias({ productId: product.id, payload: buildSummaryAdjustment(action, quantity, { unitCost, supplier }) })
+                  onSave={(action, quantity, vio, unitCost, supplier) =>
+                    ajustarExistencias({
+                      productId: product.id,
+                      nombre: product.name,
+                      payload: buildSummaryAdjustment(action, quantity, { unitCost, supplier }),
+                      llave: llaveNueva(),
+                      enseñaba: action === 'COUNT' ? vio : undefined,
+                    })
                   }
                 />
               </PermissionGate>
@@ -845,26 +873,43 @@ export default function InventorySummary() {
         }}
         rawMaterial={adjustIngredient}
       />
+      {preguntaDelAjuste}
     </Tabs>
     </FeatureGate>
   )
 }
 
+interface AjusteDelResumen {
+  productId: string
+  nombre: string
+  payload: AdjustInventoryStockDto
+  llave: string
+  enseñaba?: number
+}
+
 function StockEditPopover({
   productId,
-  currentStock,
+  currentStock: existenciaDeAhora,
   defaultUnitCost,
   onSave,
 }: {
   productId: string
   currentStock: number
   defaultUnitCost?: number
-  onSave: (action: SummaryStockAction, qty: number, unitCost?: number, supplier?: string) => void
+  onSave: (action: SummaryStockAction, qty: number, vio: number, unitCost?: number, supplier?: string) => Promise<unknown>
 }) {
   const { t } = useTranslation('inventory')
   const { venueId } = useCurrentVenue()
+  // Un recuento es contra lo que había al abrir, aunque la lista se relea con la ventanita abierta (hz:5b427945:D4). Lo que entra o sale se suma a
+  // lo que hay ahora.
+  const [alAbrir, setAlAbrir] = useState(existenciaDeAhora)
   const [open, setOpen] = useState(false)
-  const [action, setAction] = useState<SummaryStockAction>('RECEIVE')
+  const [guardando, setGuardando] = useState(false)
+  // «Recibir» y «Devolución» piden lo que costó: sin «Ver costos» la ventanita empieza en el recuento (hz:e255fb63:D1).
+  const veCostos = useVerCostos()
+  const accionInicial: SummaryStockAction = veCostos ? 'RECEIVE' : 'COUNT'
+  const [action, setAction] = useState<SummaryStockAction>(accionInicial)
+  const currentStock = action === 'COUNT' ? alAbrir : existenciaDeAhora
   const [amount, setAmount] = useState<string>('')
   const [unitCost, setUnitCost] = useState(defaultUnitCost?.toString() || '')
   const [supplierId, setSupplierId] = useState('')
@@ -892,10 +937,11 @@ function StockEditPopover({
   // Reset to defaults when opening
   const handleOpenChange = (isOpen: boolean) => {
     if (isOpen) {
+      setAlAbrir(existenciaDeAhora)
       setAmount('')
       setUnitCost(defaultUnitCost?.toString() || '')
       setSupplierId('')
-      setAction('RECEIVE')
+      setAction(accionInicial)
     }
     setOpen(isOpen)
   }
@@ -904,12 +950,12 @@ function StockEditPopover({
   void productId
 
   // Calculate new total for preview
-  const numAmount = parseFloat(amount) || 0
+  const numAmount = aMilesimas(parseFloat(amount) || 0)
   let newTotal = currentStock
 
   // Add logic
   if (['RECEIVE', 'RETURN'].includes(action)) {
-    newTotal += numAmount
+    newTotal = aMilesimas(newTotal + numAmount)
   }
   // Subtract logic — merma (D4): nunca baja de 0 y una existencia negativa no se toca.
   const isLossAction = isSummaryLossAction(action)
@@ -922,30 +968,35 @@ function StockEditPopover({
     newTotal = numAmount
   }
 
+  // La misma cuenta que manda `recontar`: 7.0005 con 7 en existencia es +0.001, no +0.
+  const diferencia = aMilesimas(numAmount - currentStock)
+
   // Check if unitCost is required for this action
   const requiresCost = ['RECEIVE', 'RETURN'].includes(action)
+  // El 0 vale: mercancía regalada (hz:5b427945:D3). Vacío o negativo, no.
   const parsedUnitCost = unitCost ? parseFloat(unitCost) : undefined
+  const costoInvalido = requiresCost && !(parsedUnitCost! >= 0)
 
   // For COUNT: allow 0 or any positive value. For others: require positive value
   const isValidAmount = isSummaryAmountValid(action, amount)
-  const canSave = isValidAmount && (!requiresCost || parsedUnitCost !== undefined)
+  const canSave = isValidAmount && !costoInvalido && (veCostos || !requiresCost)
 
   const handleSave = () => {
+    // La ventanita se cierra al guardar y tarda en irse: ahí cae el segundo clic de un doble clic.
+    if (!open) return
     const qty = parseFloat(amount)
     if (isNaN(qty)) return
     // El mismo candado que apaga el botón, también aquí: una merma de 0 no puede salir.
-    if (!isValidAmount) return
-    if (requiresCost && !parsedUnitCost) return
+    if (!canSave) return
 
     // Get supplier name from selected ID
     const selectedSupplier = suppliers.find(s => s.id === supplierId)
     const supplierName = selectedSupplier?.name || undefined
 
-    // For COUNT: calculate delta (newTotal - currentStock) since backend treats quantity as delta
-    // For other actions: send the quantity as-is (already represents delta)
-    const finalQty = action === 'COUNT' ? qty - currentStock : qty
-
-    onSave(action, finalQty, parsedUnitCost, supplierName)
+    setGuardando(true)
+    onSave(action, qty, currentStock, parsedUnitCost, supplierName)
+      .catch(() => {}) // El error ya lo dijo `onError`.
+      .finally(() => setGuardando(false))
     handleOpenChange(false)
   }
 
@@ -957,10 +1008,12 @@ function StockEditPopover({
           data-stock-kind="product"
           variant="outline"
           size="sm"
-          className="h-8 w-20 justify-between"
+          className="h-8 min-w-20 justify-between"
+          disabled={guardando}
+          aria-busy={guardando}
         >
-          {currentStock}
-          <ChevronDown className="h-3 w-3 opacity-50" />
+          {existenciaDeAhora}
+          {guardando ? <Loader2 className="h-3 w-3 animate-spin" /> : <ChevronDown className="h-3 w-3 opacity-50" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -987,14 +1040,15 @@ function StockEditPopover({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="RECEIVE">{t('stockOverview.adjust.receive')}</SelectItem>
+                {veCostos && <SelectItem value="RECEIVE">{t('stockOverview.adjust.receive')}</SelectItem>}
                 <SelectItem value="COUNT">{t('stockOverview.adjust.count')}</SelectItem>
                 <SelectItem value="DAMAGE">{t('stockOverview.adjust.damage')}</SelectItem>
                 <SelectItem value="THEFT">{t('stockOverview.adjust.theft')}</SelectItem>
                 <SelectItem value="LOSS">{t('stockOverview.adjust.loss')}</SelectItem>
-                <SelectItem value="RETURN">{t('stockOverview.adjust.return')}</SelectItem>
+                {veCostos && <SelectItem value="RETURN">{t('stockOverview.adjust.return')}</SelectItem>}
               </SelectContent>
             </Select>
+            {!veCostos && <p className="text-xs text-muted-foreground">{t('costosOcultos.recibir')}</p>}
           </div>
 
           <div className="flex justify-between text-sm">
@@ -1017,8 +1071,8 @@ function StockEditPopover({
           {action === 'COUNT' ? (
             <div className="flex justify-between text-sm pt-2 border-t">
               <span className="font-medium">{t('stockOverview.adjust.difference')}</span>
-              <span className={`font-bold ${numAmount - currentStock >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                {numAmount - currentStock >= 0 ? '+' : ''}{numAmount - currentStock}
+              <span className={`font-bold ${diferencia >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                {diferencia >= 0 ? '+' : ''}{diferencia}
               </span>
             </div>
           ) : (
@@ -1035,7 +1089,7 @@ function StockEditPopover({
           )}
 
           {/* Only show cost/supplier fields for RECEIVE and RETURN */}
-          {['RECEIVE', 'RETURN'].includes(action) && (
+          {veCostos && ['RECEIVE', 'RETURN'].includes(action) && (
             <>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-2">
@@ -1047,7 +1101,7 @@ function StockEditPopover({
                     placeholder="0.00"
                     value={unitCost}
                     onChange={e => setUnitCost(e.target.value)}
-                    className={!unitCost ? 'border-destructive' : ''}
+                    className={costoInvalido ? 'border-destructive' : ''}
                   />
                 </div>
                 <div className="space-y-2">
@@ -1067,14 +1121,15 @@ function StockEditPopover({
               </div>
 
               {/* Show total cost when unit cost is provided */}
-              {parsedUnitCost && numAmount > 0 && (
+              {!costoInvalido && numAmount > 0 && (
                 <div className="flex justify-between text-sm pt-2 border-t">
                   <span className="text-muted-foreground">{t('stockOverview.adjust.totalCost')}</span>
-                  <span className="font-medium">${(numAmount * parsedUnitCost).toFixed(2)}</span>
+                  {/* La cuenta del Historial: lo que se guarda son milésimas y centavos. */}
+                  <span className="font-medium">{Currency(costoTotal(numAmount, parsedUnitCost!))}</span>
                 </div>
               )}
 
-              {!unitCost && (
+              {costoInvalido && (
                 <p className="text-xs text-destructive">{action === 'RETURN' ? t('stockOverview.adjust.costRequiredReturn') : t('stockOverview.adjust.costRequiredReceive')}</p>
               )}
             </>

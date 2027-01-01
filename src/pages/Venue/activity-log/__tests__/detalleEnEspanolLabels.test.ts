@@ -34,7 +34,7 @@ corregidoAMano decision stamped otorgo otorgoSello otorgoPuntos ligaNueva minuto
 lines sector uuid accessKey flow destination capturedAt captureDeviceId captureSeq rejectionReasons reviewNotes
 promoterId importBatch rowIndex viaExcepcionEfectivoManual isPortabilidad portedNumber iccid storeName saleStatus
 sellerStaffId serialNumber fromState toState fromStaffId toStaffId documentKey mcpClientId mcpClientName isDefault
-isPacking sendsComanda printerId before after
+isPacking sendsComanda printerId before after manualAdjustment
 `
   .trim()
   .split(/\s+/)

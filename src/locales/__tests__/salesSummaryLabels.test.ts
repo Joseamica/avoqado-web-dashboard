@@ -92,6 +92,15 @@ describe.each([
     expect(s.controls.metrics.options.refundsDesc).not.toMatch(/excluid|excluding/i)
   })
 
+  // hz:nube0000:naa0573a: la propina devuelta baja «Propinas», no «Reembolsos» (como Toast). Con filtro de pago sí va en «Reembolsos».
+  it('«Reembolsos» dice dónde se resta la propina devuelta, y con filtro de pago no dice lo contrario de «Propinas»', () => {
+    const sinPropina = lang === 'es' ? /sin la propina.*«Propinas»/ : /without the tip.*«Tips»/
+    expect(s.tooltips.refunds).toMatch(sinPropina)
+    expect(s.controls.metrics.options.refundsDesc).toBe(s.tooltips.refunds)
+    expect(s.controls.metrics.options.tipsDesc).toBe(s.tooltips.tips)
+    expect(s.tooltips.refundsMovements).toMatch(lang === 'es' ? /con propina/ : /tips included/)
+  })
+
   it('el título va en minúsculas, como la miga de pan', () => {
     expect(s.title).toBe(lang === 'es' ? 'Resumen de ventas' : 'Sales summary')
   })

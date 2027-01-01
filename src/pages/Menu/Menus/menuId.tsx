@@ -10,8 +10,11 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
+import { loSuyo } from '@/lib/soloLoQueCambio'
 import { cn } from '@/lib/utils'
 import { deleteMenu, getMenu, getMenuCategories, updateMenu } from '@/services/menu.service'
 import { MenuType } from '@/types'
@@ -25,6 +28,7 @@ import React from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { motivoParaAviso } from '@/utils/apiError'
 
 // ----------------------------
 // Helpers y datos iniciales
@@ -83,15 +87,43 @@ function timeToPercentage(time: string) {
   return (parseTimeToMinutes(time) / 1440) * 100
 }
 
+/** Lo del formulario, como viaja al SERVIDOR. «Activo» no va: su interruptor se guarda solo. */
+const cuerpoDe = (v: any) => ({
+  name: v.name,
+  type: v.type,
+  appliesToDevices: v.appliesToDevices,
+  appliesToOnline: v.appliesToOnline,
+  availableFrom: v.isAllDay ? null : v.startTime,
+  availableUntil: v.isAllDay ? null : v.endTime,
+  availableDays: v.days.filter((day: DayItem) => day.selected).map((day: DayItem) => day.value),
+  startDate: v.startDate ? v.startDate.toISOString() : null,
+  endDate: v.endDate ? v.endDate.toISOString() : null,
+  categoryIds: v.categories.map((category: any) => category.value), // el SERVIDOR espera `categoryIds`, no `categories`
+})
+/** Sólo valen en grupo: una hora con la otra de alguien más quedaría al revés, y un menú de temporada sin sus fechas. */
+const JUNTOS = [
+  ['availableFrom', 'availableUntil'],
+  ['type', 'startDate', 'endDate'],
+]
+
 // ----------------------------
 // Componente para editar el menú
 // ----------------------------
+// Cada menú abre su ficha desde cero: lo escrito sin guardar en uno no se va al siguiente.
 export default function MenuId() {
+  const { menuId } = useParams()
+  return <FichaDelMenu key={menuId} />
+}
+
+function FichaDelMenu() {
   const { t, i18n } = useTranslation('menu')
   const localeCode = i18n.language || 'en'
   const dateLocale = i18n.language?.startsWith('es') ? es : enUS
   const { menuId } = useParams()
   const { venueId } = useCurrentVenue()
+  // Sin permiso se ve apagado, como en Productos (hz:e8fc64b1:D12). Sin saber su puesto (no ha llegado o falló) no: decide el SERVIDOR.
+  const { can, role } = useAccess()
+  const soloVer = !!role && !can('menu:update')
 
   const location = useLocation()
   const { toast } = useToast()
@@ -142,6 +174,11 @@ export default function MenuId() {
   // Actualizamos el formulario cuando ya llegan los datos del menú
   React.useEffect(() => {
     if (menuData) {
+      // Con algo escrito sin guardar, volver a leer el menú no lo borra. «Guardar» compara con lo que se enseñó (hz:8095744c:D15).
+      if (form.formState.isDirty) {
+        form.setValue('isActive', menuData.active)
+        return
+      }
       const availableDays = menuData.availableDays || []
       const isAllDayValue = !menuData.availableFrom && !menuData.availableUntil
       const defaultStartTime = menuData.availableFrom || '09:00'
@@ -178,6 +215,9 @@ export default function MenuId() {
     }
   }, [menuData, form])
 
+  // Lo que se mandó y no se supo si entró: sigue viajando aunque se regrese a como estaba.
+  const enDuda = React.useRef(new Set<string>())
+
   // Mutation para actualizar el menú
   const updateMenuMutation = useMutation({
     mutationFn: async (formValues: any) => {
@@ -191,7 +231,8 @@ export default function MenuId() {
       })
       navigate(from)
     },
-    onError: (error: any) => {
+    onError: (error: any, enviado) => {
+      if (esRespuestaDudosa(error)) Object.keys(enviado).forEach(campo => enDuda.current.add(campo))
       toast({
         title: t('menuId.toast.errorSaving'),
         description: error.response?.data?.message || error.message || t('menuId.toast.errorSavingDesc'),
@@ -218,7 +259,7 @@ export default function MenuId() {
       form.setValue('isActive', !form.getValues('isActive'))
       toast({
         title: t('menuId.toast.errorStatus'),
-        description: error.message || t('menuId.toast.errorStatusDesc'),
+        description: motivoParaAviso(error, t('menuId.toast.errorStatusDesc')),
         variant: 'destructive',
       })
     },
@@ -255,7 +296,11 @@ export default function MenuId() {
   if (menuData === undefined) {
     return (
       <div className="p-4">
-        {detalleNoCargo(menuQuery) ? <AvisoDeCarga query={menuQuery} hayDatos={false} /> : <p className="text-sm text-muted-foreground">{t('menuId.notFound')}</p>}
+        {detalleNoCargo(menuQuery) ? (
+          <AvisoDeCarga query={menuQuery} hayDatos={false} />
+        ) : (
+          <p className="text-sm text-muted-foreground">{t('menuId.notFound')}</p>
+        )}
       </div>
     )
   }
@@ -287,7 +332,7 @@ export default function MenuId() {
   }
 
   function handleAllDayChange(e: React.ChangeEvent<HTMLInputElement>) {
-    form.setValue('isAllDay', e.target.checked)
+    form.setValue('isAllDay', e.target.checked, { shouldDirty: true })
     if (e.target.checked) {
       form.clearErrors(['startTime', 'endTime'])
     }
@@ -295,8 +340,7 @@ export default function MenuId() {
 
   function onSubmit(formValues: any) {
     form.clearErrors()
-    const { name, categories, days, startTime, endTime, isAllDay, isActive, startDate, endDate, type, appliesToDevices, appliesToOnline } =
-      formValues
+    const { name, days, startTime, endTime, isAllDay, startDate, endDate, type } = formValues
 
     if (!name.trim()) {
       form.setError('name', { type: 'manual', message: t('menuId.validation.nameRequired') })
@@ -340,27 +384,7 @@ export default function MenuId() {
       return
     }
 
-    const selectedDays = days.filter((day: DayItem) => day.selected)
-    const availableDaysPayload = selectedDays.map((day: DayItem) => day.value)
-
-    // Extract just the category IDs from the MultipleSelector value format
-    const categoryIds = categories.map((category: any) => category.value)
-
-    const payload = {
-      name,
-      type,
-      active: isActive,
-      appliesToDevices,
-      appliesToOnline,
-      availableFrom: isAllDay ? null : startTime,
-      availableUntil: isAllDay ? null : endTime,
-      availableDays: availableDaysPayload,
-      startDate: startDate ? startDate.toISOString() : null,
-      endDate: endDate ? endDate.toISOString() : null,
-      categoryIds: categoryIds, // Backend expects categoryIds, not categories
-    }
-
-    updateMenuMutation.mutate(payload)
+    updateMenuMutation.mutate(loSuyo(cuerpoDe(form.formState.defaultValues), cuerpoDe(formValues), enDuda.current, JUNTOS))
   }
 
   // Cálculo para la barra de horas
@@ -372,7 +396,7 @@ export default function MenuId() {
 
   return (
     <div>
-      <div className="sticky z-10 flex flex-row justify-between w-full px-4 py-3 mb-4 bg-background border-b-2 top-14">
+      <div className="sticky z-10 flex flex-wrap justify-between gap-2 w-full px-4 py-3 mb-4 bg-background border-b-2 top-14">
         <div className="space-x-4 flex-row-center">
           <Link to={from}>
             <ArrowLeft />
@@ -380,425 +404,437 @@ export default function MenuId() {
           <span>{form.watch('name')}</span>
         </div>
         <div className="space-x-3 flex-row-center">
-          <AlertDialogWrapper
-            triggerTitle={
-              <span className="flex items-center">
-                <Trash2 className="mr-2 h-4 w-4" />
-                {t('menuId.dialogs.deleteButton')}
-              </span>
-            }
-            triggerVariant="outline"
-            title={t('menuId.dialogs.deleteTitle')}
-            message={
-              menuData?.appliesToDevices
-                ? t('menuId.dialogs.deleteMessageAparatos', { name: menuData.name })
-                : t('menuId.dialogs.deleteMessageNombre', { name: menuData?.name ?? '' })
-            }
-            rightButtonLabel={t('menuId.dialogs.deleteButton')}
-            rightButtonVariant="destructive"
-            onRightButtonClick={() => deleteMenuMutation.mutate()}
-          />
-          <Button
-            disabled={!form.formState.isDirty || updateMenuMutation.isPending}
-            onClick={form.handleSubmit(onSubmit)}
-            variant="default"
-          >
-            {updateMenuMutation.isPending ? t('menuId.buttons.saving') : t('menuId.buttons.save')}
-          </Button>
+          {(!role || can('menu:delete')) && (
+            <AlertDialogWrapper
+              triggerTitle={
+                <span className="flex items-center">
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  {t('menuId.dialogs.deleteButton')}
+                </span>
+              }
+              triggerVariant="outline"
+              title={t('menuId.dialogs.deleteTitle')}
+              message={
+                menuData?.appliesToDevices
+                  ? t('menuId.dialogs.deleteMessageAparatos', { name: menuData.name })
+                  : t('menuId.dialogs.deleteMessageNombre', { name: menuData?.name ?? '' })
+              }
+              rightButtonLabel={t('menuId.dialogs.deleteButton')}
+              rightButtonVariant="destructive"
+              onRightButtonClick={() => deleteMenuMutation.mutate()}
+            />
+          )}
+          {!soloVer && (
+            <Button
+              disabled={updateMenuMutation.isPending || (!form.formState.isDirty && !updateMenuMutation.isError)}
+              onClick={form.handleSubmit(onSubmit)}
+              variant="default"
+            >
+              {updateMenuMutation.isPending ? t('menuId.buttons.saving') : t('menuId.buttons.save')}
+            </Button>
+          )}
         </div>
       </div>
 
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="p-4 space-y-6">
           <AvisoDeCarga query={menuQuery} hayDatos />
-          <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-6">
-            <CardShadcn className="border-border/60">
-              <CardContentShadcn className="space-y-6 pt-6">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-semibold">{t('menuId.fields.menuActive')}</span>
-                  <Switch checked={isActive} onCheckedChange={handleToggle} disabled={toggleActiveMutation.isPending} />
-                </div>
-                <p className="text-xs text-muted-foreground mb-4">
-                  {isActive ? t('menuId.fields.menuActiveDesc') : t('menuId.fields.menuInactiveDesc')}
-                </p>
-
-                <FormField
-                  control={form.control}
-                  name="name"
-                  rules={{
-                    required: { value: true, message: t('menuId.validation.nameRequired') },
-                  }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('menuId.fields.menuName')}</FormLabel>
-                      <FormControl>
-                        <Input placeholder={t('menuId.fields.menuNamePlaceholder')} {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="type"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('menuId.fields.menuType')}</FormLabel>
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder={t('menuId.fields.selectType')} />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="REGULAR">{t('menuId.types.regular')}</SelectItem>
-                          <SelectItem value="BREAKFAST">{t('menuId.types.breakfast')}</SelectItem>
-                          <SelectItem value="LUNCH">{t('menuId.types.lunch')}</SelectItem>
-                          <SelectItem value="DINNER">{t('menuId.types.dinner')}</SelectItem>
-                          <SelectItem value="SEASONAL">{t('menuId.types.seasonal')}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {menuType === 'SEASONAL' && (
-                  <div className="p-4 border border-blue-200 rounded-lg bg-blue-50 dark:bg-blue-950/50 dark:border-blue-800">
-                    <h3 className="font-medium mb-3 text-blue-900 dark:text-blue-200 text-sm">{t('menuId.seasonal.title')}</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <FormField
-                        control={form.control}
-                        name="startDate"
-                        render={({ field }) => (
-                          <FormItem className="flex flex-col">
-                            <FormLabel className="text-xs">{t('menuId.seasonal.startDate')}</FormLabel>
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <FormControl>
-                                  <Button
-                                    variant="outline"
-                                    className={cn('w-full pl-3 text-left font-normal text-sm', !field.value && 'text-muted-foreground')}
-                                  >
-                                    {field.value ? (
-                                      format(field.value, 'PPP', { locale: dateLocale })
-                                    ) : (
-                                      <span>{t('menuId.seasonal.selectDate')}</span>
-                                    )}
-                                    <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                                  </Button>
-                                </FormControl>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-auto p-0" align="start">
-                                <Calendar
-                                  mode="single"
-                                  selected={field.value}
-                                  onSelect={field.onChange}
-                                  locale={dateLocale}
-                                  disabled={date => {
-                                    const today = new Date()
-                                    today.setHours(0, 0, 0, 0)
-                                    return date < today
-                                  }}
-                                  initialFocus
-                                />
-                              </PopoverContent>
-                            </Popover>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={form.control}
-                        name="endDate"
-                        render={({ field }) => (
-                          <FormItem className="flex flex-col">
-                            <FormLabel className="text-xs">{t('menuId.seasonal.endDate')}</FormLabel>
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <FormControl>
-                                  <Button
-                                    variant="outline"
-                                    className={cn('w-full pl-3 text-left font-normal text-sm', !field.value && 'text-muted-foreground')}
-                                  >
-                                    {field.value ? (
-                                      format(field.value, 'PPP', { locale: dateLocale })
-                                    ) : (
-                                      <span>{t('menuId.seasonal.selectDate')}</span>
-                                    )}
-                                    <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                                  </Button>
-                                </FormControl>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-auto p-0" align="start">
-                                <Calendar
-                                  mode="single"
-                                  selected={field.value}
-                                  onSelect={field.onChange}
-                                  locale={dateLocale}
-                                  disabled={date => {
-                                    const today = new Date()
-                                    today.setHours(0, 0, 0, 0)
-                                    const startDateValue = form.getValues('startDate')
-                                    return date < today || (startDateValue && date <= startDateValue)
-                                  }}
-                                  initialFocus
-                                />
-                              </PopoverContent>
-                            </Popover>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
+          {soloVer && (
+            <p role="note" className="rounded-xl border border-input bg-muted p-4 text-sm">
+              {t('soloVer')}
+            </p>
+          )}
+          <fieldset disabled={soloVer} className="min-w-0 space-y-6 [&:disabled_button]:pointer-events-none">
+            <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-6">
+              <CardShadcn className="border-border/60">
+                <CardContentShadcn className="space-y-6 pt-6">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-semibold">{t('menuId.fields.menuActive')}</span>
+                    <Switch checked={isActive} onCheckedChange={handleToggle} disabled={toggleActiveMutation.isPending} />
                   </div>
-                )}
+                  <p className="text-xs text-muted-foreground mb-4">
+                    {isActive ? t('menuId.fields.menuActiveDesc') : t('menuId.fields.menuInactiveDesc')}
+                  </p>
 
-                <div className="space-y-4">
-                  <div>
-                    <FormLabel>{t('menuId.fields.availableDays')}</FormLabel>
-                    <div className="flex w-full mb-2 gap-2 flex-wrap mt-2">
-                      {DAY_ORDER.map(dayCode => {
-                        const isSelected = days.find(d => d.value === dayCode)?.selected
-                        return (
-                          <button
-                            type="button"
-                            key={dayCode}
-                            onClick={() => toggleDay(dayCode)}
-                            className={cn(
-                              'px-3 py-1 cursor-pointer transition-colors rounded-full border text-xs',
-                              isSelected
-                                ? 'bg-primary text-primary-foreground border-primary'
-                                : 'bg-background text-foreground border-input hover:bg-muted',
-                            )}
-                          >
-                            {getDayLabel(t, dayCode)}
-                          </button>
-                        )
-                      })}
-                    </div>
-                    {form.formState.errors.days && (
-                      <p className="text-xs text-destructive mt-1">{form.formState.errors.days.message?.toString()}</p>
-                    )}
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="relative w-full h-8 overflow-hidden bg-muted rounded-lg">
-                      {!isAllDay && (
-                        <div
-                          className="absolute top-0 bottom-0 bg-primary/20"
-                          style={{ left: `${barLeft}%`, width: `${barRight - barLeft}%` }}
-                        />
-                      )}
-                      {isAllDay && <div className="absolute top-0 bottom-0 w-full bg-primary/20" />}
-                      <div className="absolute inset-0 flex justify-between px-2 items-center pointer-events-none">
-                        {[0, 6, 12, 18, 24].map(h => (
-                          <span key={h} className="text-[10px] text-muted-foreground font-medium">
-                            {h.toString().padStart(2, '0')}:00
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                      <FormField
-                        control={form.control}
-                        name="startTime"
-                        render={({ field }) => (
-                          <FormItem className="flex-1 w-full">
-                            <FormLabel className="text-xs">{t('menuId.fields.startTime')}</FormLabel>
-                            <Select
-                              disabled={isAllDay}
-                              value={field.value}
-                              onValueChange={value => {
-                                field.onChange(value)
-                                if (form.formState.errors.startTime) form.clearErrors('startTime')
-                              }}
-                            >
-                              <FormControl>
-                                <SelectTrigger className="text-sm">
-                                  <SelectValue placeholder={t('menuId.fields.selectTime')} />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                <SelectGroup>
-                                  <SelectLabel>{t('menuId.fields.selectTime')}</SelectLabel>
-                                  {hourOptions.map(time => (
-                                    <SelectItem key={time} value={time}>
-                                      {formatTimeOption(time, localeCode)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectGroup>
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={form.control}
-                        name="endTime"
-                        render={({ field }) => (
-                          <FormItem className="flex-1 w-full">
-                            <FormLabel className="text-xs">{t('menuId.fields.endTime')}</FormLabel>
-                            <Select
-                              disabled={isAllDay}
-                              value={field.value}
-                              onValueChange={value => {
-                                field.onChange(value)
-                                if (form.formState.errors.endTime) form.clearErrors('endTime')
-                              }}
-                            >
-                              <FormControl>
-                                <SelectTrigger className="text-sm">
-                                  <SelectValue placeholder={t('menuId.fields.selectTime')} />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                <SelectGroup>
-                                  <SelectLabel>{t('menuId.fields.selectTime')}</SelectLabel>
-                                  {hourOptions.map(time => (
-                                    <SelectItem key={time} value={time}>
-                                      {formatTimeOption(time, localeCode)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectGroup>
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-
-                    <div className="flex items-center space-x-2 p-2 rounded-md hover:bg-muted/50 transition-colors">
-                      <input id="allDay" type="checkbox" className="w-4 h-4" checked={isAllDay} onChange={handleAllDayChange} />
-                      <label htmlFor="allDay" className="text-sm font-medium cursor-pointer">
-                        {t('menuId.fields.allDay')}
-                      </label>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t">
-                  <DondeSeUsaField
-                    value={{ appliesToDevices, appliesToOnline }}
-                    onChange={v => {
-                      form.setValue('appliesToDevices', v.appliesToDevices, { shouldDirty: true })
-                      form.setValue('appliesToOnline', v.appliesToOnline, { shouldDirty: true })
-                    }}
-                    // Sólo si lo guardado tenía la tienda en línea: si ya era sólo de aparatos, no hay horario que perder.
-                    tiendaUsabaHorario={!isAllDay && menuData?.appliesToOnline !== false}
-                  />
-                </div>
-
-                <div className="space-y-4 pt-4 border-t">
-                  <h2 className="text-sm font-semibold">{t('menuId.fields.categories')}</h2>
                   <FormField
                     control={form.control}
-                    name="categories"
+                    name="name"
+                    rules={{
+                      required: { value: true, message: t('menuId.validation.nameRequired') },
+                    }}
                     render={({ field }) => (
                       <FormItem>
+                        <FormLabel>{t('menuId.fields.menuName')}</FormLabel>
                         <FormControl>
-                          <MultiSelectCombobox
-                            options={(categories ?? []).map((category: any) => ({
-                              label: category.name,
-                              value: category.id,
-                              disabled: false,
-                            }))}
-                            selected={(field.value || []).map((c: any) => ({ label: c.label, value: c.value }))}
-                            onChange={value => field.onChange(value)}
-                            placeholder={t('menuId.fields.selectCategories')}
-                            emptyText={t('menuId.fields.noCategoriesFound')}
-                          />
+                          <Input placeholder={t('menuId.fields.menuNamePlaceholder')} {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
-                </div>
-              </CardContentShadcn>
-            </CardShadcn>
 
-            <ExampleCard title={t('modifiers.createGroup.examples.previewTitle')}>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold">{form.watch('name') || t('createMenu.title')}</p>
-                  <span
-                    className={cn(
-                      'text-[10px] px-2 py-0.5 rounded-full font-medium',
-                      isActive ? 'bg-green-500/10 text-green-600' : 'bg-muted text-muted-foreground',
+                  <FormField
+                    control={form.control}
+                    name="type"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('menuId.fields.menuType')}</FormLabel>
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder={t('menuId.fields.selectType')} />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="REGULAR">{t('menuId.types.regular')}</SelectItem>
+                            <SelectItem value="BREAKFAST">{t('menuId.types.breakfast')}</SelectItem>
+                            <SelectItem value="LUNCH">{t('menuId.types.lunch')}</SelectItem>
+                            <SelectItem value="DINNER">{t('menuId.types.dinner')}</SelectItem>
+                            <SelectItem value="SEASONAL">{t('menuId.types.seasonal')}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
                     )}
-                  >
-                    {isActive ? t('forms.labels.active') : t('forms.labels.inactive')}
-                  </span>
-                </div>
+                  />
 
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <div className="p-1 rounded bg-primary/10">
-                      <CalendarIcon className="w-3 h-3 text-primary" />
+                  {menuType === 'SEASONAL' && (
+                    <div className="p-4 border border-blue-200 rounded-lg bg-blue-50 dark:bg-blue-950/50 dark:border-blue-800">
+                      <h3 className="font-medium mb-3 text-blue-900 dark:text-blue-200 text-sm">{t('menuId.seasonal.title')}</h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <FormField
+                          control={form.control}
+                          name="startDate"
+                          render={({ field }) => (
+                            <FormItem className="flex flex-col">
+                              <FormLabel className="text-xs">{t('menuId.seasonal.startDate')}</FormLabel>
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <FormControl>
+                                    <Button
+                                      variant="outline"
+                                      className={cn('w-full pl-3 text-left font-normal text-sm', !field.value && 'text-muted-foreground')}
+                                    >
+                                      {field.value ? (
+                                        format(field.value, 'PPP', { locale: dateLocale })
+                                      ) : (
+                                        <span>{t('menuId.seasonal.selectDate')}</span>
+                                      )}
+                                      <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                                    </Button>
+                                  </FormControl>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0" align="start">
+                                  <Calendar
+                                    mode="single"
+                                    selected={field.value}
+                                    onSelect={field.onChange}
+                                    locale={dateLocale}
+                                    disabled={date => {
+                                      const today = new Date()
+                                      today.setHours(0, 0, 0, 0)
+                                      return date < today
+                                    }}
+                                    initialFocus
+                                  />
+                                </PopoverContent>
+                              </Popover>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+
+                        <FormField
+                          control={form.control}
+                          name="endDate"
+                          render={({ field }) => (
+                            <FormItem className="flex flex-col">
+                              <FormLabel className="text-xs">{t('menuId.seasonal.endDate')}</FormLabel>
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <FormControl>
+                                    <Button
+                                      variant="outline"
+                                      className={cn('w-full pl-3 text-left font-normal text-sm', !field.value && 'text-muted-foreground')}
+                                    >
+                                      {field.value ? (
+                                        format(field.value, 'PPP', { locale: dateLocale })
+                                      ) : (
+                                        <span>{t('menuId.seasonal.selectDate')}</span>
+                                      )}
+                                      <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                                    </Button>
+                                  </FormControl>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-0" align="start">
+                                  <Calendar
+                                    mode="single"
+                                    selected={field.value}
+                                    onSelect={field.onChange}
+                                    locale={dateLocale}
+                                    disabled={date => {
+                                      const today = new Date()
+                                      today.setHours(0, 0, 0, 0)
+                                      const startDateValue = form.getValues('startDate')
+                                      return date < today || (startDateValue && date <= startDateValue)
+                                    }}
+                                    initialFocus
+                                  />
+                                </PopoverContent>
+                              </Popover>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
                     </div>
-                    <p className="text-xs font-medium">{t('categoryDetail.sections.availability')}</p>
+                  )}
+
+                  <div className="space-y-4">
+                    <div>
+                      <FormLabel>{t('menuId.fields.availableDays')}</FormLabel>
+                      <div className="flex w-full mb-2 gap-2 flex-wrap mt-2">
+                        {DAY_ORDER.map(dayCode => {
+                          const isSelected = days.find(d => d.value === dayCode)?.selected
+                          return (
+                            <button
+                              type="button"
+                              key={dayCode}
+                              onClick={() => toggleDay(dayCode)}
+                              className={cn(
+                                'px-3 py-1 cursor-pointer transition-colors rounded-full border text-xs',
+                                isSelected
+                                  ? 'bg-primary text-primary-foreground border-primary'
+                                  : 'bg-background text-foreground border-input hover:bg-muted',
+                              )}
+                            >
+                              {getDayLabel(t, dayCode)}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      {form.formState.errors.days && (
+                        <p className="text-xs text-destructive mt-1">{form.formState.errors.days.message?.toString()}</p>
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      <div className="relative w-full h-8 overflow-hidden bg-muted rounded-lg">
+                        {!isAllDay && (
+                          <div
+                            className="absolute top-0 bottom-0 bg-primary/20"
+                            style={{ left: `${barLeft}%`, width: `${barRight - barLeft}%` }}
+                          />
+                        )}
+                        {isAllDay && <div className="absolute top-0 bottom-0 w-full bg-primary/20" />}
+                        <div className="absolute inset-0 flex justify-between px-2 items-center pointer-events-none">
+                          {[0, 6, 12, 18, 24].map(h => (
+                            <span key={h} className="text-[10px] text-muted-foreground font-medium">
+                              {h.toString().padStart(2, '0')}:00
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                        <FormField
+                          control={form.control}
+                          name="startTime"
+                          render={({ field }) => (
+                            <FormItem className="flex-1 w-full">
+                              <FormLabel className="text-xs">{t('menuId.fields.startTime')}</FormLabel>
+                              <Select
+                                disabled={isAllDay}
+                                value={field.value}
+                                onValueChange={value => {
+                                  field.onChange(value)
+                                  if (form.formState.errors.startTime) form.clearErrors('startTime')
+                                }}
+                              >
+                                <FormControl>
+                                  <SelectTrigger className="text-sm">
+                                    <SelectValue placeholder={t('menuId.fields.selectTime')} />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectGroup>
+                                    <SelectLabel>{t('menuId.fields.selectTime')}</SelectLabel>
+                                    {hourOptions.map(time => (
+                                      <SelectItem key={time} value={time}>
+                                        {formatTimeOption(time, localeCode)}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectGroup>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+
+                        <FormField
+                          control={form.control}
+                          name="endTime"
+                          render={({ field }) => (
+                            <FormItem className="flex-1 w-full">
+                              <FormLabel className="text-xs">{t('menuId.fields.endTime')}</FormLabel>
+                              <Select
+                                disabled={isAllDay}
+                                value={field.value}
+                                onValueChange={value => {
+                                  field.onChange(value)
+                                  if (form.formState.errors.endTime) form.clearErrors('endTime')
+                                }}
+                              >
+                                <FormControl>
+                                  <SelectTrigger className="text-sm">
+                                    <SelectValue placeholder={t('menuId.fields.selectTime')} />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectGroup>
+                                    <SelectLabel>{t('menuId.fields.selectTime')}</SelectLabel>
+                                    {hourOptions.map(time => (
+                                      <SelectItem key={time} value={time}>
+                                        {formatTimeOption(time, localeCode)}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectGroup>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+
+                      <div className="flex items-center space-x-2 p-2 rounded-md hover:bg-muted/50 transition-colors">
+                        <input id="allDay" type="checkbox" className="w-4 h-4" checked={isAllDay} onChange={handleAllDayChange} />
+                        <label htmlFor="allDay" className="text-sm font-medium cursor-pointer">
+                          {t('menuId.fields.allDay')}
+                        </label>
+                      </div>
+                    </div>
                   </div>
 
-                  {isAllDay ? (
-                    <p className="text-xs text-muted-foreground italic px-6">{t('menuId.fields.allDay')}</p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground px-6">
-                      {formatTimeOption(startTime, localeCode)} - {formatTimeOption(endTime, localeCode)}
-                    </p>
-                  )}
-
-                  {days.some(d => d.selected) && (
-                    <div className="flex flex-wrap gap-1 px-6">
-                      {days
-                        .filter(d => d.selected)
-                        .map(day => (
-                          <span
-                            key={day.value}
-                            className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/50"
-                          >
-                            {getDayLabel(t, day.value)}
-                          </span>
-                        ))}
-                    </div>
-                  )}
-
-                  {menuType === 'SEASONAL' && startDate && endDate && (
-                    <div className="px-6 pt-2">
-                      <p className="text-[10px] text-primary font-medium">
-                        {format(startDate, 'PP', { locale: dateLocale })} - {format(endDate, 'PP', { locale: dateLocale })}
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-2 pt-4 border-t border-dashed">
-                  <div className="flex items-center gap-2">
-                    <div className="p-1 rounded bg-primary/10">
-                      <Trash2 className="w-3 h-3 text-primary rotate-45" /> {/* Using Trash2 as placeholder categories icon */}
-                    </div>
-                    <p className="text-xs font-medium">{t('menuId.fields.categories')}</p>
+                  <div className="pt-4 border-t">
+                    <DondeSeUsaField
+                      value={{ appliesToDevices, appliesToOnline }}
+                      onChange={v => {
+                        form.setValue('appliesToDevices', v.appliesToDevices, { shouldDirty: true })
+                        form.setValue('appliesToOnline', v.appliesToOnline, { shouldDirty: true })
+                      }}
+                      // Sólo si lo guardado tenía la tienda en línea: si ya era sólo de aparatos, no hay horario que perder.
+                      tiendaUsabaHorario={!isAllDay && menuData?.appliesToOnline !== false}
+                    />
                   </div>
-                  <div className="flex flex-wrap gap-1 px-6">
-                    {form.watch('categories').length > 0 ? (
-                      form.watch('categories').map((cat: any) => (
-                        <span key={cat.value} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                          {cat.label}
-                        </span>
-                      ))
+
+                  <div className="space-y-4 pt-4 border-t">
+                    <h2 className="text-sm font-semibold">{t('menuId.fields.categories')}</h2>
+                    <FormField
+                      control={form.control}
+                      name="categories"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormControl>
+                            <MultiSelectCombobox
+                              disabled={soloVer}
+                              options={(categories ?? []).map((category: any) => ({
+                                label: category.name,
+                                value: category.id,
+                                disabled: false,
+                              }))}
+                              selected={(field.value || []).map((c: any) => ({ label: c.label, value: c.value }))}
+                              onChange={value => field.onChange(value)}
+                              placeholder={t('menuId.fields.selectCategories')}
+                              emptyText={t('menuId.fields.noCategoriesFound')}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                </CardContentShadcn>
+              </CardShadcn>
+
+              <ExampleCard title={t('modifiers.createGroup.examples.previewTitle')}>
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold">{form.watch('name') || t('createMenu.title')}</p>
+                    <span
+                      className={cn(
+                        'text-[10px] px-2 py-0.5 rounded-full font-medium',
+                        isActive ? 'bg-green-500/10 text-green-600' : 'bg-muted text-muted-foreground',
+                      )}
+                    >
+                      {isActive ? t('forms.labels.active') : t('forms.labels.inactive')}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1 rounded bg-primary/10">
+                        <CalendarIcon className="w-3 h-3 text-primary" />
+                      </div>
+                      <p className="text-xs font-medium">{t('categoryDetail.sections.availability')}</p>
+                    </div>
+
+                    {isAllDay ? (
+                      <p className="text-xs text-muted-foreground italic px-6">{t('menuId.fields.allDay')}</p>
                     ) : (
-                      <p className="text-xs text-muted-foreground italic">{t('menuId.fields.noCategoriesFound')}</p>
+                      <p className="text-xs text-muted-foreground px-6">
+                        {formatTimeOption(startTime, localeCode)} - {formatTimeOption(endTime, localeCode)}
+                      </p>
+                    )}
+
+                    {days.some(d => d.selected) && (
+                      <div className="flex flex-wrap gap-1 px-6">
+                        {days
+                          .filter(d => d.selected)
+                          .map(day => (
+                            <span
+                              key={day.value}
+                              className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/50"
+                            >
+                              {getDayLabel(t, day.value)}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+
+                    {menuType === 'SEASONAL' && startDate && endDate && (
+                      <div className="px-6 pt-2">
+                        <p className="text-[10px] text-primary font-medium">
+                          {format(startDate, 'PP', { locale: dateLocale })} - {format(endDate, 'PP', { locale: dateLocale })}
+                        </p>
+                      </div>
                     )}
                   </div>
+
+                  <div className="space-y-2 pt-4 border-t border-dashed">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1 rounded bg-primary/10">
+                        <Trash2 className="w-3 h-3 text-primary rotate-45" /> {/* Using Trash2 as placeholder categories icon */}
+                      </div>
+                      <p className="text-xs font-medium">{t('menuId.fields.categories')}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1 px-6">
+                      {form.watch('categories').length > 0 ? (
+                        form.watch('categories').map((cat: any) => (
+                          <span key={cat.value} className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                            {cat.label}
+                          </span>
+                        ))
+                      ) : (
+                        <p className="text-xs text-muted-foreground italic">{t('menuId.fields.noCategoriesFound')}</p>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </ExampleCard>
-          </div>
+              </ExampleCard>
+            </div>
+          </fieldset>
         </form>
       </Form>
     </div>

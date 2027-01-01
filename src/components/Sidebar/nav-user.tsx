@@ -24,21 +24,27 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar'
 import { useAuth } from '@/context/AuthContext'
+import { useDefaultVenue } from '@/hooks/useDefaultVenue'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 export function NavUser({
   user,
+  outsideVenue = false,
 }: {
   user: {
     name: string
     email: string
     image: string
   }
+  /** Fuera de una sucursal, sus páginas se abren en la de `useDefaultVenue`. */
+  outsideVenue?: boolean
 }) {
   const { isMobile } = useSidebar()
-  const { logout } = useAuth()
+  const { logout, getVenueBasePath } = useAuth()
+  const venue = useDefaultVenue()
+  const base = outsideVenue && venue ? `${getVenueBasePath(venue)}/` : ''
   const { t } = useTranslation()
   // Cerrar en TODOS los aparatos es irreversible desde aquí (hay que volver a
   // entrar con contraseña en cada uno), así que pasa por confirmación.
@@ -96,13 +102,13 @@ export function NavUser({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem asChild className="cursor-pointer">
-                <Link to="settings/profile" data-tour="user-menu-settings">
+                <Link to={`${base}settings/profile`} data-tour="user-menu-settings">
                   <Settings />
                   {t('common:userMenu.settings')}
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild className="cursor-pointer">
-                <Link to="notifications">
+                <Link to={`${base}notifications`}>
                   <Bell />
                   {t('common:userMenu.notifications')}
                 </Link>

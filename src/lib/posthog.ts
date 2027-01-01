@@ -17,6 +17,7 @@
 //   VITE_POSTHOG_HOST=https://us.i.posthog.com   (optional, defaults to US)
 import posthog from 'posthog-js'
 import type { User } from '@/types'
+import { limpiarEventoDePostHog, limpiarPrimeraPagina } from './posthogPrivacy'
 import { isPrivateDocumentPage } from './privateDocumentPage'
 
 const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined
@@ -30,7 +31,12 @@ export function initPostHog(): void {
     posthog.init(KEY, {
       api_host: HOST,
       person_profiles: 'identified_only',
-      before_send: event => (isPrivateDocumentPage() ? null : event),
+      before_send: event => {
+        limpiarPrimeraPagina(posthog)
+        if (!event || isPrivateDocumentPage()) return null
+        limpiarEventoDePostHog(event)
+        return event
+      },
       capture_pageview: true,
       capture_pageleave: true,
       autocapture: true,
@@ -44,7 +50,13 @@ export function initPostHog(): void {
       session_recording: { maskAllInputs: true },
       // Errores de la página que le salen al cliente (Error tracking de PostHog). Antes no veíamos ninguno (27-oct).
       capture_exceptions: true,
+      // Se prenden desde la página de PostHog y mandan direcciones completas que `before_send` no limpia. Aquí quedan apagadas.
+      capture_heatmaps: false,
+      capture_performance: { web_vitals: false },
+      logs: { beforeSend: () => null },
     })
+    // Una pestaña que abre en segundo plano pide funciones antes de su primer evento.
+    limpiarPrimeraPagina(posthog)
     initialized = true
     window.addEventListener('avoqado:private-documents', () => {
       try {

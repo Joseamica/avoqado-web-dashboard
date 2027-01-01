@@ -41,6 +41,8 @@ import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo } from '@/lib/falloDeCarga'
+import { useConVieja } from '@/lib/lecturaVieja'
+import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { StaffRole } from '@/types'
@@ -50,6 +52,7 @@ import { canViewSuperadminInfo, getRoleBadgeColor } from '@/utils/role-permissio
 import { puedeTocarAMiembro } from '@/lib/permissions/roleHierarchy'
 import { useTranslation } from 'react-i18next'
 import { getIntlLocale } from '@/utils/i18n-locale'
+import { hoyParaArchivo } from '@/lib/diasDeNegocio'
 import { useVenueDateTime } from '@/utils/datetime'
 import { PermissionGate } from '@/components/PermissionGate'
 import { useAccess } from '@/hooks/use-access'
@@ -93,7 +96,7 @@ export default function TeamId() {
   const { t: tCommon } = useTranslation()
   const { t: tRh } = useTranslation('rh')
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
-  const { formatDate } = useVenueDateTime()
+  const { formatDate, venueTimezone } = useVenueDateTime()
   const { getDisplayName: getCustomRoleDisplayName } = useRoleConfig()
 
   const [activeTab, setActiveTab] = useState<TabValue>(() => tabDelHash(location.hash))
@@ -109,11 +112,16 @@ export default function TeamId() {
   const isSuperadmin = staffInfo?.role === StaffRole.SUPERADMIN
   const locale = getIntlLocale(i18n.language)
 
-  const memberQuery = useQuery({
-    queryKey: ['team-member', venueId, memberId],
-    queryFn: () => teamService.getTeamMember(venueId, memberId!),
-    enabled: !!memberId,
-  })
+  const memberKey = ['team-member', venueId, memberId]
+  const memberQuery = useConVieja(
+    useQuery({
+      queryKey: memberKey,
+      queryFn: leerConPlazoTotal(c => teamService.getTeamMember(venueId, memberId!, c)),
+      enabled: !!memberId,
+      retry: false, // los reintentos y el tope de 30 s son de `leerConPlazoTotal`
+    }),
+    memberKey,
+  )
   const { data: memberDetails, isLoading } = memberQuery
 
   // Deactivation impact: only fetched while the remove dialog is open — it's a
@@ -251,10 +259,10 @@ export default function TeamId() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `reporte-${m.firstName}-${m.lastName}-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `reporte-${m.firstName}-${m.lastName}-${hoyParaArchivo(venueTimezone)}.csv`
     a.click()
     URL.revokeObjectURL(url)
-  }, [memberDetails, locale, formatDate, getCustomRoleDisplayName])
+  }, [memberDetails, locale, formatDate, venueTimezone, getCustomRoleDisplayName])
 
   const handleGoBack = () => navigate(-1)
   const handleEditSuccess = () => {
@@ -735,6 +743,7 @@ export default function TeamId() {
             <PuestoYPagoTab
               staffId={memberDetails.staffId}
               vigentes={memberDetails.currentAssignments ?? []}
+              lectura={memberQuery}
               sede={memberDetails.venue.name}
               rolActual={memberDetails.role}
               onCambiarRol={canEdit && can('teams:update') ? () => setShowEditDialog(true) : undefined}
@@ -894,7 +903,7 @@ export default function TeamId() {
                   setShowHardDeleteDialog(false)
                 }}
                 disabled={hardDeleteMutation.isPending}
-                className="bg-destructive hover:bg-destructive/90"
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
                 {hardDeleteMutation.isPending ? t('dialogs.hardDeleting') : t('dialogs.hardDeleteConfirm')}
               </AlertDialogAction>

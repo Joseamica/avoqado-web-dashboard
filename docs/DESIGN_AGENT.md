@@ -785,16 +785,8 @@ export function MyComponent() {
 }
 ```
 
-**Register namespace** in `src/i18n.ts`:
-```typescript
-import myFeatureEn from './locales/en/myFeature.json'
-import myFeatureEs from './locales/es/myFeature.json'
-import myFeatureFr from './locales/fr/myFeature.json'
-
-i18n.addResourceBundle('en', 'myFeature', myFeatureEn, true, true)
-i18n.addResourceBundle('es', 'myFeature', myFeatureEs, true, true)
-i18n.addResourceBundle('fr', 'myFeature', myFeatureFr, true, true)
-```
+Nothing to register: every `src/locales/<lang>/*.json` is picked up on its own (`scripts/textos-por-idioma.ts`). Only the user's
+language is downloaded, so never ask for a text in another one (`t(key, { lng: 'en' })`): it would show the key.
 
 ### Permission-Aware Components
 
@@ -872,7 +864,6 @@ When given a design task, follow this process:
 **Actions**:
 - Write component code
 - Create/update translation files (en, es, fr)
-- Register new namespaces in i18n.ts if needed
 
 ### Step 4: Review (Checklist)
 ```
@@ -940,7 +931,6 @@ Use this before marking any component as complete:
 #### Internationalization
 - [ ] ALL user-facing text uses t('...')
 - [ ] Translations added to en, es, and fr
-- [ ] Namespace registered in i18n.ts
 - [ ] Interpolation used for dynamic values
 
 #### Performance

@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { LoadingButton } from '@/components/ui/loading-button'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useToast } from '@/hooks/use-toast'
 
 import {
@@ -24,6 +25,7 @@ import {
 import { esFolioDeOtraOperacion, useCandado, useLlaveDeLaVentana } from '@/lib/llaveDeEnvio'
 import { quedoEnDuda } from '@/pages/Commissions/envioUnico'
 import { useRoleConfig } from '@/hooks/use-role-config'
+import { releerVentasYPagos } from '@/hooks/use-socket-events'
 import { useTerminology } from '@/hooks/use-terminology'
 import { ExternalSourceCombobox } from './ExternalSourceCombobox'
 
@@ -201,8 +203,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
         title: t('manualPayment.successTitle', { defaultValue: 'Pago registrado' }),
         description: t('manualPayment.success', { defaultValue: 'El pago manual se registró correctamente.' }),
       })
-      queryClient.invalidateQueries({ queryKey: ['orders', venueId] })
-      queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
+      releerVentasYPagos(queryClient, venueId)
       queryClient.invalidateQueries({ queryKey: ['external-sources', venueId] })
       onClose()
     },
@@ -219,8 +220,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
           }),
           variant: 'destructive',
         })
-        queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
-        queryClient.invalidateQueries({ queryKey: ['orders', venueId] })
+        releerVentasYPagos(queryClient, venueId)
         return
       }
       if (quedoEnDuda(err)) {
@@ -232,8 +232,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
           }),
           variant: 'destructive',
         })
-        queryClient.invalidateQueries({ queryKey: ['payments', venueId] })
-        queryClient.invalidateQueries({ queryKey: ['orders', venueId] })
+        releerVentasYPagos(queryClient, venueId)
         return
       }
       const message =
@@ -263,6 +262,7 @@ export function ManualPaymentDialog({ open, onClose, venueId }: ManualPaymentDia
       }}
     >
       <DialogContent className="sm:max-w-[560px]">
+        <NoCerrarMientras guarda={mutation.isPending} />
         <DialogHeader>
           <DialogTitle>{t('manualPayment.title', { defaultValue: 'Registrar pago manual' })}</DialogTitle>
           <DialogDescription>

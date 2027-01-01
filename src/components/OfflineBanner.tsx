@@ -9,6 +9,7 @@ import { getConnectionStatus, subscribeToConnection } from '@/api'
  * Shows at top of page when:
  * - Browser is offline (no internet)
  * - Server is unreachable (API calls failing)
+ * Si queda un guardado por confirmar (hz:dffff673:D9), dice qué va a pasar y no ofrece «Reintentar», que recarga la página.
  * Auto-hides when connection is restored
  * Sets --offline-banner-height CSS variable for layout adjustment
  *
@@ -26,7 +27,9 @@ export function OfflineBanner() {
     const unsubscribe = subscribeToConnection(() => {
       setStatus(getConnectionStatus())
     })
-    return () => { unsubscribe() }
+    return () => {
+      unsubscribe()
+    }
   }, [])
 
   useEffect(() => {
@@ -40,7 +43,7 @@ export function OfflineBanner() {
       requestAnimationFrame(() => {
         updateHeight()
       })
-      
+
       const observer = new ResizeObserver(updateHeight)
       if (bannerRef.current) {
         observer.observe(bannerRef.current)
@@ -63,7 +66,7 @@ export function OfflineBanner() {
   const isOffline = !status.isOnline
 
   return (
-    <div 
+    <div
       ref={bannerRef}
       className="bg-destructive text-destructive-foreground border-b border-destructive/20 px-4 py-2 fixed top-0 left-0 right-0 z-40"
     >
@@ -74,28 +77,28 @@ export function OfflineBanner() {
           ) : (
             <ServerCrash className="h-4 w-4 text-destructive-foreground" />
           )}
-          <span className="font-medium">
-            {isOffline
-              ? t('errors.offline')
-              : t('errors.serverUnavailable')
-            }
-          </span>
-          <span className="opacity-90 hidden sm:inline">
-            {isOffline
-              ? t('errors.offlineDescription')
-              : t('errors.serverUnavailableDescription')
-            }
-          </span>
+          <span className="font-medium">{isOffline ? t('errors.offline') : t('errors.serverUnavailable')}</span>
+          {status.pendiente ? (
+            <span>{t('guardado.pendiente')}</span>
+          ) : (
+            <span className="opacity-90 hidden sm:inline">
+              {isOffline ? t('errors.offlineDescription') : t('errors.serverUnavailableDescription')}
+            </span>
+          )}
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => window.location.reload()}
-          className="text-destructive-foreground hover:text-destructive-foreground hover:bg-destructive-foreground/10"
-        >
-          <RefreshCw className="h-4 w-4 mr-1" />
-          {t('errors.retry')}
-        </Button>
+        {/* Reloading the signup page loses the password and consent; reloading an invitation that was just accepted says it was
+            already used. Retry from the form itself. */}
+        {!status.pendiente && !/^\/(signup|invite\/[^/]+)\/?$/.test(window.location.pathname) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => window.location.reload()}
+            className="text-destructive-foreground hover:text-destructive-foreground hover:bg-destructive-foreground/10"
+          >
+            <RefreshCw className="h-4 w-4 mr-1" />
+            {t('errors.retry')}
+          </Button>
+        )}
       </div>
     </div>
   )

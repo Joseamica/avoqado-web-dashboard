@@ -56,6 +56,7 @@ import * as React from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { NavMain } from '@/components/Sidebar/nav-main'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { NavUser } from '@/components/Sidebar/nav-user'
 import { VenuesSwitcher } from '@/components/Sidebar/venues-switcher'
 // TEMP: "Asistente IA" deshabilitado por ahora. No borrar — solo comentado para que no aparezca en el sidebar.
@@ -71,6 +72,7 @@ import { canAccessOperationalFeatures } from '@/lib/kyc-utils'
 import { useWhiteLabelConfig, getFeatureRoute } from '@/hooks/useWhiteLabelConfig'
 import { useTerminology } from '@/hooks/use-terminology'
 import { useHasOpenCashMachineDoubts } from '@/hooks/use-cash-machine-doubts'
+import { useEncargosEnElMenu } from '@/hooks/use-work-orders'
 import api from '@/api'
 import { cn } from '@/lib/utils'
 
@@ -201,7 +203,8 @@ export function AppSidebar({
 }) {
   const { allVenues, activeVenue, staffInfo, checkModuleAccess } = useAuth()
   const { t } = useTranslation(['translation', 'sidebar'])
-  const { can, canFeature } = useAccess()
+  const veCostos = useVerCostos()
+  const { can, canFeature, role } = useAccess()
   // Tier-aware feature access for BADGE (premiumLocked) decisions on normal (non-white-label)
   // venues. `checkFeatureAccess` / `canFeature` short-circuit to true for normal venues, so they
   // can't drive tier badges — `hasFeatureAccess` checks the venue's plan tier vs the feature's
@@ -221,6 +224,7 @@ export function AppSidebar({
 
   // Máquina de efectivo: la entrada sólo sale si el negocio tiene cobros de la máquina en duda abiertos (la ruta sigue por URL).
   const hasCashMachineDoubts = useHasOpenCashMachineDoubts(activeVenue?.id, can('cash-machine:resolve'))
+  const { enElMenu: encargosEnElMenu } = useEncargosEnElMenu(activeVenue?.id)
 
   // ========== Sidebar Visibility (Superadmin Toggle) ==========
   const isSuperadmin = effectiveRole === 'SUPERADMIN'
@@ -465,7 +469,12 @@ export function AppSidebar({
         keywords: ['cedis', 'traslados', 'transferencias entre sucursales', 'inventario en transito'],
       },
       { title: t('sidebar:inventoryMenu.pendingRestocks'), url: 'inventory/restocks', permission: 'inventory:read', comingSoon: true },
-    ].filter(item => !item.permission || can(item.permission)) as any[]
+    ].filter(
+      item =>
+        (!item.permission || can(item.permission)) &&
+        // Rentabilidad es de costos y márgenes, y el reorden automático compra con un tope de gasto: sin «Ver costos» no salen (hz:e255fb63:D1).
+        (veCostos || !['inventory/profitability', 'inventory/auto-reorder'].includes(item.url)),
+    ) as any[]
 
     // ── Ventas ──
     const salesSubItems = [
@@ -503,6 +512,27 @@ export function AppSidebar({
         gatedFeature: 'ONLINE_ORDERING',
         keywords: ['pedidos en linea', 'online', 'tienda en linea', 'para recoger', 'pickup', 'bandeja', 'pedir en linea'],
       },
+      // Encargos: sólo si el SERVIDOR la ofrece y está prendida o le quedan encargos vivos.
+      ...(encargosEnElMenu
+        ? [
+            {
+              title: t('sidebar:salesMenu.workOrders'),
+              url: 'work-orders',
+              permission: 'work-orders:read',
+              keywords: [
+                'encargos',
+                'cotización',
+                'cotizar',
+                'presupuesto',
+                'a la medida',
+                'pedido especial',
+                'anticipo',
+                'etapas',
+                'taller',
+              ],
+            },
+          ]
+        : []),
       // «Turnos» de caja: los cortes viven con Ventas; no es RH (fase 1a lo sacó del grupo de personal). Misma URL, permiso y
       // condición enableShifts de siempre.
       ...(activeVenue?.settings?.enableShifts
@@ -618,6 +648,7 @@ export function AppSidebar({
         if (item.url === 'payments' && !canWL('AVOQADO_PAYMENTS')) return false
         if (item.url === 'orders' && !canWL('AVOQADO_ORDERS')) return false
         if (item.url === 'online-ordering') return false
+        if (item.url === 'work-orders') return false
         if (item.url === 'shifts' && !canWL('AVOQADO_SHIFTS')) return false
         if (item.url === '#payment-links' && !canWL('AVOQADO_PAYMENT_LINKS')) return false
         if (item.url === 'ecommerce' && !canWL('AVOQADO_PAYMENT_LINKS')) return false
@@ -626,6 +657,10 @@ export function AppSidebar({
     }) as any[]
 
     // ── Reservaciones ──
+    // La misma regla que `AjustesDeReservasRoute`: quien los puede guardar y, sólo para ver, gerente, administrador y dueño (hz:0e9fdf20:D25).
+    const permisoDeAjustes = ['MANAGER', 'ADMIN', 'OWNER', 'SUPERADMIN'].includes(role ?? '')
+      ? 'reservations:read'
+      : 'reservations:configure'
     const reservationsSubItems = [
       { title: t('sidebar:reservationsMenu.overview'), url: 'reservations', permission: 'reservations:read' },
       { title: t('sidebar:reservationsMenu.calendar'), url: 'reservations/calendar', permission: 'reservations:read' },
@@ -647,24 +682,25 @@ export function AppSidebar({
       {
         title: t('sidebar:reservationsMenu.onlineBookingGroup', { defaultValue: 'Reservas en línea' }),
         url: '#reservations-online',
+        permission: permisoDeAjustes,
         items: [
           {
             title: t('sidebar:reservationsMenu.channels', { defaultValue: 'Canales' }),
             url: 'reservations/online-booking',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             keywords: ['link', 'reservar', 'booking', 'embed', 'widget', 'wordpress', 'sitio web', 'codigo', 'snippet'],
           },
           {
             title: t('sidebar:reservationsMenu.advancedWidget', { defaultValue: 'Widget avanzado' }),
             url: 'reservations/widget-advanced',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             comingSoon: true,
             keywords: ['widget avanzado', 'personalizar widget'],
           },
           {
             title: t('sidebar:reservationsMenu.inviteClients', { defaultValue: 'Invitar clientes' }),
             url: 'reservations/invite-clients',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             comingSoon: true,
             keywords: ['invitar clientes', 'whatsapp', 'campaña'],
           },
@@ -673,22 +709,23 @@ export function AppSidebar({
       {
         title: t('sidebar:reservationsMenu.settingsGroup', { defaultValue: 'Ajustes' }),
         url: '#reservations-settings',
+        permission: permisoDeAjustes,
         items: [
           {
             title: t('sidebar:reservationsMenu.general', { defaultValue: 'General' }),
             url: 'reservations/settings',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
           },
           {
             title: t('sidebar:reservationsMenu.branding', { defaultValue: 'Identidad de marca' }),
             url: 'reservations/branding',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             keywords: ['marca', 'branding', 'color', 'logo', 'tipografía', 'apariencia', 'identidad'],
           },
           {
             title: t('sidebar:reservationsMenu.communications', { defaultValue: 'Comunicaciones' }),
             url: 'reservations/communications',
-            permission: 'reservations:read',
+            permission: permisoDeAjustes,
             comingSoon: true,
           },
         ],
@@ -898,6 +935,8 @@ export function AppSidebar({
     })() as any[]
 
     // ── Reportes ──
+    // La marca blanca no conoce ADVANCED_REPORTS: ahí lo dice cada reporte con lo que contesta el SERVIDOR (hz:0a8a6dbd:D4).
+    const sinReportesAvanzados = !isWhiteLabelVenue && !hasFeatureAccess('ADVANCED_REPORTS')
     const reportsSubItems = [
       {
         title: t('sidebar:availableBalance'),
@@ -905,7 +944,7 @@ export function AppSidebar({
         icon: Wallet,
         permission: 'settlements:read',
         locked: !hasKYCAccess,
-        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS'),
+        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS', 'AVOQADO_BALANCE'),
         gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['balance', 'liquidaciones', 'depositos', 'transferencias'],
       },
@@ -928,7 +967,7 @@ export function AppSidebar({
         url: 'reports/sales-by-item',
         icon: Receipt,
         permission: 'reports:read',
-        premiumLocked: !hasFeatureAccess('ADVANCED_REPORTS'),
+        premiumLocked: sinReportesAvanzados,
         gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['reporte de productos', 'items vendidos'],
       },
@@ -940,6 +979,8 @@ export function AppSidebar({
         url: 'reports/sales-by-category',
         icon: Tag,
         permission: 'reports:read',
+        premiumLocked: sinReportesAvanzados,
+        gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['categorias', 'familias de productos', 'ventas por categoria'],
       },
       {
@@ -954,6 +995,8 @@ export function AppSidebar({
         url: 'reports/refunds',
         icon: RefreshCw,
         permission: 'reports:read',
+        premiumLocked: sinReportesAvanzados,
+        gatedFeature: 'ADVANCED_REPORTS',
         keywords: ['reembolsos', 'devoluciones', 'refunds', 'dinero devuelto'],
       },
       {
@@ -968,7 +1011,7 @@ export function AppSidebar({
         url: 'reports/kitchen-history',
         icon: ChefHat,
         permission: 'reports:read',
-        premiumLocked: !hasFeatureAccess('KITCHEN_DISPLAY'),
+        premiumLocked: !isWhiteLabelVenue && !hasFeatureAccess('KITCHEN_DISPLAY'),
         gatedFeature: 'KITCHEN_DISPLAY',
         keywords: ['cocina', 'comandas', 'kds', 'tiempos', 'cuánto tarda la cocina', 'pantalla de cocina'],
       },
@@ -977,7 +1020,7 @@ export function AppSidebar({
         url: 'reports/class-attendance',
         icon: CalendarDays,
         permission: 'reports:read',
-        premiumLocked: !hasFeatureAccess('RESERVATIONS'),
+        premiumLocked: !isWhiteLabelVenue && !hasFeatureAccess('RESERVATIONS'),
         gatedFeature: 'RESERVATIONS',
         keywords: ['asistencia', 'clases', 'alumnas', 'alumnos', 'inscritos', 'llegaron', 'no se presentó', 'faltas', 'instructor'],
       },
@@ -986,7 +1029,7 @@ export function AppSidebar({
         url: 'reports/promotions',
         icon: Tags,
         permission: 'reports:read',
-        premiumLocked: !hasFeatureAccess('PROMOTIONS'),
+        premiumLocked: !isWhiteLabelVenue && !hasFeatureAccess('PROMOTIONS'),
         gatedFeature: 'PROMOTIONS',
         keywords: ['promociones', 'combos', 'bundles', '2x1', 'descuentos por promocion'],
       },
@@ -1269,7 +1312,7 @@ export function AppSidebar({
 
     // Reportes — NO tier badge: Free can access the section (basic today-only Sales Summary).
     // The Pro parts are gated INSIDE: SalesSummary filters/history + the fully-Pro sub-pages
-    // (Ventas por Artículo) each show their own <FeatureGate feature="ADVANCED_REPORTS"> paywall.
+    // (Ventas por Artículo, Ventas por Categoría, Reembolsos) each show their own <FeatureGate feature="ADVANCED_REPORTS"> paywall.
     if (reportsSubItems.length > 0) {
       mainItems.push({
         title: t('sidebar:reportsMenu.title', { defaultValue: 'Reportes' }),
@@ -1377,6 +1420,7 @@ export function AppSidebar({
   }, [
     t,
     term,
+    role,
     effectiveRole,
     checkModuleAccess,
     can,
@@ -1388,6 +1432,8 @@ export function AppSidebar({
     isFeatureEnabled,
     canFeature,
     hasCashMachineDoubts,
+    encargosEnElMenu,
+    veCostos,
   ])
 
   // Expose sidebar data to parent for command palette

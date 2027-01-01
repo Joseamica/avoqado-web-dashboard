@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
@@ -13,7 +13,7 @@ import type { PermissionSet } from '@/services/permissionSet.service'
 const ESPERA = { timeout: 15000 }
 vi.setConfig({ testTimeout: 60000 })
 
-const h = vi.hoisted(() => ({ modules: new Set<string>(), update: vi.fn() }))
+const h = vi.hoisted(() => ({ modules: new Set<string>(), update: vi.fn(), create: vi.fn() }))
 
 const auth = { checkModuleAccess: (code: string) => h.modules.has(code) }
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
@@ -23,7 +23,7 @@ vi.mock('@/services/rolePermission.service', () => ({
   default: { getRoleHierarchyInfo: async () => ({ success: true, data: { dependenciasDelEditor: {} } }) },
 }))
 vi.mock('@/services/permissionSet.service', () => ({
-  default: { update: (...a: unknown[]) => h.update(...a), create: async () => ({}) },
+  default: { update: (...a: unknown[]) => h.update(...a), create: (...a: unknown[]) => h.create(...a) },
 }))
 
 import PermissionSetEditorModal from '../components/PermissionSetEditorModal'
@@ -41,11 +41,11 @@ const conjunto: PermissionSet = {
   _count: { staffVenues: 0 },
 }
 
-function renderEditor() {
+function renderEditor(permissionSet: PermissionSet | null = conjunto) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <PermissionSetEditorModal open onClose={() => {}} permissionSet={conjunto} venueId="v-1" />
+      <PermissionSetEditorModal open onClose={() => {}} permissionSet={permissionSet} venueId="v-1" />
     </QueryClientProvider>,
   )
 }
@@ -60,6 +60,8 @@ beforeEach(() => {
   h.modules = new Set()
   h.update.mockReset()
   h.update.mockResolvedValue({ success: true, data: conjunto })
+  h.create.mockReset()
+  h.create.mockResolvedValue({ success: true, data: conjunto })
 })
 
 describe('Conjuntos de permisos — «Verificación de ventas»', () => {
@@ -77,5 +79,50 @@ describe('Conjuntos de permisos — «Verificación de ventas»', () => {
     h.modules = new Set(['SERIALIZED_INVENTORY'])
     renderEditor()
     expect(await screen.findByText('Verificación de ventas', {}, ESPERA)).toBeInTheDocument()
+  })
+})
+
+// hz:99e19f75:D27: lo mismo para las demás casillas que se prenden por módulo.
+describe('Conjuntos de permisos — casillas de una función que se prende por módulo', () => {
+  const NOMBRES = ['Retiros de comisiones', 'Metas del negocio', 'Ventas manuales', 'Inventario a nivel negocio']
+
+  it('sin módulos no salen, y guardar conserva lo que el conjunto ya tenía', async () => {
+    renderEditor({ ...conjunto, permissions: ['home:read', 'cash-out:withdraw', 'goals:org-manage', 'inventory:org-manage'] })
+    await screen.findAllByRole('checkbox', {}, ESPERA)
+    for (const nombre of [...NOMBRES, 'Retiros de efectivo']) expect(screen.queryByText(nombre)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar Cambios' }))
+    await waitFor(() => expect(h.update).toHaveBeenCalled(), ESPERA)
+    expect(h.update.mock.calls[0][2].permissions).toEqual(
+      expect.arrayContaining(['cash-out:withdraw', 'goals:org-manage', 'inventory:org-manage']),
+    )
+  })
+
+  it('con los módulos salen todas', async () => {
+    h.modules = new Set(['SERIALIZED_INVENTORY', 'WHITE_LABEL_DASHBOARD'])
+    renderEditor()
+    await screen.findAllByRole('checkbox', {}, ESPERA)
+    for (const nombre of NOMBRES) expect(screen.getAllByText(nombre).length).toBeGreaterThan(0)
+  })
+
+  // Un conjunto nuevo lleva su nivel completo, se vea o no: es lo mismo que ya tiene ese puesto de fábrica y sin el módulo no abre
+  // nada. Si dependiera de los módulos de la sesión, uno creado con la página abierta desde antes quedaría mal guardado (r2 #4).
+  const crearDesdeElNivel = async (nivel: RegExp) => {
+    renderEditor(null)
+    await userEvent.type(await screen.findByPlaceholderText(/Líder de Barra/, {}, ESPERA), 'Encargada')
+    await userEvent.click(screen.getByRole('button', { name: nivel }))
+    await userEvent.click(screen.getByRole('button', { name: /Personalizar/ }))
+    await screen.findAllByRole('checkbox', {}, ESPERA)
+    await userEvent.click(screen.getByRole('button', { name: /^Guardar/ }))
+    await waitFor(() => expect(h.create).toHaveBeenCalled(), ESPERA)
+    return h.create.mock.calls[0][1].permissions as string[]
+  }
+  it.each([/^Mejorado/, /^Completo/])('un conjunto nuevo desde %s guarda lo mismo con los módulos y sin ellos', async nivel => {
+    const sin = await crearDesdeElNivel(nivel)
+    cleanup()
+    h.create.mockClear()
+    h.modules = new Set(['SERIALIZED_INVENTORY', 'WHITE_LABEL_DASHBOARD'])
+    expect(await crearDesdeElNivel(nivel)).toEqual(sin)
+    expect(sin).toContain('cash-out:read')
   })
 })

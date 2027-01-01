@@ -18,7 +18,8 @@
     "waiter": "Waiter",
     "status": "Status",
     "tip": "Tip",
-    "total": "Total"
+    "total": "Total",
+    "customerInvoice": "Customer invoice"
   },
   "productsDialog": {
     "title": "Products for order {{number}}",
@@ -26,9 +27,10 @@
     "loading": "Loading products…"
   },
   "types": {
-    "DINE_IN": "Dine In",
+    "DINE_IN": "In the venue",
     "TAKEOUT": "Takeout",
     "RETAIL_SALE": "Retail Sale",
+    "FAST": "Sale without items",
     "DELIVERY": "Delivery",
     "PICKUP": "Pickup",
     "MANUAL_ENTRY": "Direct record"
@@ -79,6 +81,7 @@
   },
   "drawer": {
     "title": "Receipt #{{number}}",
+    "stale": "We couldn't update this order. Last updated: {{when}}.",
     "actions": {
       "title": "Actions",
       "print": "Print",
@@ -117,7 +120,12 @@
       "AVOQADO_ANDROID": "Avoqado Android",
       "PHONE": "Phone",
       "POS": "POS",
-      "PAYMENT_LINK": "Payment link"
+      "PAYMENT_LINK": "Payment link",
+      "DASHBOARD_MANUAL": "Recorded in the dashboard",
+      "UBER_EATS": "Uber Eats",
+      "RAPPI": "Rappi",
+      "DIDI_FOOD": "DiDi Food",
+      "DELIVERY_PLATFORM": "Other delivery app"
     },
     "items": {
       "perUnit": "ea",
@@ -125,7 +133,7 @@
       "skuLabel": "SKU",
       "noItems": "No items",
       "refunded": "Refunded",
-      "promotionNeedsReview": "This promotion was recorded outside its schedule: the products went in at list price.",
+      "promotionNeedsReview": "To review",
       "removedByApp": "Removed by the app"
     },
     "refund": {
@@ -165,6 +173,7 @@
       "ACCIDENTAL_CHARGE": "Accidental charge",
       "CANCELLED_ORDER": "Cancelled order",
       "FRAUDULENT_CHARGE": "Fraudulent charge",
+      "DELIVERY_ITEM_REMOVED": "Item removed by the delivery app",
       "OTHER": "Other"
     },
     "activity": {
@@ -339,6 +348,7 @@
       "COMPLETED": "Completed",
       "PARTIAL": "Partially paid",
       "REFUNDED": "Refunded",
+      "FAILED": "Failed",
       "CANCELED": "Cancelled",
       "CANCELLED": "Cancelled",
       "PRECREATED": "Pre-created",

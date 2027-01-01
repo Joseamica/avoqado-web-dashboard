@@ -7,33 +7,43 @@
  */
 import { useTranslation } from 'react-i18next'
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PrivacyDocument, TermsDocument } from './LegalDocumentContent'
 
 export type LegalDocumentId = 'terms' | 'privacy'
 
 interface LegalDocumentSheetProps {
+  returnLabel?: string
   open: boolean
   document: LegalDocumentId
   onOpenChange: (open: boolean) => void
 }
 
-export function LegalDocumentSheet({ open, document, onOpenChange }: LegalDocumentSheetProps) {
+export function LegalDocumentSheet({ open, document, onOpenChange, returnLabel }: LegalDocumentSheetProps) {
   const { t } = useTranslation('setup')
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-hidden">
+      <DialogContent hasTitle className="flex max-h-[85dvh] rounded-2xl w-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle className="px-5 sm:pl-0">
             {document === 'terms'
               ? t('consent.termsTitle', { defaultValue: 'Términos y Condiciones' })
               : t('consent.privacyTitle', { defaultValue: 'Aviso de Privacidad' })}
           </DialogTitle>
+          <DialogDescription className="sr-only">{t('consent.readOnly')}</DialogDescription>
         </DialogHeader>
-        <div className="max-h-[65vh] overflow-y-auto pr-1 text-sm leading-relaxed text-muted-foreground">
+        <div className="min-h-0 max-h-[65dvh] overflow-y-auto pr-1 text-sm leading-relaxed text-muted-foreground">
           {document === 'terms' ? <TermsDocument /> : <PrivacyDocument />}
         </div>
+        {returnLabel && (
+          <DialogClose asChild>
+            <Button type="button" className="h-12 w-full shrink-0 rounded-xl" data-tour="signup-return">
+              {returnLabel}
+            </Button>
+          </DialogClose>
+        )}
       </DialogContent>
     </Dialog>
   )

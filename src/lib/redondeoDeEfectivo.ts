@@ -7,10 +7,16 @@ import { Currency } from '@/utils/currency'
  */
 export function redondeoDe(valor: unknown): number {
   const n = Number(valor ?? 0)
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 || 0 : 0 // `|| 0`: nunca −0, que se pinta «-$0.00»
 }
 
 /** «+$0.08» o «−$0.42»: el redondeo siempre con su signo. */
 export function conSigno(pesos: number): string {
   return `${pesos > 0 ? '+' : pesos < 0 ? '−' : ''}${Currency(Math.abs(pesos))}`
+}
+
+/** Una comisión como lo que le hace al dinero: cobrada resta («−$3.00»), devuelta suma («+$3.00») y sin comisión «—» (hz:1764cda1:D2). */
+export function comisionConSigno(comision: number): string {
+  const pesos = redondeoDe(comision)
+  return pesos === 0 ? '—' : conSigno(-pesos)
 }

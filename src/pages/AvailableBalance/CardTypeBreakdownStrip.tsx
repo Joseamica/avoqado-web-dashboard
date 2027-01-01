@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { GlassCard } from '@/components/ui/glass-card'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
+import { comisionConSigno, conSigno, redondeoDe } from '@/lib/redondeoDeEfectivo'
 
 export interface CardTypeBreakdownItem {
   cardType: string
@@ -13,6 +13,7 @@ export interface CardTypeBreakdownItem {
   fees: number
   transactionCount: number
   settlementDays: number | null
+  settlementDayType?: 'BUSINESS_DAYS' | 'CALENDAR_DAYS'
 }
 
 interface Props {
@@ -22,6 +23,7 @@ interface Props {
   cashKey?: string // identifies which cardType is CASH (for "Inmediato" label)
   title?: string
   description?: string
+  note?: string // Lo que la tabla no incluye, para que quien la sume sepa qué falta
   className?: string
 }
 
@@ -43,6 +45,7 @@ export function CardTypeBreakdownStrip({
   cashKey = 'CASH',
   title = 'Desglose por tipo de tarjeta',
   description = 'Distribución del monto neto por método de pago',
+  note,
   className,
 }: Props) {
   const total = useMemo(() => items.reduce((s, c) => s + c.netAmount, 0), [items])
@@ -115,7 +118,7 @@ export function CardTypeBreakdownStrip({
                     <span className="font-semibold">{formatCurrency(card.netAmount)}</span>
                   </div>
                   <div className="flex justify-between gap-6 text-[11px] tabular-nums">
-                    <span className="text-background/70">Txns</span>
+                    <span className="text-background/70">Transacciones</span>
                     <span className="font-semibold">{card.transactionCount}</span>
                   </div>
                 </TooltipContent>
@@ -136,14 +139,17 @@ export function CardTypeBreakdownStrip({
             <th className="hidden py-2 px-2 text-right font-medium md:table-cell">Comisiones</th>
             <th className="py-2 px-2 text-right font-medium">Neto</th>
             <th className="hidden py-2 px-2 text-right font-medium sm:table-cell">%</th>
-            <th className="hidden py-2 px-2 text-right font-medium md:table-cell">Txns</th>
-            <th className="py-2 pl-2 text-right font-medium">Liquidación</th>
+            <th className="hidden py-2 px-2 text-right font-medium md:table-cell">Transacciones</th>
+            <th className="hidden py-2 pl-2 text-right font-medium sm:table-cell">Liquidación</th>
           </tr>
         </thead>
         <tbody>
           {sorted.map(card => {
             const pct = total > 0 ? (card.netAmount / total) * 100 : 0
             const isCash = card.cardType === cashKey
+            const uno = card.settlementDays === 1
+            const dias = card.settlementDayType === 'CALENDAR_DAYS' ? (uno ? 'día natural' : 'días naturales') : uno ? 'día háb.' : 'días háb.'
+            const plazo = card.settlementDays !== null && `${card.settlementDays} ${dias}`
             return (
               <tr key={card.cardType} className="border-b border-border/20 last:border-0">
                 <td className="py-2 pr-2">
@@ -152,14 +158,20 @@ export function CardTypeBreakdownStrip({
                       aria-hidden
                       className={cn('h-2 w-2 shrink-0 rounded-full', PROPORTION_COLORS[card.cardType] ?? 'bg-foreground/30')}
                     />
-                    <span className="font-medium">{cardTypeLabel(card.cardType)}</span>
+                    <div>
+                      <span className="font-medium">{cardTypeLabel(card.cardType)}</span>
+                      {/* En el teléfono la columna «Liquidación» no cabe: va debajo del nombre */}
+                      <span className="block text-xs text-muted-foreground sm:hidden">
+                        {isCash ? 'Inmediato' : plazo && `Llega en ${plazo}`}
+                      </span>
+                    </div>
                   </div>
                 </td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground lg:table-cell">
                   {formatCurrency(card.baseSales)}
                 </td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground lg:table-cell">
-                  {card.tips > 0 ? `+${formatCurrency(card.tips)}` : '—'}
+                  {redondeoDe(card.tips) !== 0 ? conSigno(redondeoDe(card.tips)) : '—'}
                 </td>
                 {conRedondeo && (
                   <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground lg:table-cell">
@@ -167,17 +179,13 @@ export function CardTypeBreakdownStrip({
                   </td>
                 )}
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground md:table-cell">
-                  {isCash ? '—' : `-${formatCurrency(card.fees)}`}
+                  {comisionConSigno(card.fees)}
                 </td>
                 <td className="py-2 px-2 text-right font-medium tabular-nums">{formatCurrency(card.netAmount)}</td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground sm:table-cell">{pct.toFixed(1)}%</td>
                 <td className="hidden py-2 px-2 text-right tabular-nums text-muted-foreground md:table-cell">{card.transactionCount}</td>
-                <td className="py-2 pl-2 text-right text-xs text-muted-foreground">
-                  {isCash
-                    ? 'Inmediato'
-                    : card.settlementDays !== null
-                      ? `${card.settlementDays} ${card.settlementDays === 1 ? 'día háb.' : 'días háb.'}`
-                      : '—'}
+                <td className="hidden py-2 pl-2 text-right text-xs text-muted-foreground sm:table-cell">
+                  {isCash ? 'Inmediato' : plazo || '—'}
                 </td>
               </tr>
             )
@@ -187,21 +195,22 @@ export function CardTypeBreakdownStrip({
             <td className="py-2 pr-2 text-left">Total</td>
             <td className="hidden py-2 px-2 text-right tabular-nums lg:table-cell">{formatCurrency(totals.base)}</td>
             <td className="hidden py-2 px-2 text-right tabular-nums lg:table-cell">
-              {totals.tips > 0 ? `+${formatCurrency(totals.tips)}` : '—'}
+              {redondeoDe(totals.tips) !== 0 ? conSigno(redondeoDe(totals.tips)) : '—'}
             </td>
             {conRedondeo && (
               <td className="hidden py-2 px-2 text-right tabular-nums lg:table-cell">
                 {totals.rounding !== 0 ? conSigno(totals.rounding) : '—'}
               </td>
             )}
-            <td className="hidden py-2 px-2 text-right tabular-nums md:table-cell">-{formatCurrency(totals.fees)}</td>
+            <td className="hidden py-2 px-2 text-right tabular-nums md:table-cell">{comisionConSigno(totals.fees)}</td>
             <td className="py-2 px-2 text-right tabular-nums">{formatCurrency(total)}</td>
             <td className="hidden py-2 px-2 text-right tabular-nums sm:table-cell">100%</td>
             <td className="hidden py-2 px-2 text-right tabular-nums md:table-cell">{totals.txns}</td>
-            <td className="py-2 pl-2" />
+            <td className="hidden py-2 pl-2 sm:table-cell" />
           </tr>
         </tbody>
       </table>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
     </GlassCard>
   )
 }

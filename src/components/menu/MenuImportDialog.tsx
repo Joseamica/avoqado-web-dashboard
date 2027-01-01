@@ -1,13 +1,15 @@
 // src/components/menu/MenuImportDialog.tsx
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useVerCostos } from '@/hooks/use-ver-costos'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { Separator } from '@/components/ui/separator'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
@@ -22,8 +24,12 @@ import {
   remapData,
   SYSTEM_FIELDS,
   adivinarMapeo,
+  columnasSinImportar,
   CONTADORES_DE_FAMILIA,
   tieneFamilias,
+  resumenDeTipos,
+  traeExistencias,
+  type PrecioPorConfirmar,
   type FilasDeFamiliaRechazadas,
   type ImportResult,
   type ParsedCategory,
@@ -37,6 +43,8 @@ import { useMasterCatalogError } from '@/features/master-catalog/use-master-cata
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { motivoParaAviso } from '@/utils/apiError'
+import { Currency } from '@/utils/currency'
 
 interface MenuImportDialogProps {
   open: boolean
@@ -77,9 +85,76 @@ export function ResumenDeFamilias({ stats }: { stats: ImportStats }) {
   )
 }
 
+/** Antes de importar: qué entra a la agenda y qué le falta, y los tipos que no existen (hz:b195e782:D1). */
+export function AvisoDeTipos({ resumen }: { resumen: ReturnType<typeof resumenDeTipos> }) {
+  const { t } = useTranslation('menuImport')
+  const { seAgendan, citasSinDuracion, desconocidos } = resumen
+  const lista = (['APPOINTMENTS_SERVICE', 'CLASS', 'EVENT'] as const)
+    .filter(tipo => seAgendan[tipo] > 0)
+    .map(tipo => t(`tipos.${tipo}`, { count: seAgendan[tipo] }))
+    .join(', ')
+  return (
+    <>
+      {desconocidos.total > 0 && (
+        <Alert data-tour="menu-import-unknown-types">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            {t('tipos.desconocidos', {
+              count: desconocidos.total,
+              nombres: desconocidos.nombres.slice(0, 5).join(', ') + (desconocidos.nombres.length > 5 ? '…' : ''),
+            })}
+          </AlertDescription>
+        </Alert>
+      )}
+      {lista && (
+        <Alert data-tour="menu-import-bookable">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription className="space-y-1">
+            <p className="font-medium">{t('tipos.agenda', { lista })}</p>
+            {citasSinDuracion > 0 && <p>{t('tipos.sinDuracion', { count: citasSinDuracion })}</p>}
+            <p className="text-muted-foreground">{t('tipos.noViaja')}</p>
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  )
+}
+
+/** Los modificadores a los que el archivo les cambia el precio, con el de hoy: los dice el SERVIDOR, que todavía no guardó nada (hz:2cf27d4c:D2). */
+function PreciosPorConfirmar({ precios, deNuevo }: { precios: PrecioPorConfirmar[]; deNuevo: boolean }) {
+  const { t } = useTranslation('menuImport')
+  const aviso = useRef<HTMLDivElement>(null)
+  // Sale arriba del botón que se acaba de tocar, y en un teléfono queda fuera de la vista.
+  useEffect(() => aviso.current?.scrollIntoView({ block: 'center' }), [precios])
+  return (
+    <div ref={aviso}>
+      <Alert data-tour="menu-import-price-changes">
+        <AlertTriangle className="h-4 w-4" />
+        <AlertDescription className="space-y-2">
+          {precios.length > 0 && <p className="font-medium">{t('preview.precios', { count: precios.length })}</p>}
+          {deNuevo && <p>{t(precios.length ? 'preview.preciosDeNuevo' : 'preview.preciosNinguno')}</p>}
+          {/* Corta el sexto renglón a la mitad: así se ve que la lista baja. */}
+          <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
+            {precios.map(p => (
+              <li key={p.id}>
+                <p className="font-medium">{`${p.grupo} · ${p.extra}`}</p>
+                <p className="text-muted-foreground">
+                  {t('preview.precio', { count: p.productos, precio: Currency(p.precio), precioDelArchivo: Currency(p.precioDelArchivo) })}
+                </p>
+              </li>
+            ))}
+          </ul>
+          {precios.length > 0 && <p className="text-muted-foreground">{t('preview.preciosDetalle')}</p>}
+        </AlertDescription>
+      </Alert>
+    </div>
+  )
+}
+
 export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) {
   const { t } = useTranslation('menuImport')
   const { venue, venueId } = useCurrentVenue()
+  const veCostos = useVerCostos()
   const handleMasterCatalogError = useMasterCatalogError(venue?.organizationId)
   const { toast } = useToast()
   const queryClient = useQueryClient()
@@ -120,11 +195,32 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   const [previewRows, setPreviewRows] = useState<any[]>([])
   const [columnMapping, setColumnMapping] = useState<Record<string, string>>({})
   const [resultado, setResultado] = useState<ImportStats | null>(null)
+  const [tipos, setTipos] = useState<ReturnType<typeof resumenDeTipos> | null>(null)
+  const [conExistencias, setConExistencias] = useState(false)
+
+  // Los precios de modificadores que el SERVIDOR pide revisar antes de guardar; `veces`: cuántas ha preguntado por este archivo.
+  const [porConfirmar, setPorConfirmar] = useState<{ precios: PrecioPorConfirmar[]; vista: string; veces: number } | null>(null)
+  // La pregunta sale en el mismo botón que se acaba de tocar: un segundo apagado, o el toque de más la acepta sin que nadie la lea.
+  const [recienPregunto, setRecienPregunto] = useState(false)
+  const enPantalla = useRef(true)
+  useEffect(() => {
+    enPantalla.current = true
+    return () => void (enPantalla.current = false)
+  }, [])
+
+  // El archivo de ahora. Leer uno tarda: si entretanto tocó «Atrás», eligió otro o cerró, esa lectura ya no cuenta. Entraba la del archivo
+  // anterior con el nombre del nuevo a la vista (hz:2cf27d4c:D2, Codex r11 #1). Las columnas no se comparan: mientras lee no se pueden cambiar.
+  // Cerrada no hay ninguno, desde ese momento y no hasta que se vacía (300 ms).
+  const elegido = useRef(file)
+  useEffect(() => {
+    elegido.current = open ? file : null
+  }, [open, file])
+  const terminoDeLeer = (leido: File) => (!elegido.current || elegido.current === leido) && setIsValidating(false)
 
   // Reset state when dialog closes
   useEffect(() => {
     if (!open) {
-      setTimeout(() => {
+      const reloj = setTimeout(() => {
         setStep('select')
         setTemplateType('basic')
         setImportMode('merge')
@@ -137,7 +233,11 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         setPreviewRows([])
         setColumnMapping({})
         setResultado(null)
+        setTipos(null)
+        setConExistencias(false)
+        setPorConfirmar(null)
       }, 300) // Wait for dialog close animation
+      return () => clearTimeout(reloj) // abierta otra vez antes de eso: borraba el archivo recién elegido
     }
   }, [open])
 
@@ -162,7 +262,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
 
       setIsExporting(true)
       try {
-        await exportCurrentMenu(venueId, categories, products, modifierGroups, type)
+        await exportCurrentMenu(venueId, categories, products, modifierGroups, type, venue?.timezone, veCostos)
         toast({
           title: t(`export.success`),
           description: t(`export.${type}Desc`),
@@ -176,8 +276,10 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         setIsExporting(false)
       }
     },
-    [venueId, categories, products, modifierGroups, t, toast],
+    [venueId, categories, products, modifierGroups, t, toast, venue?.timezone, veCostos],
   )
+
+  const traducir = useCallback((clave: string, datos?: Record<string, unknown>) => t(clave, datos), [t])
 
   // Handle file selection
   const handleFileChange = useCallback(async (selectedFile: File) => {
@@ -193,55 +295,62 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     }
 
     setFile(selectedFile)
+    setStep('select') // soltar otro encima mientras aparecían las columnas del anterior las dejaba a la vista
     setIsValidating(true)
     setValidationErrors([])
 
     try {
       // Parse CSV headers only
-      const { headers, data } = await previewCSV(selectedFile)
-      
+      const { headers, data } = await previewCSV(selectedFile, traducir)
+      if (elegido.current !== selectedFile) return
+
       setRawHeaders(headers)
       setPreviewRows(data)
 
-      // Auto-guess mapping (exact key/label/alias first, then partial; one column per field)
-      setColumnMapping(adivinarMapeo(headers))
+      // Auto-guess mapping (only known names; the rest is up to the person)
+      const mapeo = adivinarMapeo(headers)
+      // Sin «Ver costos» esa columna no entra: queda entre las que «no se importan», y la pantalla lo dice (hz:e255fb63:D1).
+      if (!veCostos) delete mapeo.cost
+      setColumnMapping(mapeo)
       setStep('mapping')
 
     } catch (error: any) {
+      if (elegido.current !== selectedFile) return
       toast({
         title: t('errors.parseError'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
       setFile(null)
     } finally {
-      setIsValidating(false)
+      terminoDeLeer(selectedFile)
     }
-  }, [t, toast])
+  }, [t, toast, traducir, veCostos])
 
   // Process Mapping
   const handleMappingComplete = useCallback(async () => {
     if (!file) return
 
     setIsValidating(true)
+    setPorConfirmar(null)
     try {
       // 1. Get all raw data
-      const rawData = await parseRawCSV(file)
+      const { data: rawData, filas } = await parseRawCSV(file, traducir)
+      if (elegido.current !== file) return
 
       // 2. Remap data to our system fields
       const remappedData = remapData(rawData, columnMapping)
 
-      // 3. Detect if advanced based on mapped fields
-      const isAdvanced = !!(columnMapping['modifier_groups'] || columnMapping['modifiers'] || columnMapping['cost'])
-
-      // 4. Validate
-      const validation = validateCSV(remappedData)
+      // 3. Validate
+      const validation = validateCSV(remappedData, traducir, filas)
       setValidationErrors(validation.errors)
 
-      // 5. Transform
+      // 4. Transform
       if (validation.valid) {
-        const categories = transformCSVData(remappedData, isAdvanced)
+        const categories = transformCSVData(remappedData)
         setParsedData(categories)
+        setTipos(resumenDeTipos(remappedData))
+        setConExistencias(traeExistencias(rawData))
         setStep('preview')
       } else {
         // Even if invalid, show errors in preview step
@@ -250,15 +359,16 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       }
 
     } catch (error: any) {
+       if (elegido.current !== file) return
        toast({
         title: t('errors.parseError'),
-        description: error.message,
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     } finally {
-      setIsValidating(false)
+      terminoDeLeer(file)
     }
-  }, [file, columnMapping, toast, t])
+  }, [file, columnMapping, toast, t, traducir])
 
 
   // Handle drag and drop
@@ -287,7 +397,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
     setIsImporting(true)
 
     try {
-      const result = await importMenu(venueId, parsedData, importMode)
+      const result = await importMenu(venueId, parsedData, importMode, importMode === 'merge' ? (porConfirmar?.vista ?? '') : undefined)
 
       if (result.success) {
         toast({
@@ -320,6 +430,29 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
         })
       }
     } catch (error: any) {
+      const respuesta = error?.response?.data
+      if (respuesta?.code === 'MENU_IMPORT_PRICES_TO_CONFIRM') {
+        // Se fue de la página con «Atrás» mientras esperaba: ya no hay ventana donde preguntarle (hz:2cf27d4c:D2).
+        if (!enPantalla.current) {
+          toast({ title: t('errors.sinConfirmar', { sucursal: venue?.name }), description: t('errors.sinConfirmarDetalle'), duration: Infinity, fijo: true })
+          return
+        }
+        const { precios, vista } = respuesta.details
+        setPorConfirmar(antes => ({ precios, vista, veces: (antes?.veces ?? 0) + 1 }))
+        setRecienPregunto(true)
+        setTimeout(() => setRecienPregunto(false), 1000)
+        return
+      }
+      if (respuesta?.code === 'MENU_IMPORT_MODIFIERS_REJECTED') {
+        const { total, ejemplos }: { total: number; ejemplos: string[] } = respuesta.details.modificadoresRechazados
+        const ocultos = total - ejemplos.length
+        setValidationErrors([
+          t('errors.modifiersRejected'),
+          ...ejemplos,
+          ...(ocultos > 0 ? [t('resumen.rechazadasOcultas', { count: ocultos })] : []),
+        ])
+        return
+      }
       // «Reemplazar» con alguna fila de familia mala: el server no reemplaza NADA y manda las filas con su motivo.
       const rechazadas: FilasDeFamiliaRechazadas | undefined =
         error?.response?.data?.code === 'MENU_IMPORT_FAMILY_ROWS_REJECTED' ? error.response.data.details?.filasDeFamiliaRechazadas : undefined
@@ -354,13 +487,15 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
       }
       toast({
         title: t('errors.uploadError'),
-        description: t('errors.serverError', { message: error.message }),
+        description: motivoParaAviso(error),
         variant: 'destructive',
       })
     } finally {
       setIsImporting(false)
     }
-  }, [venueId, parsedData, importMode, toast, t, onOpenChange, queryClient, handleMasterCatalogError])
+  }, [venueId, venue?.name, parsedData, porConfirmar, importMode, toast, t, onOpenChange, queryClient, handleMasterCatalogError])
+
+  const sinAsignar = columnasSinImportar(rawHeaders, columnMapping)
 
   // Calculate stats
   const totalProducts = parsedData.reduce((sum, cat) => sum + cat.products.length, 0)
@@ -372,6 +507,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto bg-background">
+        <NoCerrarMientras guarda={isImporting} />
         <DialogHeader className="flex flex-row items-start justify-between space-y-0 pr-8">
           <div className="space-y-1.5 text-center sm:text-left">
             <DialogTitle className="flex items-center gap-2">
@@ -492,7 +628,10 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                 <input
                   type="file"
                   accept=".csv"
-                  onChange={e => e.target.files?.[0] && handleFileChange(e.target.files[0])}
+                  onChange={e => {
+                    if (e.target.files?.[0]) handleFileChange(e.target.files[0])
+                    e.target.value = '' // si no lo suelta, elegir otra vez el mismo ya corregido no hace nada
+                  }}
                   className="hidden"
                   id="csv-upload"
                 />
@@ -516,7 +655,12 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                <Alert className="bg-muted">
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  {t('mapping.info', 'Review the mapping below. We tried to match your columns automatically.')}
+                  <p>{t('mapping.info')}</p>
+                  {sinAsignar.length > 0 && (
+                    <p className="mt-1 break-words" data-tour="menu-import-unassigned">
+                      {t('mapping.sinAsignar', { columnas: sinAsignar.join(', ') })}
+                    </p>
+                  )}
                 </AlertDescription>
               </Alert>
 
@@ -526,7 +670,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                    <div>{t('mapping.csvColumn', 'CSV Column')}</div>
                 </div>
                 <div className="max-h-[50vh] overflow-y-auto">
-                  {SYSTEM_FIELDS.map((field) => (
+                  {SYSTEM_FIELDS.filter(field => veCostos || field.key !== 'cost').map((field) => (
                     <div key={field.key} className="grid grid-cols-[1fr_1.5fr] gap-4 border-b p-4 last:border-0 items-start hover:bg-muted/5 transition-colors">
                       <div className="space-y-1 mt-1.5">
                         <div className="flex items-center gap-2">
@@ -543,6 +687,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       <div className="space-y-2">
                         <Select 
                           value={columnMapping[field.key] || 'ignore'} 
+                          disabled={isValidating}
                           onValueChange={(val) => {
                             setColumnMapping(prev => {
                                const next = { ...prev }
@@ -562,7 +707,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                             <SelectItem value="ignore" className="text-muted-foreground italic">
                               {t('mapping.ignore', 'Don\'t import')}
                             </SelectItem>
-                             {rawHeaders.map(header => (
+                             {/* Una columna sin nombre (la coma de más que deja Excel) no se puede elegir: con el valor vacío, la pantalla tronaba. */}
+                             {rawHeaders.filter(Boolean).map(header => (
                                <SelectItem key={header} value={header}>{header}</SelectItem>
                              ))}
                           </SelectContent>
@@ -596,7 +742,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
           {step === 'preview' && file && (
             <>
               {/* File info */}
-              <div className="flex items-center justify-between p-4 bg-muted rounded-lg">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-4 bg-muted rounded-lg">
                 <div className="flex items-center gap-3">
                   <FileText className="h-5 w-5" />
                   <div>
@@ -610,6 +756,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={isImporting}
                     onClick={() => {
                       setStep('mapping')
                     }}
@@ -619,6 +766,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={isImporting}
                     onClick={() => {
                       setFile(null)
                       setStep('select')
@@ -641,7 +789,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       ))}
                       {validationErrors.length > 5 && (
                         <li className="text-muted-foreground">
-                          {t('validation.errors', { count: validationErrors.length - 5 })}...
+                          {t('validation.errors', { count: validationErrors.length - 5 })}
                         </li>
                       )}
                     </ul>
@@ -674,9 +822,17 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                     </div>
                   </div>
 
+                  {tipos && <AvisoDeTipos resumen={tipos} />}
+                  {conExistencias && (
+                    <Alert data-tour="menu-import-stock-ignored">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription>{t('preview.sinExistencias')}</AlertDescription>
+                    </Alert>
+                  )}
+
                   {/* Import mode selection */}
                   <div className="space-y-4">
-                    <div className="flex flex-row items-center justify-between rounded-lg border p-4 shadow-sm">
+                    <div className="flex flex-row items-center justify-between gap-4 rounded-lg border p-4 shadow-sm">
                       <div className="space-y-0.5">
                         <Label className="text-base font-semibold">{t('mode.replace')}</Label>
                         <p className="text-sm text-muted-foreground">
@@ -685,7 +841,11 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       </div>
                       <Switch
                         checked={importMode === 'replace'}
-                        onCheckedChange={checked => setImportMode(checked ? 'replace' : 'merge')}
+                        disabled={isImporting}
+                        onCheckedChange={checked => {
+                          setImportMode(checked ? 'replace' : 'merge')
+                          setPorConfirmar(null)
+                        }}
                       />
                     </div>
 
@@ -696,6 +856,8 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                       </Alert>
                     )}
                   </div>
+
+                  {porConfirmar && <PreciosPorConfirmar precios={porConfirmar.precios} deNuevo={porConfirmar.veces > 1} />}
                 </>
               )}
             </>
@@ -708,6 +870,7 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
                <Button variant="outline" onClick={() => {
                  setFile(null)
                  setStep('select')
+                 setIsValidating(false)
                }}>
                  {t('actions.back', 'Back')}
                </Button>
@@ -727,9 +890,13 @@ export function MenuImportDialog({ open, onOpenChange }: MenuImportDialogProps) 
               </Button>
 
               {step === 'preview' && validationErrors.length === 0 && (
-                <Button onClick={handleImport} disabled={isImporting} className="gap-2">
+                <Button onClick={handleImport} disabled={isImporting || recienPregunto} className="gap-2">
                   {isImporting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {isImporting ? t('actions.importing') : t('actions.import')}
+                  {isImporting
+                    ? t('actions.importing')
+                    : porConfirmar?.precios.length
+                      ? t('actions.importPrecios', { count: porConfirmar.precios.length })
+                      : t('actions.import')}
                 </Button>
               )}
             </>

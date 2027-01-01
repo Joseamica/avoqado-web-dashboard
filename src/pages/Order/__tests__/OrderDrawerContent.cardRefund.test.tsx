@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({ get: vi.fn(), order: {} as Record<string, unknown>, permissions: [] as string[] }))
 vi.mock('@/api', () => ({ default: { get: (...a: unknown[]) => m.get(...a) } }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.permissions.includes(p) }) }))
+vi.mock('@/hooks/use-tier-feature-access', () => ({ useTierFeatureAccess: () => ({ hasAccess: false }) }))
 vi.mock('@/hooks/use-current-venue', () => ({
   useCurrentVenue: () => ({ venueId: 'v1', venue: { name: 'Taquería' }, fullBasePath: '/venues/t' }),
 }))
@@ -352,5 +353,71 @@ describe('detalle de la cuenta: «Devolver a la tarjeta» de un pedido en línea
       await new Promise(r => setTimeout(r, 30))
     })
     expect(screen.queryByRole('button', { name: 'cardRefund.open' })).toBeNull()
+  })
+})
+
+/** hz:06682717:D1: la ficha de una venta cancelada decía «Cancelado · Pendiente · Por cobrar» y «Pendiente de cobrar $69.00». */
+describe('detalle de la cuenta: lo que se debe', () => {
+  const cuenta = (cambio: Record<string, unknown>) => {
+    m.permissions = ['orders:read', 'payments:read']
+    m.order = {
+      id: 'o1',
+      orderNumber: '269',
+      status: 'PENDING',
+      paymentStatus: 'PENDING',
+      source: 'TPV',
+      total: 69,
+      remainingBalance: 69,
+      payLater: true,
+      customerId: 'c1',
+      orderCustomers: [{ customerId: 'c1', isPrimary: true }],
+      ...cambio,
+    }
+  }
+  const abre = async () => {
+    mount()
+    const cabecera = (await screen.findByRole('heading', { level: 1 })).parentElement as HTMLElement
+    return { cabecera, pagos: screen.getByTestId('payments-section') }
+  }
+
+  it('🔴 cancelada sin pagos: sólo «Cancelado» y «Sin pagos», nada por cobrar', async () => {
+    cuenta({ status: 'CANCELLED', payLater: false })
+    const { cabecera, pagos } = await abre()
+    expect(within(cabecera).getByText(/^detail\.statuses\.CANCELLED/)).toBeInTheDocument()
+    expect(within(cabecera).queryByText(/^detail\.statuses\.PENDING/)).toBeNull()
+    expect(within(cabecera).queryByText(/^payLater\.badge/)).toBeNull()
+    expect(within(pagos).queryByText(/^drawer\.payments\.pendingBalance/)).toBeNull()
+    expect(within(pagos).getByText(/^drawer\.payments\.noPayments/)).toBeInTheDocument()
+  })
+
+  it('🔴 cancelada con un abono: conserva el estado de su dinero, sin cobrar el resto', async () => {
+    const abono = { id: 'p1', amount: 29, tipAmount: 0, method: 'CASH', status: 'COMPLETED', createdAt: '2026-12-01T18:00:00.000Z' }
+    cuenta({ status: 'CANCELLED', paymentStatus: 'PARTIAL', remainingBalance: 40, payments: [abono] })
+    const { cabecera, pagos } = await abre()
+    expect(within(cabecera).getByText(/^detail\.statuses\.PARTIAL/)).toBeInTheDocument()
+    expect(within(cabecera).queryByText(/^payLater\.badge/)).toBeNull()
+    expect(pagos).toHaveTextContent('$29.00')
+    expect(within(pagos).queryByText(/^drawer\.payments\.pendingBalance/)).toBeNull()
+  })
+
+  it('«Pagar después» sigue diciendo que se debe', async () => {
+    cuenta({})
+    const { cabecera, pagos } = await abre()
+    expect(within(cabecera).getAllByText(/^detail\.statuses\.PENDING/)).toHaveLength(2) // la venta y su pago
+    expect(within(cabecera).getByText(/^payLater\.badge/)).toBeInTheDocument()
+    expect(within(pagos).getByText(/^drawer\.payments\.pendingBalance/).parentElement).toHaveTextContent('$69.00')
+  })
+
+  it('la cuenta de una cita guarda a su clienta sólo en la cabecera: sigue «Por cobrar»', async () => {
+    cuenta({ payLater: null, orderCustomers: [] })
+    const { cabecera } = await abre()
+    expect(within(cabecera).getByText(/^payLater\.badge/)).toBeInTheDocument()
+  })
+
+  it('🔴 abierta que se cobraba en el momento: dice cuánto falta, pero no es deuda de la clienta', async () => {
+    cuenta({ payLater: false })
+    const { cabecera, pagos } = await abre()
+    expect(within(cabecera).queryByText(/^payLater\.badge/)).toBeNull()
+    expect(within(pagos).getByText(/^drawer\.payments\.pendingBalance/)).toBeInTheDocument()
   })
 })

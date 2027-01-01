@@ -271,7 +271,8 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
   it('🔴 Codex r4: la comparación de un día ya cerrado que había fallado se recupera sola al volver internet (sin tocar «Reintentar»)', async () => {
     let falla = true
     red.responder = (que, desde) => {
-      if (que === 'basico' && desde === ANTIER.desde && falla) throw new Error('500')
+      // Un fallo que no se reintenta (`reintentarSalvoSinPermiso`): aquí importa qué pasa cuando ya quedó caída.
+      if (que === 'basico' && desde === ANTIER.desde && falla) throw Object.assign(new Error('403'), { response: { status: 403 } })
       return tarjetas
     }
     const { result } = montar({})
@@ -413,5 +414,26 @@ describe('«Hoy» a la mitad se compara con «Ayer» hasta la misma hora (hz:117
     })
 
     expect(hasta('basico', ANTIER.desde)).toHaveLength(1)
+  })
+})
+
+describe('«Venta media» divide entre ventas, no entre cobros (hz:57ef22f9:D5)', () => {
+  const con = (summary: object) => ({ ...tarjetas, summary: { ...tarjetas.summary, ...summary } })
+
+  it('🔴 una venta de $1,000 en dos cobros dice $1,000 y 2 transacciones; la flecha compara medias por venta', async () => {
+    red.responder = (_que, desde) =>
+      desde === HOY.desde
+        ? con({ totalAmount: 1000, totalTransactions: 2, salesCount: 1 })
+        : con({ totalAmount: 800, totalTransactions: 4, salesCount: 1 })
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    expect(result.current).toMatchObject({ avgTicket: 1000, totalTransactions: 2, avgTicketChangePercentage: 25 })
+  })
+
+  it('con un SERVIDOR que todavía no cuenta ventas, como antes', async () => {
+    red.responder = () => con({ totalAmount: 1000, totalTransactions: 2 })
+    const { result } = montar({})
+    await waitFor(() => expect(result.current.comparacionLista).toBe(true))
+    expect(result.current.avgTicket).toBe(500)
   })
 })
