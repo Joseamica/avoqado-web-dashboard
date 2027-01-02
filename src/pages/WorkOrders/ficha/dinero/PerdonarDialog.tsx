@@ -8,7 +8,7 @@ import { ventaAlCerrar } from '../../acciones'
 import { CampoDeMotivo } from '../CampoDeMotivo'
 import { useMotivo } from '../useMotivo'
 import { AvisosDeDinero } from './AvisosDeDinero'
-import { useEnvioDeDinero, useLoMandado } from './useEnvioDeDinero'
+import { useEnvioDeDinero, useLoMandado, useReciente } from './useEnvioDeDinero'
 import type { PropsDelEncargo } from './VentanasDeDinero'
 
 /** Ya no se le cobra lo que falta, todo. Se monta al abrirla. */
@@ -33,6 +33,7 @@ export function PerdonarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
   const amount = Currency(money.remaining)
   const yaNo = !vieja && !enviando && !ficha.actions?.includes('FORGIVE')
   const venta = ventaAlCerrar(money)
+  const reciente = useReciente(money.remaining)
 
   const perdonar = () => {
     if (!congelado && !vale()) return
@@ -60,7 +61,7 @@ export function PerdonarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
       }
       esperando={t('detail.money.sending')}
       ocupado={enviando}
-      falta={tipo !== 'duda' && (congelado || vieja || yaNo)}
+      falta={tipo !== 'duda' && (congelado || vieja || yaNo || reciente)}
       onAceptar={perdonar}
       salir={congelado ? tComun('close') : undefined}
       conCampos

@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'
-import { RATO_DEL_DOBLE_CLIC_MS } from '@/lib/llaveDeEnvio'
 import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import { Ventana } from '@/pages/Reservations/components/Ventana'
 import { cancelWorkOrder } from '@/services/workOrder.service'
@@ -13,7 +11,7 @@ import { ventaAlCerrar } from '../../acciones'
 import { CampoDeMotivo } from '../CampoDeMotivo'
 import { useMotivo } from '../useMotivo'
 import { AvisosDeDinero } from './AvisosDeDinero'
-import { useEnvioDeDinero, useLoMandado } from './useEnvioDeDinero'
+import { useEnvioDeDinero, useLoMandado, useReciente } from './useEnvioDeDinero'
 import type { PropsDelEncargo } from './VentanasDeDinero'
 
 interface Props extends PropsDelEncargo {
@@ -51,11 +49,7 @@ export function CancelarConDineroDialog(props: Props) {
   const seQueda = t('detail.money.cancel.keeps', { amount: Currency(received) })
 
   // Al volver de devolver, el toque de más cae donde queda este botón, con el motivo ya escrito. Y esto no se deshace.
-  const [reciente, setReciente] = useState(true)
-  useEffect(() => {
-    const rato = setTimeout(() => setReciente(false), RATO_DEL_DOBLE_CLIC_MS)
-    return () => clearTimeout(rato)
-  }, [])
+  const reciente = useReciente(received)
 
   const cancelar = () => {
     if (!congelado && !vale()) return

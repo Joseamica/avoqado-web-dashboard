@@ -195,3 +195,13 @@ export function useLoMandado<T>(leido: T, { enviando, congelado }: { enviando: b
   if (!enviando && !congelado) visto.current = leido
   return visto.current
 }
+
+/** La ventana acaba de abrir, o su cifra de cambiar: el toque que ya iba no acepta una que la persona no leyó. */
+export function useReciente(cifra: number): boolean {
+  const [leida, setLeida] = useState<number>()
+  useEffect(() => {
+    const rato = setTimeout(() => setLeida(cifra), RATO_DEL_DOBLE_CLIC_MS)
+    return () => clearTimeout(rato)
+  }, [cifra])
+  return leida !== cifra
+}

@@ -620,6 +620,7 @@ describe('Perdonar lo que falta', () => {
     expect(arriba()).toEqual([`${CAMBIÓ} Ahora falta $500.00.`])
     expect(motivo()).toHaveValue('Salió con un detalle')
     expect(confirmar()).toHaveTextContent('Perdonar $500.00')
+    await pasan(500) // la cifra es otra: primero se alcanza a leer
     await mandar()
     expect(escrituras.map(e => e.cuerpo.amount)).toEqual([700, 500])
     cerrada()
@@ -791,6 +792,7 @@ describe('Cancelar con dinero', () => {
     expect(motivo()).toHaveValue('Ya no lo quiso')
     expect(confirmar()).toHaveTextContent('Cancelar y quedarme con $600.00')
     expect(ficha.status).toBe('ACCEPTED')
+    await pasan(500) // la cifra es otra: primero se alcanza a leer
     await mandar()
     expect(escrituras.map(e => e.cuerpo.keep)).toEqual([500, 600])
     cerrada()
@@ -1027,4 +1029,68 @@ it('🔴 quien fía sin que el panel recuerde su permiso no ve otra ventana al q
   await mandar()
   expect(document.body).not.toHaveTextContent('Hace falta un permiso')
   cerrada()
+})
+
+describe('La cifra cambia con la ventana abierta', () => {
+  const vuelve = async () => {
+    await act(async () => void window.dispatchEvent(new Event('visibilitychange')))
+    await pasan(50)
+  }
+  const CASOS: [Que, FichaVista, string, string, Record<string, unknown>][] = [
+    ['Perdonar lo que falta', listoYDebe, 'Perdonar $700.00', 'Perdonar $500.00', { amount: 500 }],
+    ['Cancelar encargo', conDosAbonos, 'Cancelar y quedarme con $500.00', 'Cancelar y quedarme con $700.00', { keep: 700 }],
+  ]
+
+  it.each(CASOS)(
+    '🔴 %s: el toque que ya iba no acepta la cifra que no leyó; medio segundo después, sí',
+    async (que, de, antes, hoy, manda) => {
+      await abrir(que, de)
+      escribirMotivo('Lo platicamos')
+      expect(confirmar()).toHaveTextContent(antes)
+      expect(confirmar()).toBeEnabled()
+      abonar(200)
+      await vuelve()
+      expect(confirmar()).toHaveTextContent(hoy)
+      expect(confirmar()).toBeDisabled()
+      await mandar()
+      expect(escrituras).toEqual([])
+      await pasan(500)
+      expect(confirmar()).toBeEnabled()
+      await mandar()
+      expect(escrituras.map(e => e.cuerpo)).toEqual([expect.objectContaining(manda)])
+      cerrada()
+    },
+  )
+
+  it.each(CASOS)('%s: si al volver la cifra es la misma, el botón no se apaga', async (que, de) => {
+    await abrir(que, de)
+    otroCambio()
+    await vuelve()
+    expect(confirmar()).toBeEnabled()
+  })
+
+  it.each(CASOS)(
+    '🔴 %s: el SERVIDOR lo negó por la cifra; el segundo toque seguido tampoco acepta la nueva',
+    async (que, de, _antes, hoy) => {
+      await abrir(que, de)
+      escribirMotivo('Lo platicamos')
+      abonar(200)
+      await mandar()
+      expect(confirmar()).toHaveTextContent(hoy)
+      await mandar()
+      expect(escrituras).toHaveLength(1)
+    },
+  )
+
+  it.each(CASOS)('%s: en duda, «Intentar otra vez» no espera aunque otra persona haya abonado', async (que, de) => {
+    await abrir(que, de)
+    escribirMotivo('Lo platicamos')
+    averigua = false
+    guion = ['no-llega']
+    await mandar(YA_AVERIGUO)
+    expect(arriba()).toEqual([DUDA])
+    abonar(200)
+    await vuelve()
+    expect(confirmar()).toBeEnabled()
+  })
 })
