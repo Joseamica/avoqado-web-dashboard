@@ -55,7 +55,9 @@ export function PerdonarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
             ? t('detail.money.forgive.description', { amount })
             : [t('detail.money.forgive.noSale', { amount }), venta === 'rest' && t('detail.money.sale.rest')].filter(Boolean).join(' ')
       }
-      boton={tipo === 'duda' ? t('detail.money.tryAgain') : t('detail.money.forgive.save', { amount })}
+      boton={
+        tipo === 'duda' ? t('detail.money.tryAgain') : t(`detail.money.forgive.${money.remaining ? 'save' : 'saveNoAmount'}`, { amount })
+      }
       esperando={t('detail.money.sending')}
       ocupado={enviando}
       falta={tipo !== 'duda' && (congelado || vieja || yaNo)}

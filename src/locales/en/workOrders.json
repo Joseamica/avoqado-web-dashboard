@@ -635,6 +635,7 @@
         "reason": "Why are you forgiving it?",
         "reasonMissing": "Write why you're forgiving it.",
         "save": "Forgive {{amount}}",
+        "saveNoAmount": "Forgive",
         "done": "{{amount}} was forgiven on {{folio}}"
       },
       "cancel": {

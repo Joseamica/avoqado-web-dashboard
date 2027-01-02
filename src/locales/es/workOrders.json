@@ -635,6 +635,7 @@
         "reason": "¿Por qué se lo perdonas?",
         "reasonMissing": "Escribe por qué se lo perdonas.",
         "save": "Perdonar {{amount}}",
+        "saveNoAmount": "Perdonar",
         "done": "Se perdonaron {{amount}} en {{folio}}"
       },
       "cancel": {

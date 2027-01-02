@@ -640,6 +640,7 @@ describe('Perdonar lo que falta', () => {
     expect(nota()).toEqual([])
     expect(dice()).toHaveAccessibleDescription('E-0142 · Ana')
     expect(confirmar()).toBeDisabled()
+    expect(confirmar()).toHaveTextContent(/^Perdonar$/)
   })
   it('🔴 sin respuesta, y ahora falta $0 porque pagó: no se perdonó nada', async () => {
     await abrir('Perdonar lo que falta', listoYDebe)
