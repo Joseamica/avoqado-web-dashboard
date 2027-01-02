@@ -7,26 +7,40 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
+import { useToast } from '@/hooks/use-toast'
 import { useDebounce } from '@/hooks/useDebounce'
 import { falloDeCarga } from '@/lib/falloDeCarga'
 import { cn } from '@/lib/utils'
 import { teamService } from '@/services/team.service'
 import {
+  DemasiadosMovimientos,
+  getTodaLaBitacora,
   getVenueActivityLog,
   getVenueActivityLogActions,
+  TOPE_DE_LA_DESCARGA,
   type VenueActivityLogEntry,
   type VenueActivityLogFilters,
   type VenueActivityLogResponse,
 } from '@/services/venueActivity.service'
 import { useVenueDateTime } from '@/utils/datetime'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ScrollText, Search } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, ScrollText, Search } from 'lucide-react'
 import { DateTime } from 'luxon'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { iconFor, TONE_STYLES } from './activity-log/actionDisplay'
-import { accionesQueSeLlaman, actionLabel, actionTone, dateFilterToRange, formatEntityId, groupByDay, toDetailRows, datosDe, detailValueWithPeopleOf, quienLoHizo } from './activity-log/formatActivity'
+import { renglonesDelExcel } from './activity-log/bitacoraExcel'
+import {
+  accionesQueSeLlaman,
+  actionLabel,
+  actionTone,
+  dateFilterToRange,
+  detalleDelMovimiento,
+  formatEntityId,
+  groupByDay,
+  quienLoHizo,
+} from './activity-log/formatActivity'
 
 // ── Pantalla ──────────────────────────────────────────────────────────────────
 
@@ -36,9 +50,10 @@ const PAGE_SIZE = 25
 const diaDeLaUrl = (valor: string | null) => (/^\d{4}-\d{2}-\d{2}$/.test(valor ?? '') && DateTime.fromISO(valor!).isValid ? valor : null)
 
 function VenueActivityLog() {
-  const { t } = useTranslation('organization')
-  const { venueId } = useCurrentVenue()
-  const { venueTimezone, formatCalendarDate } = useVenueDateTime()
+  const { t, i18n } = useTranslation('organization')
+  const { venueId, venue } = useCurrentVenue()
+  const { venueTimezone, formatCalendarDate, formatDateTime } = useVenueDateTime()
+  const { toast } = useToast()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [actionFilter, setActionFilter] = useState<string | null>(null)
@@ -162,14 +177,53 @@ function VenueActivityLog() {
     filtrarPorUrl({ persona: null, dia: null })
   }
 
+  const numero = (n: number) => n.toLocaleString(i18n.language === 'es' ? 'es-MX' : i18n.language)
+  const [avance, setAvance] = useState<{ leidos: number; total: number } | null>(null)
+  const exportar = async () => {
+    setAvance({ leidos: 0, total: pagination?.total ?? 0 })
+    try {
+      const todo = await getTodaLaBitacora(venueId!, filters, (leidos, total) => setAvance({ leidos, total }))
+      const { exportToExcel, generateFilename } = await import('@/utils/export') // pesa: sólo se baja al exportar
+      const titulo = t('activityLog.title')
+      await exportToExcel(
+        renglonesDelExcel(todo.logs, todo.personas, t, venueTimezone, formatDateTime),
+        generateFilename(titulo, venue?.name),
+        titulo,
+      )
+    } catch (error) {
+      toast(
+        error instanceof DemasiadosMovimientos
+          ? {
+              title: t('activityLog.export.tooMany'),
+              description: t('activityLog.export.tooManyHint', { total: numero(error.total), max: numero(TOPE_DE_LA_DESCARGA) }),
+              variant: 'destructive',
+            }
+          : { title: t('activityLog.export.error'), variant: 'destructive' },
+      )
+    } finally {
+      setAvance(null)
+    }
+  }
+
   return (
     <FeatureGate feature="VENUE_AUDIT_LOG">
       <TooltipProvider delayDuration={200}>
         <div className="space-y-5">
           {/* Encabezado */}
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('activityLog.title')}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{t('activityLog.subtitleVenue')}</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('activityLog.title')}</h1>
+              <p className="mt-1 text-sm text-muted-foreground">{t('activityLog.subtitleVenue')}</p>
+            </div>
+            {/* Apagado mientras la lista se pone al día: baja lo que se está viendo, no lo del filtro anterior. */}
+            <Button
+              variant="outline"
+              onClick={exportar}
+              disabled={!!avance || !pagination?.total || isFetching || bitacora.isError || searchTerm !== debouncedSearch}
+            >
+              {avance ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              {avance ? t('activityLog.export.progress', { leidos: numero(avance.leidos), total: numero(avance.total) }) : t('activityLog.export.button')}
+            </Button>
           </div>
 
           {/* Barra de filtros — mismo orden en que se leen las columnas */}
@@ -350,18 +404,7 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
   const who = quienLoHizo(log, t)
 
   const detailRows = useMemo(
-    () =>
-      toDetailRows(
-        datosDe(log, t),
-        key => {
-          const full = `activityLog.detailKeys.${key}`
-          // La misma clave quiere decir otra cosa en otra entidad (`tier` de un plan o de un referido): `clave_Entidad`, si existe.
-          const translated = t(full, { context: log.entity })
-          return translated === full ? null : translated
-        },
-        word => t(`activityLog.words.${word}`),
-        detailValueWithPeopleOf(t, personas, formatDateTime, log.entity),
-      ),
+    () => detalleDelMovimiento(log, t, personas, formatDateTime),
     // `formatDateTime` nace nuevo en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambia con la zona y el idioma, que `t` ya trae.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [log.action, log.data, log.entity, personas, t, venueTimezone],

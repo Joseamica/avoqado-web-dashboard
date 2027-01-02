@@ -249,12 +249,20 @@
     "empty": "Aucune activité enregistrée pour l'instant",
     "system": "Système",
     "systemHint": "Effectué par le système, pas par une personne",
+    "export": {
+      "button": "Exporter",
+      "progress": "Préparation de {{leidos}} sur {{total}}…",
+      "error": "L’exportation a échoué. Réessayez.",
+      "tooMany": "Trop d’entrées pour un seul fichier",
+      "tooManyHint": "Il y en a {{total}} et un fichier en contient {{max}}. Choisissez moins de jours dans « Date » et exportez à nouveau."
+    },
     "columns": {
       "action": "Action",
       "entity": "Sur quoi",
       "performedBy": "Qui",
       "venue": "Établissement",
       "date": "Quand",
+      "which": "Lequel",
       "details": "Détails"
     },
     "filters": {
