@@ -60,7 +60,7 @@ import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
-import { folioDeEncargo, getOrderTypeConfig } from '@/utils/orderStatus'
+import { getOrderTypeConfig } from '@/utils/orderStatus'
 import { useNombreDelTipo } from '@/pages/Order/tiposDeVenta'
 import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -612,19 +612,17 @@ export default function PaymentId() {
     updatePaymentMutation.mutate(editedValues)
   }
 
-  const folio = payment?.order?.orderNumber && (folioDeEncargo(payment.order) ?? formatOrderNumber(payment.order.orderNumber))
-
   // Set breadcrumb with order number
   useEffect(() => {
-    if (folio && paymentId) {
-      setCustomSegment(paymentId, folio)
+    if (payment?.order?.orderNumber && paymentId) {
+      setCustomSegment(paymentId, formatOrderNumber(payment.order.orderNumber))
     }
     return () => {
       if (paymentId) {
         clearCustomSegment(paymentId)
       }
     }
-  }, [folio, paymentId, setCustomSegment, clearCustomSegment])
+  }, [payment?.order?.orderNumber, paymentId, setCustomSegment, clearCustomSegment])
 
   // Toggle section handler
   const toggleSection = (section: keyof SectionState) => {
@@ -972,7 +970,9 @@ export default function PaymentId() {
                   </div>
                   <div>
                     <Label className="text-xs text-muted-foreground">{t('detail.fields.orderId')}</Label>
-                    <p className="text-sm font-mono mt-1">{folio || t('detail.fields.notAvailable')}</p>
+                    <p className="text-sm font-mono mt-1">
+                      {payment?.order?.orderNumber ? formatOrderNumber(payment.order.orderNumber) : t('detail.fields.notAvailable')}
+                    </p>
                   </div>
                   <div>
                     <Label className="text-xs text-muted-foreground">{t('detail.fields.table')}</Label>
@@ -1666,7 +1666,7 @@ export default function PaymentId() {
                           to={`${fullBasePath}/orders/${payment.order.id}`}
                           className="font-mono text-xs text-primary hover:underline flex items-center gap-1 transition-colors"
                         >
-                          {folio}
+                          {formatOrderNumber(payment.order.orderNumber)}
                           <ArrowRight className="h-3 w-3" />
                         </Link>
                       </div>
