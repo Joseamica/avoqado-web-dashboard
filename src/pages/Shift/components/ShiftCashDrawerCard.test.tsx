@@ -3,18 +3,20 @@
  * faltante que ya se corrigió se leía como si siguiera (hz:57ef22f9).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ sessions: [] as unknown[], falla: false, pedidos: [] as unknown[] }))
+const h = vi.hoisted(() => ({ sessions: [] as unknown[], trasCorregir: [] as unknown[], falla: false, pedidos: [] as unknown[] }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o && 'amount' in o ? `${k}|${o.amount}` : k) }),
 }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDateTime: (s: string) => s }) }))
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: () => {} }) }))
 vi.mock('@/api', () => ({
   default: {
+    post: async () => ((h.sessions = h.trasCorregir), { data: {} }),
     get: (url: string, config?: { params?: Record<string, unknown> }) => {
       h.pedidos.push({ url, params: config?.params })
       return h.falla ? Promise.reject(new Error('Network Error')) : Promise.resolve({ data: { sessions: h.sessions } })
@@ -22,6 +24,7 @@ vi.mock('@/api', () => ({
   },
 }))
 
+import { CorrectCashCountDialog } from './CorrectCashCountDialog'
 import { ShiftCashDrawerCard, type ShiftCashDrawer } from './ShiftCashDrawerCard'
 
 const CERRADA: ShiftCashDrawer = {
@@ -56,11 +59,23 @@ const CORREGIDO = {
   diferenciaConLoQueLlego: 0,
 }
 
-function pintar(drawer: ShiftCashDrawer) {
+function pintar(drawer: ShiftCashDrawer, conVentana = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <ShiftCashDrawerCard drawer={drawer} />
+      {conVentana && (
+        <CorrectCashCountDialog
+          open
+          onOpenChange={() => {}}
+          venueId="v1"
+          shiftId="s1"
+          countedCash={6500}
+          cashDifference={-18000}
+          expectedAmount={24500}
+          correctionCount={0}
+        />
+      )}
     </QueryClientProvider>,
   )
 }
@@ -82,6 +97,17 @@ describe('ShiftCashDrawerCard', () => {
     ])
     expect(screen.getByText('drawer.short $18,000.00')).toBeInTheDocument()
     expect(screen.getByText('$24,500.00')).toBeInTheDocument()
+  })
+
+  it('🔴 al corregir el conteo, «Con lo que llegó después» se vuelve a leer: no se queda con la diferencia de antes', async () => {
+    h.sessions = [CORREGIDO]
+    h.trasCorregir = [{ ...CORREGIDO, diferenciaConLoQueLlego: 500 }]
+    pintar(CERRADA, true)
+    expect(await screen.findByTestId('con-lo-que-llego')).toHaveTextContent('drawer.after.withBalanced|$0.00')
+    fireEvent.change(screen.getByLabelText('detail.correctCount.amount'), { target: { value: '7000' } })
+    fireEvent.change(screen.getByLabelText('detail.correctCount.reason'), { target: { value: 'Conté mal' } })
+    fireEvent.click(screen.getByRole('button', { name: 'detail.correctCount.save' }))
+    await waitFor(() => expect(screen.getByTestId('con-lo-que-llego')).toHaveTextContent('drawer.after.withOver|$500.00'))
   })
 
   it('si no llegó nada después, la tarjeta se ve como siempre', async () => {

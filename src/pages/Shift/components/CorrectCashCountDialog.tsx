@@ -93,6 +93,8 @@ export function CorrectCashCountDialog({
       queryClient.invalidateQueries({
         predicate: query => query.queryKey[0] === 'shifts' && query.queryKey[1] === venueId,
       })
+      // «Con lo que llegó después» sale de la caja, no del turno (`useCorteDeCaja`), y la diferencia firmada acaba de cambiar.
+      queryClient.invalidateQueries({ queryKey: ['cash-drawer', 'un-corte', venueId] })
       onOpenChange(false)
     },
     onError: (e: any) => {
