@@ -295,6 +295,9 @@ export default function PayLaterAging() {
     ].sort((a, b) => b.daysOld - a.daysOld)
   }, [data])
 
+  // Un negocio sin mesas no ve esa columna: su palabra («Caja» en una tienda) junto al dinero se leía como la caja de efectivo.
+  const hayMesas = allOrders.some(o => o.tableName)
+
   // Apply the active bucket filter (driven by clicking a summary tile)
   const visibleOrders = useMemo(() => {
     if (!selectedBucket) return allOrders
@@ -403,11 +406,15 @@ export default function PayLaterAging() {
           </div>
         ),
       },
-      {
-        accessorKey: 'tableName',
-        header: term('table'),
-        cell: ({ row }) => <span className="text-muted-foreground">{row.original.tableName || '—'}</span>,
-      },
+      ...(hayMesas
+        ? [
+            {
+              accessorKey: 'tableName',
+              header: term('table'),
+              cell: ({ row }) => <span className="text-muted-foreground">{row.original.tableName || '—'}</span>,
+            } satisfies ColumnDef<AgingOrder>,
+          ]
+        : []),
       {
         accessorKey: 'daysOld',
         header: t('payLaterAging.columns.aging'),
@@ -511,7 +518,7 @@ export default function PayLaterAging() {
         ),
       },
     ],
-    [formatDate, navigate, t, term, daysLabel, can, fullBasePath]
+    [formatDate, navigate, t, term, hayMesas, daysLabel, can, fullBasePath]
   )
 
   const sinDatos = data === undefined
@@ -678,7 +685,7 @@ export default function PayLaterAging() {
               enableSearch={true}
               searchValue={texto}
               onSearchChange={setTexto}
-              searchPlaceholder={t('payLaterAging.searchPlaceholder', { table: term('table').toLowerCase() })}
+              searchPlaceholder={t(`payLaterAging.searchPlaceholder${hayMesas ? '' : 'NoTable'}`, { table: term('table').toLowerCase() })}
               tableId="pay-later-aging:main"
               stickyFirstColumn={true}
             />

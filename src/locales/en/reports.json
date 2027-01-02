@@ -450,6 +450,7 @@
     "detailTitle": "Order Details",
     "detailSubtitle": "Pending payment, sorted from most to least overdue",
     "searchPlaceholder": "Search by order, customer or {{table}}...",
+    "searchPlaceholderNoTable": "Search by order or customer...",
     "empty": {
       "title": "No accounts receivable",
       "subtitle": "All \"Pay Later\" orders are settled. Well done!"

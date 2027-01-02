@@ -136,9 +136,17 @@ describe('Cuentas por cobrar · encargos', () => {
     ['SALON', 'Estación', 'Buscar por orden, cliente o estación...'],
   ])('🔴 la palabra es la del giro, como en «Ventas» (%s): un negocio sin mesas no lee «Mesa»', async (giro, columna, buscador) => {
     m.giro = giro
-    pintar(ENCARGO)
+    pintar(ENCARGO, { ...VENTA, tableName: 'Terraza 4' })
     await renglon('E-0142')
     expect(screen.getByRole('columnheader', { name: columna })).toBeInTheDocument()
     expect(screen.getByPlaceholderText(buscador)).toBeInTheDocument()
+  })
+
+  it('🔴 si ninguna cuenta tiene mesa, no sale la columna ni la nombra el buscador: «Caja» junto al dinero se leía como la de efectivo', async () => {
+    m.giro = 'JEWELRY'
+    pintar(ENCARGO, VENTA)
+    await renglon('E-0142')
+    expect(screen.queryByRole('columnheader', { name: 'Caja' })).toBeNull()
+    expect(screen.getByPlaceholderText('Buscar por orden o cliente...')).toBeInTheDocument()
   })
 })

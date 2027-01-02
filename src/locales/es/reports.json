@@ -450,6 +450,7 @@
     "detailTitle": "Detalle de Órdenes",
     "detailSubtitle": "Pendientes de pago, ordenadas de más a menos vencidas",
     "searchPlaceholder": "Buscar por orden, cliente o {{table}}...",
+    "searchPlaceholderNoTable": "Buscar por orden o cliente...",
     "empty": {
       "title": "No tienes cuentas por cobrar",
       "subtitle": "Todas las órdenes \"Pagar Después\" están liquidadas. ¡Bien hecho!"
