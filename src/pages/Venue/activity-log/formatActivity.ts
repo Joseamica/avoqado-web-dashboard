@@ -193,6 +193,7 @@ const EN_OTRA_PANTALLA: Record<string, string> = {
   method_Payment: 'payment:receipt.methods.*',
   method_WorkOrder: 'payment:receipt.methods.*',
   reason_Payment: 'payment:refund.reasons.*',
+  source_Payment: 'payment:sources.*',
   method_Reservation: 'reservations:detail.checkInMethod.*',
   status_Reservation: 'reservations:status.*',
   scope_Discount: 'promotions:discounts.form.scopes.*',

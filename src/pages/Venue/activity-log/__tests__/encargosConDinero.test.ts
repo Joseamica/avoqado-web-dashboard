@@ -113,9 +113,10 @@ describe('bitácora: un pago anotado a mano', () => {
 
   it('en español: su nombre, lo que se escribió y nada que sólo le sirva al sistema', async () => {
     await i18n.changeLanguage('es')
-    expect(tituloDe(PAGO, t)).toBe('Pago anotado a mano')
-    expect(accionesQueSeLlaman('anotado a mano', [PAGO.action, 'PAYMENT_REFUNDED'], t)).toBe(PAGO.action)
+    expect(tituloDe(PAGO, t)).toBe('Pago manual anotado')
+    expect(accionesQueSeLlaman('pago manual', [PAGO.action, 'PAYMENT_REFUNDED'], t)).toBe(PAGO.action)
     expect(leido(ABONO)).toEqual(['Monto: 500.00', 'Método: Efectivo', 'Origen: Otro'])
+    expect(leido({ ...ABONO, source: 'WEB' })).toContain('Origen: Web')
     expect(
       leido({
         ...ABONO,
@@ -136,7 +137,7 @@ describe('bitácora: un pago anotado a mano', () => {
 
   it('y en inglés', async () => {
     await i18n.changeLanguage('en')
-    expect(tituloDe(PAGO, t)).toBe('Payment recorded by hand')
+    expect(tituloDe(PAGO, t)).toBe('Manual payment recorded')
     expect(leido({ ...ABONO, taxAmount: '80.00', discountAmount: '20.00', externalSource: 'Otra app' })).toEqual([
       'Amount: 500.00',
       'Tax: 80.00',
