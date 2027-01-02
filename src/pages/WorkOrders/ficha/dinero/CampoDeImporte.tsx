@@ -10,7 +10,7 @@ interface Props {
   valor: string
   onCambio: (valor: string) => void
   error?: string
-  /** Un toque que lo llena. */
+  /** Un toque que lo llena. En ceros no sale: no hay nada que poner. */
   toque?: { texto: string; importe: number; apagado?: boolean }
   children?: ReactNode
 }
@@ -36,7 +36,7 @@ export function CampoDeImporte({ campo, etiqueta, valor, onCambio, error, toque,
       decimal
       ayuda={
         <>
-          {toque && (
+          {!!toque?.importe && (
             <Button
               type="button"
               variant="outline"

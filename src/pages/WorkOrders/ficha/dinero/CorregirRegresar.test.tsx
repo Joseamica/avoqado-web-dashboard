@@ -1029,6 +1029,7 @@ describe('Le regreso dinero', () => {
       await pasan(50)
       expect(arriba()).toEqual([YA_NO])
       expect(confirmar()).toBeDisabled()
+      expect(ventana().queryByRole('button', { name: /\$0\.00/ })).toBeNull() // ni «Todo: $0.00»
     })
   })
 })

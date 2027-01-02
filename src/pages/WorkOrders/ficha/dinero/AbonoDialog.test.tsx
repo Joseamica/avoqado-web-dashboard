@@ -545,6 +545,7 @@ describe('Anotar abono · parte de lo que hay ahora', () => {
     await pasan(50)
     expect(arriba()).toEqual(['Este encargo cambió y esto ya no se puede hacer. Cierra y revisa cómo quedó.'])
     expect(boton('Anotar abono')).toBeDisabled()
+    expect(ventana().queryByRole('button', { name: /\$0\.00/ })).toBeNull() // ni «Falta $0.00»
   })
 })
 
