@@ -243,7 +243,7 @@ export function RegresarDialog({
         <>
           <p className="break-words text-sm font-medium">
             {[
-              [Currency(movimiento.amount), tip > 0 && t('detail.money.movement.tip', { sign: '+', amount: Currency(tip) })]
+              [Currency(movimiento.enteredAmount), tip > 0 && t('detail.money.movement.tip', { sign: '+', amount: Currency(tip) })]
                 .filter(Boolean)
                 .join(' '),
               etiquetaDeMetodo(movimiento.method, tPago),

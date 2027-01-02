@@ -563,6 +563,13 @@ describe('Le regreso dinero', () => {
     for (const f of formas) expect(f).not.toBeChecked()
   })
 
+  it('🔴 ya corregido una vez: arriba dice lo que quedó de ese abono, no lo del renglón', async () => {
+    await abrir('Le regreso dinero', corregido, /Transferencia Bancaria, \$400\.00/)
+    expect(ventana().getByText(/^\$100\.00 · Transferencia Bancaria · /)).toBeInTheDocument()
+    expect(ventana().queryByText(/\$400\.00/)).toBeNull()
+    expect(boton('Todo: $100.00')).toBeEnabled()
+  })
+
   it('en efectivo sale de la caja; va lo que se veía que se podía regresar', async () => {
     await abrir('Le regreso dinero', listoYDebe, EFECTIVO_300)
     expect(ventana().getByText('El efectivo sale de «Caja principal».')).not.toBeVisible()
