@@ -408,11 +408,11 @@
   },
   "payLaterAging": {
     "title": "Accounts Receivable",
-    "subtitle": "\"Pay Later\" orders grouped by aging",
+    "subtitle": "\"Pay Later\" bills grouped by aging",
     "liveBadge": "Updated every minute",
     "totalLabel": "Total receivable",
-    "order": "{{count}} order",
-    "orders": "{{count}} orders",
+    "order": "{{count}} bill",
+    "orders": "{{count}} bills",
     "atRisk": "{{amount}} at risk",
     "atRiskCaption": "{{pct}}% overdue 60+ days",
     "day": "{{count}} day",
@@ -430,7 +430,7 @@
       "critical": "Critical"
     },
     "columns": {
-      "order": "Order",
+      "order": "Bill #",
       "customer": "Customer",
       "aging": "Aging",
       "date": "Date",
@@ -441,33 +441,33 @@
     },
     "noName": "No name",
     "rowActions": {
-      "viewOrder": "View Order",
+      "viewOrder": "View bill",
       "viewWorkOrder": "View custom order",
       "viewCustomer": "View Customer",
-      "settle": "Settle Order",
-      "cancel": "Cancel order"
+      "settle": "Settle bill",
+      "cancel": "Cancel bill"
     },
-    "detailTitle": "Order Details",
+    "detailTitle": "Bill details",
     "detailSubtitle": "Pending payment, sorted from most to least overdue",
-    "searchPlaceholder": "Search by order, customer or {{table}}...",
-    "searchPlaceholderNoTable": "Search by order or customer...",
+    "searchPlaceholder": "Search by bill #, customer or {{table}}...",
+    "searchPlaceholderNoTable": "Search by bill # or customer...",
     "empty": {
       "title": "No accounts receivable",
-      "subtitle": "All \"Pay Later\" orders are settled. Well done!"
+      "subtitle": "All \"Pay Later\" bills are settled. Well done!"
     },
     "error": {
       "title": "Error",
       "load": "Failed to load the aging report: {{message}}"
     },
     "settle": {
-      "successTitle": "Order Settled",
-      "successDesc": "Order {{order}} has been marked as paid",
+      "successTitle": "Bill settled",
+      "successDesc": "Bill {{order}} has been marked as paid",
       "errorTitle": "Error",
-      "errorDesc": "Failed to settle the order",
+      "errorDesc": "Failed to settle the bill",
       "uncertainTitle": "We don’t know whether it was settled",
       "uncertainDesc": "Try again: if it was already settled, it won’t be recorded twice.",
-      "dialogTitle": "Settle Order",
-      "dialogDesc": "Mark order {{order}} as paid",
+      "dialogTitle": "Settle bill",
+      "dialogDesc": "Mark bill {{order}} as paid",
       "customer": "Customer",
       "balance": "Pending balance",
       "daysOverdue": "Days overdue",
@@ -475,22 +475,22 @@
       "notesPlaceholder": "E.g. Cash payment, Bank transfer...",
       "notesHelp": "Add details about how the payment was received",
       "cancel": "Cancel",
-      "confirm": "Settle Order",
+      "confirm": "Settle bill",
       "submitting": "Settling..."
     },
     "cancelOrder": {
-      "dialogTitle": "Cancel order {{order}}?",
+      "dialogTitle": "Cancel bill {{order}}?",
       "dialogDesc": "Use it for an account that will never be paid, for example one opened by mistake. It leaves Accounts Receivable and can't be undone.",
       "reasonLabel": "Reason",
       "reasonPlaceholder": "E.g. opened by mistake, the customer never came...",
       "reasonHelp": "It is saved in the activity log with your name.",
       "back": "Go back",
-      "confirm": "Cancel order",
+      "confirm": "Cancel bill",
       "submitting": "Cancelling...",
-      "successTitle": "Order cancelled",
-      "successDesc": "Order {{order}} was cancelled.",
+      "successTitle": "Bill cancelled",
+      "successDesc": "Bill {{order}} was cancelled.",
       "alreadyTitle": "Already cancelled",
-      "alreadyDesc": "Order {{order}} was already cancelled.",
+      "alreadyDesc": "Bill {{order}} was already cancelled.",
       "errorTitle": "Not cancelled"
     }
   },

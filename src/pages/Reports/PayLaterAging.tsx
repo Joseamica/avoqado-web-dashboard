@@ -184,7 +184,7 @@ export default function PayLaterAging() {
   const [orderToSettle, setOrderToSettle] = useState<AgingOrder | null>(null)
   const [settleNotes, setSettleNotes] = useState('')
   const [selectedBucket, setSelectedBucket] = useState<BucketKey | null>(null)
-  // «Cancelar orden» (Amaena, 30-oct): una cuenta sin nada pagado y que no es de mesa. El servidor decide; esto sólo esconde
+  // «Cancelar cuenta» (Amaena, 30-oct): una cuenta sin nada pagado y que no es de mesa. El servidor decide; esto sólo esconde
   // el botón donde no aplica.
   const { can } = useAccess()
   const { t: tOrders } = useTranslation('orders')
