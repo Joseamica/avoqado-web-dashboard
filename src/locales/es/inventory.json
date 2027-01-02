@@ -896,6 +896,7 @@
       "costCleared": "Cambiaste cómo se vende: el costo anterior ya no aplica. Escríbelo de nuevo.",
       "costChanged": "Cambiaste cómo se vende: el costo anterior ({{costo}}) ya no aplica. Escríbelo de nuevo.",
       "reorderPoint": "Punto de Reorden",
+      "reorderPointRequired": "Escribe el punto de reorden (puede ser 0)",
       "reorderPointHelp": "Al llegar a este número, el producto se marca con stock bajo en la lista de Productos.",
       "notesPlaceholder": "Instrucciones de preparación, notas de cocción, etc.",
       "ingredientsNote": "Puedes agregar ingredientes después de crear el producto",

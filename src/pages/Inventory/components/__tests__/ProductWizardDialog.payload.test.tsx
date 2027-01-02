@@ -627,6 +627,36 @@ describe('ProductWizardDialog: observed request contracts before the visual move
     expect(editProduct).not.toHaveBeenCalled()
   })
 
+  // Mínimo borrado: viajaba `null` y el SERVIDOR contestaba «Se esperaba un número y llegó vacío», sin decir cuál (hz:nube0000:naa073cf).
+  const minimo = () => screen.getByLabelText(/^wizard\.step3\.reorderPoint/)
+  it('🔴 en el alta, un mínimo en blanco se pide junto a su campo y no manda nada; con 0 sí guarda', async () => {
+    mount()
+    await fillProduct('Vaso', '55')
+    await enableInventory()
+    change(screen.getByLabelText(/^wizard\.step3\.initialStock/), '12')
+    change(screen.getByLabelText(/^wizard\.step3\.costPerUnit/), '12.5')
+    change(minimo(), '')
+    await userEvent.click(screen.getByRole('button', { name: 'wizard.finish' }))
+    expect(await screen.findByText('wizard.step3.reorderPointRequired')).toBeInTheDocument()
+    expect(inventory.productWizardApi.createProductWithInventory).not.toHaveBeenCalled()
+    change(minimo(), '0')
+    expect(screen.queryByText('wizard.step3.reorderPointRequired')).not.toBeInTheDocument()
+    await saveCreate()
+    expect(inventory.productWizardApi.createProductWithInventory.mock.calls[0][1].simpleStock.reorderPoint).toBe(0)
+  })
+
+  it('🔴 al editar, un mínimo en blanco también se pide junto a su campo y no manda nada', async () => {
+    inventory.productWizardApi.getWizardProgress.mockResolvedValue(conStock())
+    mount({ mode: 'edit' })
+    await screen.findByDisplayValue('Café en grano')
+    await screen.findByDisplayValue('7')
+    change(minimo(), '')
+    await userEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(await screen.findByText('wizard.step3.reorderPointRequired')).toBeInTheDocument()
+    expect(http.put).not.toHaveBeenCalled()
+    expect(editProduct).not.toHaveBeenCalled()
+  })
+
   // Venta por peso: las existencias llevan 3 decimales. `step="0.01"` frenaba «Guardar», también en un cambio de nombre.
   it.each([
     ['already saved', async () => undefined],
