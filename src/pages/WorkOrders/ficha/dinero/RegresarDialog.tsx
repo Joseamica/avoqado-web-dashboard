@@ -242,8 +242,12 @@ export function RegresarDialog({
       {!congelado && (
         <>
           <p className="break-words text-sm font-medium">
+            {/* Corregido hacia abajo, lo que quedó; hacia arriba, lo de este renglón: lo demás se regresa desde el suyo. */}
             {[
-              [Currency(movimiento.enteredAmount), tip > 0 && t('detail.money.movement.tip', { sign: '+', amount: Currency(tip) })]
+              [
+                Currency(Math.min(movimiento.amount, movimiento.enteredAmount)),
+                tip > 0 && t('detail.money.movement.tip', { sign: '+', amount: Currency(tip) }),
+              ]
                 .filter(Boolean)
                 .join(' '),
               etiquetaDeMetodo(movimiento.method, tPago),
