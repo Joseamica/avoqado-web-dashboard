@@ -649,6 +649,44 @@ describe('Ficha · lo que sale al cliente se vuelve a leer al tocarlo', () => {
   })
 })
 
+describe('Ficha · al volver a la pestaña', () => {
+  /** De a pocos: el reloj del aviso arranca cuando React ya pintó. */
+  const pasan = async (ms: number) => {
+    for (let van = 0; van < ms; van += 100) await act(() => vi.advanceTimersByTimeAsync(100))
+  }
+  const vuelveConLectura = async (ficha: FichaVista) => {
+    await abrir(ficha)
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() })
+    const lectura = aplazada<FichaVista>()
+    srv.getWorkOrder.mockReturnValueOnce(lectura.promesa)
+    await act(async () => void window.dispatchEvent(new Event('visibilitychange')))
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
+    return lectura
+  }
+
+  it('🔴 si tarda en leer dice «Actualizando…», y no apaga nada', async () => {
+    const lenta = await vuelveConLectura(APROBADA)
+    await pasan(700)
+    expect(screen.queryByText('Actualizando…')).toBeNull()
+    await pasan(300)
+    expect(screen.getByText('Actualizando…')).toBeInTheDocument()
+    for (const b of ['Mandar liga', 'Cambiar fecha', 'Más acciones']) expect(boton(b)).toBeEnabled()
+    await act(async () => lenta.contestar(APROBADA))
+    await pasan(100)
+    expect(screen.queryByText('Actualizando…')).toBeNull()
+  })
+
+  it('si contesta rápido, no parpadea', async () => {
+    const rapida = await vuelveConLectura(APROBADA)
+    await pasan(500)
+    await act(async () => rapida.contestar(APROBADA))
+    for (let i = 0; i < 10; i++) {
+      await pasan(100)
+      expect(screen.queryByText('Actualizando…')).toBeNull()
+    }
+  })
+})
+
 describe('Ficha · recién creada y mandada desde la lista', () => {
   it('abre «Mandar» sola, con lo recién leído; al recargar o volver con «Atrás» ya no', async () => {
     srv.getWorkOrder.mockResolvedValueOnce(MANDADA)

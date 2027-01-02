@@ -340,10 +340,11 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     </Alert>
   )
   // También dentro de las ventanas con algo escrito: tapan la página, y su botón se apaga mientras no se lea bien.
+  // «Actualizando…» sale también al volver a la pestaña: ahí nada se apaga, pero la cifra puede ser de antes.
   const lectura = (
     <>
       <AvisoDeCarga query={query} hayDatos deUnRegistro textoConDatos={t('detail.stale')} />
-      <Actualizando query={query} />
+      <Actualizando query={{ ...query, vieja: query.vieja || query.isRefetching }} />
     </>
   )
   const avisos = (
