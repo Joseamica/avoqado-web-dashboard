@@ -756,12 +756,20 @@
     "system": "System",
     "systemHint": "Done by the system, not a person",
     "customer": "Customer",
+    "export": {
+      "button": "Export",
+      "progress": "Preparing {{leidos}} of {{total}}…",
+      "error": "The export failed. Try again.",
+      "tooMany": "Too many entries for one file",
+      "tooManyHint": "There are {{total}} and a file holds {{max}}. Choose fewer days under “Date” and export again."
+    },
     "columns": {
       "action": "Action",
       "entity": "On what",
       "performedBy": "Who",
       "venue": "Venue",
       "date": "When",
+      "which": "Which one",
       "details": "Details"
     },
     "filters": {
