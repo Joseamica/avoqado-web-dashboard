@@ -1202,6 +1202,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
         // El SERVIDOR no acepta guardar existencias sin costo: si tocó la sección, se pide el costo.
         if (!soloProducto && piezasPidenCosto) return avisarQueFaltaVerCostos()
         if (!soloProducto && veCostos && !(simpleStockData.costPerUnit > 0)) return pedirCosto(data.soldByWeight)
+        if (!soloProducto && !(simpleStockData.reorderPoint >= 0)) return pedirMinimo()
         // Sin tocar la sección, sólo se guarda el producto: el SERVIDOR escribe las existencias como número absoluto, y reenviar las
         // que se leyeron al abrir desharía lo vendido desde entonces (D7).
         if (soloProducto) return enviarEdicion(productData)
@@ -1288,6 +1289,7 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
       if (!Number.isFinite(simpleStockData.initialStock)) return pedirExistencias()
       if (piezasPidenCosto) return avisarQueFaltaVerCostos()
       if (!(simpleStockData.costPerUnit > 0)) return pedirCosto(data.soldByWeight)
+      if (!(simpleStockData.reorderPoint >= 0)) return pedirMinimo()
       createProductWithInventoryMutation.mutate({
         product: { ...productData, type: effectiveProductType ?? undefined },
         inventory: inventoryData,
@@ -1490,6 +1492,11 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
   const pedirExistencias = () => {
     step3SimpleForm.setError('initialStock', { type: 'required', message: t('wizard.step3.initialStockRequired') })
     revealSection('inventory', section => section.querySelector<HTMLElement>('#initialStock'))
+  }
+  // En blanco (o negativo) tampoco viaja: el SERVIDOR contestaba sin decir qué campo era.
+  const pedirMinimo = () => {
+    step3SimpleForm.setError('reorderPoint', { type: 'required', message: t('wizard.step3.reorderPointRequired') })
+    revealSection('inventory', section => section.querySelector<HTMLElement>('#reorderPoint'))
   }
   const avisarQueFaltaVerCostos = () =>
     void toast({ title: tCommon('error'), description: t('costosOcultos.piezas'), variant: 'destructive' })
@@ -2174,8 +2181,16 @@ export function ProductWizardDialog({ open, onOpenChange, onSuccess, mode, produ
                                       min="0"
                                       placeholder="10"
                                       className="h-12 scroll-mt-24 text-base"
-                                      {...step3SimpleForm.register('reorderPoint', { required: true, valueAsNumber: true, min: 0 })}
+                                      {...step3SimpleForm.register('reorderPoint', {
+                                        required: t('wizard.step3.reorderPointRequired'),
+                                        valueAsNumber: true,
+                                        onChange: () => step3SimpleForm.clearErrors('reorderPoint'),
+                                        min: { value: 0, message: t('wizard.step3.reorderPointRequired') },
+                                      })}
                                     />
+                                    {step3SimpleForm.formState.errors.reorderPoint && (
+                                      <p className="text-xs text-destructive">{step3SimpleForm.formState.errors.reorderPoint.message}</p>
+                                    )}
                                     <p className="text-xs text-muted-foreground">{t('wizard.step3.reorderPointHelp')}</p>
                                   </div>
                                 </div>
