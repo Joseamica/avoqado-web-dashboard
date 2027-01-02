@@ -184,6 +184,8 @@ it('🔴 lo que contesta el SERVIDOR de verdad se lee completo', () => {
   ]
   expect(movimientos()).toHaveLength(4)
   movimientos().forEach((m, i) => expect(m.textContent?.startsWith(dicen[i]), m.textContent!).toBe(true))
+  // La nota, sólo en el que la lleva.
+  expect(movimientos().map(m => m.textContent?.endsWith('La mandó su hermana'))).toEqual([false, true, false, false])
   expect(bloque()).not.toHaveTextContent(/undefined|null|NaN/)
 })
 
