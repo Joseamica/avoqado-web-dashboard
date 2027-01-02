@@ -95,7 +95,7 @@ export function VentanasDeDinero({ venueId, abierta, ficha, vieja, lectura, moti
       movimiento: money.movements.find(m => m.id === id) ?? abierta.movimiento,
     }
     if (abierta.accion === 'correct') return <CorregirDialog {...deMovimiento} {...suDuda} />
-    if (abierta.accion === 'refund') return <RegresarDialog {...deMovimiento} {...suDuda} sinAviso={abierta.alCancelar} />
+    if (abierta.accion === 'refund') return <RegresarDialog {...deMovimiento} {...suDuda} alCancelar={abierta.alCancelar} />
     return <TodaviaLoDebeDialog {...deMovimiento} />
   }
   if (abierta?.accion === 'COLLECT' && money)

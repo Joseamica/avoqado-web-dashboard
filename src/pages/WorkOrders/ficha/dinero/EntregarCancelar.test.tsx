@@ -718,6 +718,24 @@ describe('Cancelar con dinero', () => {
     cerrada()
   })
 
+  it('🔴 lo que se regresa para cancelar no vuelve a deberse: no lo dice; desde «Dinero», sí', async () => {
+    await abrir('Cancelar encargo', conDosAbonos)
+    fireEvent.click(devolver(/^Devolver: Efectivo, \$300\.00/))
+    await pasan(50)
+    fireEvent.click(boton('Todo: $300.00'))
+    expect(confirmar()).toHaveTextContent('Le regreso $300.00')
+    expect(ventana().queryByText(/Vuelven a deberse/)).toBeNull()
+    fireEvent.click(boton('Cancelar'))
+    await pasan(YA_ABRIO)
+    fireEvent.click(boton('Volver'))
+    await pasan(50)
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Más acciones: Efectivo/ }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Le regreso dinero' }))
+    await pasan(50)
+    fireEvent.click(boton('Todo: $300.00'))
+    expect(ventana().getByText('Vuelven a deberse $300.00.')).toBeInTheDocument()
+  })
+
   it('🔴 si se arrepiente de devolver, también vuelve con el motivo', async () => {
     await abrir('Cancelar encargo', conDosAbonos)
     escribirMotivo('Ya no lo quiso')

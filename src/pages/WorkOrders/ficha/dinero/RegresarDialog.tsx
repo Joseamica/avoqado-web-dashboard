@@ -39,10 +39,10 @@ export function RegresarDialog({
   onEnDuda,
   onCerrar,
   onQuitarDeLaTerminal,
-  sinAviso,
+  alCancelar,
 }: PropsDeMovimiento & {
-  /** Vuelve a una ventana que ya enseña que quedó, y en el teléfono el aviso le taparía el título. */
-  sinAviso?: boolean
+  /** Se abrió desde «Cancelar» y ahí vuelve. Esa ventana ya enseña que quedó, y en el teléfono el aviso le taparía el título. */
+  alCancelar?: boolean
 }) {
   const { t } = useTranslation('workOrders')
   const { t: tComun } = useTranslation()
@@ -82,7 +82,7 @@ export function RegresarDialog({
     id: ficha.id,
     abierta: true,
     alQuedar: () => {
-      if (!sinAviso) toast({ title: t('detail.money.refund.done', { amount: Currency(cuanto), folio }) })
+      if (!alCancelar) toast({ title: t('detail.money.refund.done', { amount: Currency(cuanto), folio }) })
       onEnDuda(null)
       onCerrar()
     },
@@ -114,6 +114,8 @@ export function RegresarDialog({
   const cuenta = money.accounts.find(a => a.orderId === movimiento.orderId)
   const vuelveADeberse = cuenta?.state === 'OPEN' && quedaDeVenta > 0
   const pideDia = vuelveADeberse && ficha.status === 'DELIVERED'
+  // Al cancelar ya nadie lo va a cobrar.
+  const diceQueSeDebe = vuelveADeberse && !alCancelar
   const metodoDe = (cual: ComoSeRegresa) => (cual === 'SAME' ? movimiento.method : cual)
 
   const delServidor = tipo === 'importe' && importe === mandado?.importe ? error : null
@@ -260,7 +262,7 @@ export function RegresarDialog({
                 : { texto: t('detail.money.refund.all', { amount: Currency(refundable) }), importe: refundable, apagado: vieja }
             }
           >
-            {bien && !vieja && (tip > 0 || vuelveADeberse) && (
+            {bien && !vieja && (tip > 0 || diceQueSeDebe) && (
               <div role="status" className="flex flex-col gap-1 text-sm font-medium">
                 {tip > 0 && (
                   <p>
@@ -270,7 +272,7 @@ export function RegresarDialog({
                     })}
                   </p>
                 )}
-                {vuelveADeberse && <p>{t('detail.money.owedAgain', { amount: Currency(deVenta) })}</p>}
+                {diceQueSeDebe && <p>{t('detail.money.owedAgain', { amount: Currency(deVenta) })}</p>}
               </div>
             )}
             {!vieja && cuenta?.state === 'PAID' && ficha.status !== 'CANCELLED' && (
