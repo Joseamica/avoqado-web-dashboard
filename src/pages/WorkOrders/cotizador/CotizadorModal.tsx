@@ -22,6 +22,7 @@ import { FullScreenModal } from '@/components/ui/full-screen-modal'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
+import { useAccess } from '@/hooks/use-access'
 import { useWorkOrderSettings, workOrderKeys } from '@/hooks/use-work-orders'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
 import { marcarViejas } from '@/lib/lecturaVieja'
@@ -33,19 +34,21 @@ import { Currency } from '@/utils/currency'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { leerImporte } from '@/utils/leerNumero'
 import {
+  avisoDelPrecio,
   conPrecioFijo,
   escritoDe,
   estaVacia,
   MAX,
   piezaNueva,
   revisar,
+  yaHayAbonos,
   type Escrito,
   type FotoEscrita,
   type PiezaEscrita,
 } from './borrador'
 import { CampoDeTexto } from './CampoDeTexto'
 import { PiezaForm } from './PiezaForm'
-import { preparando, useAlDia, useGuardado, type Despues } from './useGuardado'
+import { preparando, useAlDia, useGuardado, type Despues, type Siguiente } from './useGuardado'
 
 const TASAS: TasaDeEncargo[] = ['IVA_16', 'IVA_8', 'IVA_0', 'EXENTO']
 
@@ -55,8 +58,11 @@ interface Props {
   ficha: FichaVista | null
   open: boolean
   onClose: () => void
-  /** Ya quedó en el SERVIDOR y aquí no falta nada: quien lo abrió lo cierra y abre la ficha. `'mandar'`: se mandó; lo que sigue es pasarle la liga. */
-  onGuardada: (ficha: FichaVista, siguiente?: 'mandar') => void
+  /**
+   * Ya quedó en el SERVIDOR y aquí no falta nada: quien lo abrió lo cierra y abre la ficha. `siguiente`: se mandó y falta pasarle la liga, o por qué no se
+   * mandó, para decirlo ahí.
+   */
+  onGuardada: (ficha: FichaVista, siguiente?: Siguiente) => void
 }
 
 /**
@@ -130,8 +136,16 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
     // Ya no los puede ver: el precio que salía de los costos no baja a $0, se queda como lo estaba viendo.
     if (losVeia) cambiar(e => ({ ...e, pieces: e.pieces.map(p => conPrecioFijo(p, e.ivaTratamiento)) }))
   }
-  const contexto = { ajustes, hoy, veCostos }
+  // Lo recibido antes, sólo mientras no se haya mandado: después se corrige en la ficha, porque guardarlo aquí dejaría además un cambio idéntico por mandar.
+  // Los dos, como al abrir: si mientras tanto entra un abono, el «no» lo dice el SERVIDOR, y aquí se tiene que poder corregir lo escrito.
+  const { can } = useAccess()
+  const [puedeLoDeAntes] = useState(
+    () => can('work-orders:refund') && (!ficha || (!ficha.agreed && !ficha.pending && !!ficha.actions?.includes('RECEIVED_BEFORE'))),
+  )
+  const [ivaFijo] = useState(() => yaHayAbonos(ficha))
+  const contexto = { ajustes, hoy, veCostos, puedeLoDeAntes }
   const { errores: delEscrito, alMandar, total, anticipo, anticipoDeHoy, vigencia } = revisar(escrito, contexto)
+  const delPrecio = avisoDelPrecio(total, ficha?.money)
   // Va en vez de «Elige un cliente.»: primero hay que decidir qué pasa con éste.
   const { 'customer-search': _sinElegir, ...losDemas } = delEscrito
   const faltaElAlta: ErrorDeCampo = {
@@ -349,6 +363,8 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                 <Label id="wq-tax">{t('quote.delivery.tax')}</Label>
                 <RadioGroup
                   aria-labelledby="wq-tax"
+                  aria-describedby={ivaFijo ? 'wq-tax-locked' : undefined}
+                  disabled={ivaFijo}
                   className="flex flex-wrap gap-x-6 gap-y-3"
                   value={escrito.ivaTratamiento}
                   onValueChange={tasa => poner({ ivaTratamiento: tasa as TasaDeEncargo })}
@@ -357,12 +373,17 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                   {TASAS.map(tasa => (
                     <div key={tasa} className="flex items-center gap-2">
                       <RadioGroupItem id={`wq-tax-${tasa}`} value={tasa} />
-                      <Label htmlFor={`wq-tax-${tasa}`} className="cursor-pointer font-normal">
+                      <Label htmlFor={`wq-tax-${tasa}`} className={cn('font-normal', ivaFijo ? 'text-muted-foreground' : 'cursor-pointer')}>
                         {t(`settings.quote.taxOptions.${tasa}`)}
                       </Label>
                     </div>
                   ))}
                 </RadioGroup>
+                {ivaFijo && (
+                  <p id="wq-tax-locked" className="text-sm text-muted-foreground">
+                    {t('quote.delivery.taxLocked')}
+                  </p>
+                )}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="wq-terms">{t('quote.delivery.terms')}</Label>
@@ -423,7 +444,26 @@ function Formulario({ venueId, ficha, ajustes, onClose, onGuardada }: Omit<Props
                     )
                   }
                 />
+                {puedeLoDeAntes && (
+                  <CampoDeTexto
+                    campo="receivedBefore"
+                    etiqueta={t('detail.money.receivedBefore')}
+                    valor={escrito.receivedBefore}
+                    onChange={receivedBefore => poner({ receivedBefore })}
+                    avisos={avisos}
+                    decimal
+                    className="w-full max-w-xs"
+                    ayuda={<p className="text-sm text-muted-foreground">{t('quote.money.receivedBeforeHint')}</p>}
+                  />
+                )}
               </div>
+              {delPrecio.length > 0 && (
+                <div role="status" className="rounded-xl bg-muted p-4 text-sm font-medium" data-testid="cotizador-precio">
+                  {delPrecio.map(({ texto, datos }) => (
+                    <p key={texto}>{t(`quote.money.${texto}`, datos)}</p>
+                  ))}
+                </div>
+              )}
             </section>
             <p className="text-sm text-muted-foreground">{t('quote.approveHint')}</p>
           </fieldset>

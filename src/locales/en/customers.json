@@ -317,6 +317,8 @@
     "notesHelp": "Add details about how the payment was received",
     "confirm": "Settle Balance",
     "successTitle": "Balance Settled",
+    "nothingLeft": "There was nothing left to settle",
+    "workOrders": "Owes {{amount}} on custom orders: collect it in each custom order.",
     "successDescription": "Settled {{count}} order(s) for a total of {{amount}}"
   },
   "approval": {

@@ -1,5 +1,6 @@
 import api from '@/api'
 import type {
+	Customer,
 	CustomerWithOrders,
 	CustomerGroup,
 	CustomerStats,
@@ -116,7 +117,7 @@ export const customerService = {
 		venueId: string,
 		customerId: string,
 		notes?: string
-	): Promise<{ settledOrderCount: number; settledAmount: number; message: string }> {
+	): Promise<{ settledOrderCount: number; settledAmount: number; message: string } & Pick<Customer, 'pendingInWorkOrders'>> {
 		const response = await api.post(`/api/v1/dashboard/venues/${venueId}/customers/${customerId}/settle-balance`, {
 			notes,
 		})

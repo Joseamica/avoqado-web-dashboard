@@ -1727,7 +1727,7 @@ describe('r8 · Cuentas por cobrar', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThan(0)
     expect(seVe('$0')).toBe(false)
     expect(seVe('payLaterAging.empty.title')).toBe(false)
-    expect(screen.getByPlaceholderText('payLaterAging.searchPlaceholder')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('payLaterAging.searchPlaceholderNoTable')).toBeInTheDocument()
   })
 
   it('en camino: espera, sin $0 ni «sin cuentas»', async () => {

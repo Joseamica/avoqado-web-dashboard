@@ -206,3 +206,42 @@ describe('las bitácoras dicen a qué etapa se movió una pieza', () => {
     expect(renglon(to)).toBe(to + es.activityLog.words.empty)
   })
 })
+
+// Lo que movió un encargo se lee sin abrir el renglón: cuánto fue, con la misma frase de su historial.
+it('las dos bitácoras dicen de cuánto fue el abono de un encargo', async () => {
+  const abono = {
+    ...respuesta,
+    logs: [
+      {
+        ...fila,
+        action: 'WORK_ORDER_PAYMENT_ADDED',
+        entity: 'WorkOrder',
+        entityId: 'cmhvejgq300ad2gtxencargo1',
+        data: { folio: 'E-1', amount: 500 },
+      },
+    ],
+  }
+  vi.mocked(getVenueActivityLog).mockResolvedValue(abono as any)
+  vi.mocked(getOrgActivityLog).mockResolvedValue(abono as any)
+  for (const pantalla of [<VenueActivityLog />, <OrganizationActivityLog />]) {
+    const { unmount } = pintar(pantalla)
+    expect(await screen.findByText('Se anotó un abono de $500.00', {}, { timeout: 4000 })).toBeInTheDocument()
+    unmount()
+  }
+})
+
+// «Se perdonaron $300.00» recortado a «Se perdonaron $30…» es otra cifra: el renglón crece en vez de cortarlo.
+it('en la bitácora de la sucursal, el importe de un encargo nunca se corta; los demás títulos siguen en un renglón', async () => {
+  const perdonado = {
+    ...fila,
+    id: 'l2',
+    action: 'WORK_ORDER_FORGIVEN',
+    entity: 'WorkOrder',
+    data: { folio: 'E-1', amount: 300, reason: 'Buen cliente' },
+  }
+  const creado = { ...perdonado, id: 'l3', action: 'WORK_ORDER_CREATED', data: { folio: 'E-1' } }
+  vi.mocked(getVenueActivityLog).mockResolvedValue({ ...respuesta, logs: [perdonado, creado] } as any)
+  pintar(<VenueActivityLog />)
+  expect(await screen.findByText('Se perdonaron $300.00. Motivo: Buen cliente', {}, { timeout: 4000 })).not.toHaveClass('sm:truncate')
+  expect(screen.getByText('Encargo creado')).toHaveClass('sm:truncate')
+})

@@ -40,6 +40,7 @@ import {
   formatEntityId,
   groupByDay,
   quienLoHizo,
+  tituloDe,
 } from './activity-log/formatActivity'
 
 // ── Pantalla ──────────────────────────────────────────────────────────────────
@@ -186,7 +187,7 @@ function VenueActivityLog() {
       const { exportToExcel, generateFilename } = await import('@/utils/export') // pesa: sólo se baja al exportar
       const titulo = t('activityLog.title')
       await exportToExcel(
-        renglonesDelExcel(todo.logs, todo.personas, t, venueTimezone, formatDateTime),
+        renglonesDelExcel(todo.logs, todo.personas, t, venueTimezone, formatDateTime, formatCalendarDate),
         generateFilename(titulo, venue?.name),
         titulo,
       )
@@ -392,7 +393,7 @@ function DayHeading({ day, timezone }: { day: string; timezone: string }) {
 
 function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?: Record<string, string> }) {
   const { t } = useTranslation('organization')
-  const { formatDateTime, formatTime, venueTimezone } = useVenueDateTime()
+  const { formatCalendarDate, formatDateTime, formatTime, venueTimezone } = useVenueDateTime()
   const [expanded, setExpanded] = useState(false)
 
   const tone = actionTone(log.action)
@@ -401,11 +402,12 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
   const entityId = formatEntityId(log.entityId, personas)
   const entityLabel = log.entity ? t(`activityLog.entities.${log.entity}`, { defaultValue: log.entity }) : null
 
+  const titulo = tituloDe(log, t)
   const who = quienLoHizo(log, t)
 
   const detailRows = useMemo(
-    () => detalleDelMovimiento(log, t, personas, formatDateTime),
-    // `formatDateTime` nace nuevo en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambia con la zona y el idioma, que `t` ya trae.
+    () => detalleDelMovimiento(log, t, personas, formatDateTime, formatCalendarDate),
+    // Los dos nacen nuevos en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambian con la zona y el idioma, que `t` ya trae.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [log.action, log.data, log.entity, personas, t, venueTimezone],
   )
@@ -427,7 +429,8 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
 
         {/* Qué pasó */}
         <div className="min-w-0 flex-1">
-          <p className="break-words text-sm font-medium text-foreground sm:truncate">{actionLabel(log.action, t)}</p>
+          {/* Un importe cortado («$30…») es otra cifra: el título que lo lleva ocupa los renglones que necesite. */}
+          <p className={cn('break-words text-sm font-medium text-foreground', titulo === actionLabel(log.action, t) && 'sm:truncate')}>{titulo}</p>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {/* En móvil la columna «Quién» no cabe: el nombre viaja aquí para
                 que la fila nunca se quede sin decir quién lo hizo. */}

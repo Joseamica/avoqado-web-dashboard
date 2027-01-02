@@ -48,7 +48,7 @@ export function CampoDeTexto({
         type={tipo}
         inputMode={decimal ? 'decimal' : undefined}
         autoComplete="off"
-        className="h-12 text-base"
+        className="h-12 text-base md:text-base" // `Input` baja a 14 px desde 768
         value={valor === A_MEDIAS ? '' : valor}
         onChange={e => onChange(leer(e.target))}
         onBlur={tipo === 'text' ? undefined : releer}

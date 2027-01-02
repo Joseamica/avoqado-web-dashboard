@@ -6,10 +6,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { useContacto } from '@/components/ContactoOculto'
+import { useAccess } from '@/hooks/use-access'
 import { toast } from '@/hooks/use-toast'
 import { useWorkOrderAction, workOrderKeys } from '@/hooks/use-work-orders'
+import { queSeMando, yaSeSupo } from '@/lib/avisosDeGuardado'
 import { conTope, marcarViejas } from '@/lib/lecturaVieja'
-import { motivoDelError } from '@/lib/motivoDelError'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import {
   approveWorkOrder,
@@ -18,16 +19,20 @@ import {
   getWorkOrder,
   saveWorkOrderDraft,
   sendWorkOrder,
+  setReceivedBefore,
   uploadWorkOrderPhoto,
 } from '@/services/workOrder.service'
 import type { FichaVista } from '@/types/workOrder'
-import { pasoDe } from '../acciones'
+import { fueLaNuestra, pasoDe } from '../acciones'
+import { motivoDelNo } from '../motivoDelNo'
 import { esLoMismo, loEscrito, revisar, uuid, type Contexto, type Escrito, type FotoEscrita } from './borrador'
 
 /** Lo que sigue a guardar. */
 export type Despues = 'nada' | 'mandar' | 'aprobar'
-/** En qué va un guardado. `hecho`: el SERVIDOR ya hizo todo lo que se pidió. */
-type Fase = 'guardar' | 'foto' | 'fotosElegidas' | 'despues' | 'hecho'
+/** Lo que le toca a quien abrió el Cotizador. Un objeto: se guardó, pero lo demás no, y su porqué se queda en la ficha con lo que hay que hacer. */
+export type Siguiente = 'mandar' | { titulo: string; detalle: string }
+/** En qué va un guardado. `antes`: lo recibido antes de usar Avoqado. `hecho`: el SERVIDOR ya hizo todo lo que se pidió. */
+type Fase = 'guardar' | 'antes' | 'foto' | 'fotosElegidas' | 'despues' | 'hecho'
 /** El encargo ya no es el que esta persona estaba editando. `hoy`: como está ahora, si se pudo leer. */
 class Cambio extends Error {
   constructor(readonly hoy: FichaVista | null) {
@@ -41,8 +46,8 @@ export const preparando = (e: Escrito) => e.pieces.some(p => p.photos.some(f => 
 const codigoDe = (e: unknown) => (e as { response?: { data?: { code?: string } } }).response?.data?.code
 /** Pudo entrar. */
 const quienSabe = (e: unknown) => !(e instanceof Cambio) && sinRespuestaClara(e)
-/** Lo que trae escrito el error. De una duda no dice nada útil, salvo si entró otra persona en este navegador. */
-const motivoDe = (e: unknown) => (e instanceof Cambio || (quienSabe(e) && !cambioLaCuenta(e)) ? undefined : motivoDelError(e))
+/** De una duda, lo que trae escrito el error no dice nada útil, salvo si entró otra persona en este navegador. */
+const sinMotivo = (e: unknown) => e instanceof Cambio || (quienSabe(e) && !cambioLaCuenta(e))
 
 /** Un estado con su valor de este instante: lo que corre entre respuestas no puede leer el del último render. */
 export function useAlDia<T extends object | null>(inicial: () => T) {
@@ -77,6 +82,7 @@ export function useGuardado({
   puede: (despues: Despues) => boolean
 }) {
   const { t } = useTranslation('workOrders')
+  const { can } = useAccess()
   const { nombre } = useContacto()
   const accion = useWorkOrderAction(venueId)
   const qc = useQueryClient()
@@ -92,7 +98,7 @@ export function useGuardado({
   const [paso, setPaso] = useState<string | null>(null)
   /** `quedo`: no es un problema; se guardó, y lo que sigue lo toca la persona. */
   const [problema, setProblema] = useState<{ titulo: string; detalle?: string; ver?: FichaVista; quedo?: boolean } | null>(null)
-  const [terminado, setTerminado] = useState<{ ficha: FichaVista; siguiente?: 'mandar' } | null>(null)
+  const [terminado, setTerminado] = useState<{ ficha: FichaVista; siguiente?: Siguiente } | null>(null)
 
   const vivo = useRef(true)
   useEffect(() => {
@@ -105,6 +111,16 @@ export function useGuardado({
   const ocupado = useRef(false)
   /** Lo que se pidió cuando una foto no se subió, y cómo estaba todo: «Reintentar» sólo lo retoma completo si sigue igual. */
   const pendiente = useRef<{ despues: Despues; soloGuarda: boolean; como: string } | null>(null)
+  /**
+   * Alguien más lo tocó y aquí no se ha visto. Dura lo que la ventana: el toque que lo descubre se queda con su versión, así que el siguiente ya no
+   * chocaría y le pisaría lo suyo.
+   */
+  const tocada = useRef(false)
+  /** Lo recibido antes que salió y no se sabe si entró. */
+  const antesEnDuda = useRef<(Parameters<typeof fueLaNuestra>[1] & { error: unknown }) | null>(null)
+  /** Las altas y los borradores que se quedaron sin respuesta. Al quedar lo que se ve, el aviso general de cada uno ya no es cierto. */
+  const sinSaber = useRef<unknown[]>([])
+  const yaQuedo = () => sinSaber.current.splice(0).forEach(e => yaSeSupo(queSeMando(e)))
 
   const enFoto = (id: string, cambio: Partial<FotoEscrita>) =>
     cambiar(e => ({ ...e, pieces: e.pieces.map(p => ({ ...p, photos: p.photos.map(f => (f.id === id ? { ...f, ...cambio } : f)) })) }))
@@ -127,7 +143,8 @@ export function useGuardado({
         costosTocados: p.costosTocados && !contexto.veCostos,
       })),
     }))
-    setLimpio(loEscrito(ahora.current))
+    // Lo recibido antes se guarda aparte: mientras no quede, lo escrito sigue sin guardar.
+    setLimpio(loEscrito({ ...ahora.current, receivedBefore: String(nueva.receivedBefore ?? 0) }))
   }
 
   /**
@@ -136,7 +153,7 @@ export function useGuardado({
    */
   const asegurar = async (): Promise<boolean> => {
     const { customer } = ahora.current
-    const { draft } = revisar(ahora.current, contexto)
+    const { draft, recibidoAntes } = revisar(ahora.current, contexto)
     const antes = laGuardada.current
     const fotos = !ahora.current.pieces.some(p => p.photos.some(f => !f.photoId))
     if (antes && draft.pieces.every(p => p.itemId) && esLoMismo(draft, antes.draft, { fotos })) {
@@ -147,11 +164,22 @@ export function useGuardado({
     if (!antes) {
       let nueva: FichaVista
       try {
-        nueva = await accion.mutateAsync(() => createWorkOrder(venueId, { altaKey, customerId: customer!.id, draft }))
+        nueva = await accion.mutateAsync(() =>
+          createWorkOrder(venueId, {
+            altaKey,
+            customerId: customer!.id,
+            draft,
+            ...(recibidoAntes > 0 && { receivedBefore: recibidoAntes }),
+          }),
+        )
       } catch (e) {
-        if (quienSabe(e)) setAltaEnDuda(true)
+        if (quienSabe(e)) {
+          setAltaEnDuda(true)
+          sinSaber.current.push(e)
+        }
         throw e
       }
+      yaQuedo()
       if (esLoMismo(draft, nueva.draft)) {
         adoptar(nueva)
         return nueva.version !== 1
@@ -165,6 +193,7 @@ export function useGuardado({
     try {
       nueva = await accion.mutateAsync(() => saveWorkOrderDraft(venueId, antes.id, { expectedVersion: antes.version, draft }))
     } catch (e) {
+      if (quienSabe(e)) sinSaber.current.push(e)
       if (codigoDe(e) !== 'WORK_ORDER_CHANGED') throw e
       sigueAqui()
       // ¿Lo cambió alguien más, o es nuestro guardado de hace rato, que entró y se quedó sin respuesta?
@@ -176,8 +205,49 @@ export function useGuardado({
       nueva = hoy
     }
     if (!esLoMismo(draft, nueva.draft)) throw new Cambio(nueva)
+    yaQuedo()
     adoptar(nueva)
     return nueva.version !== antes.version + 1
+  }
+
+  /**
+   * Lo recibido antes de usar Avoqado queda con la cifra que se ve, o truena. Va aparte del borrador y después: se topa con el total que ya quedó. Se
+   * compara con lo que contestó el SERVIDOR y no con lo que se mandó, porque un alta repetida contesta la cifra de entonces.
+   */
+  const asegurarLoDeAntes = async () => {
+    const { recibidoAntes: amount } = revisar(ahora.current, contexto)
+    const antes = laGuardada.current!
+    const quedo = (f: FichaVista) => (f.receivedBefore ?? 0) === amount
+    if (!contexto.puedeLoDeAntes || quedo(antes)) return
+    if (tocada.current) throw new Cambio(antes) // pudo ser justo esa cifra la que cambió alguien más
+    sigueAqui()
+    try {
+      const nueva = await accion.mutateAsync(() => setReceivedBefore(venueId, antes.id, { expectedVersion: antes.version, amount }))
+      if (nueva.version !== antes.version + 1) tocada.current = true
+      adoptar(nueva)
+    } catch (e) {
+      const choco = codigoDe(e) === 'WORK_ORDER_CHANGED'
+      if (cambioLaCuenta(e) || !(choco || quienSabe(e))) throw e
+      // Como el borrador: pudo entrar y perderse la respuesta.
+      const hoy = await leerHoy(antes.id)
+      if (hoy && fueLaNuestra(hoy, { desde: antes.version, quedo })) {
+        yaSeSupo(queSeMando(e))
+        return adoptar(hoy)
+      }
+      if (choco) throw new Cambio(hoy ?? null)
+      antesEnDuda.current = { desde: antes.version, quedo, error: e }
+      throw e
+    }
+  }
+  /** Antes de guardar otra cosa encima: si aquello sí entró, la versión que sigue es la suya, y no la cambió nadie más. */
+  const salirDeLaDuda = async () => {
+    const duda = antesEnDuda.current
+    if (!duda) return
+    const hoy = await leerHoy(laGuardada.current!.id)
+    if (!hoy) throw duda.error
+    antesEnDuda.current = null
+    yaSeSupo(queSeMando(duda.error))
+    if (fueLaNuestra(hoy, duda)) ponerGuardada(() => hoy)
   }
 
   /** Que cambió y, si se sabe, de qué estado a cuál: lo más común es que la clienta la haya aprobado. */
@@ -186,6 +256,8 @@ export function useGuardado({
     detalle: [hoy && laGuardada.current && pasoDe(laGuardada.current, hoy, t), t('quote.problems.changedHint')].filter(Boolean).join(' '),
     ver: hoy ?? undefined,
   })
+
+  const motivoDe = (e: unknown) => (sinMotivo(e) ? undefined : motivoDelNo(e, t, vivo.current, can))
 
   /** Todo lo que se ve y todo lo que se mandaría: también cambia si cambiaron los ajustes. */
   const comoEsta = () => loEscrito(ahora.current) + JSON.stringify(revisar(ahora.current, contexto).draft)
@@ -200,7 +272,10 @@ export function useGuardado({
     setPaso(t('quote.saving'))
     let fase: Fase = 'guardar'
     try {
-      let tocada = await asegurar()
+      await salirDeLaDuda()
+      if (await asegurar()) tocada.current = true
+      fase = 'antes'
+      await asegurarLoDeAntes()
 
       const pendientes = ahora.current.pieces.flatMap(p => p.photos.filter(f => !f.photoId).map(foto => ({ foto, itemId: p.itemId! })))
       fase = 'foto'
@@ -227,13 +302,13 @@ export function useGuardado({
       fase = 'fotosElegidas'
       setPaso(t('quote.saving'))
       // Sólo escribe si alguna de las nuevas la verá el cliente.
-      if (pendientes.length) tocada = (await asegurar()) || tocada
+      if (pendientes.length && (await asegurar())) tocada.current = true
 
       let final = laGuardada.current!
       if (despues !== 'nada') {
         fase = 'despues'
         sigueAqui()
-        if (tocada) throw new Cambio(final)
+        if (tocada.current) throw new Cambio(final)
         if (soloGuarda)
           return setProblema({ titulo: t(`quote.problems.${despues === 'mandar' ? 'savedNowSend' : 'savedNowApprove'}`), quedo: true })
         setPaso(t(despues === 'mandar' ? 'quote.sending' : 'quote.approving'))
@@ -252,16 +327,23 @@ export function useGuardado({
       const motivo = motivoDe(e)
       if (fase === 'foto') pendiente.current = { despues, soloGuarda, como: comoEsta() }
       if (!vivo.current) return avisarDeLejos(fase, e, enDuda, motivo)
+      const y = { nada: '', mandar: 'NotSent', aprobar: 'NotApproved' }[despues]
       if (fase === 'despues') {
         const que = despues === 'mandar' ? 'Sent' : 'Approved'
-        toast({
-          variant: 'destructive',
-          title: t(`quote.problems.${enDuda ? 'savedMaybe' : 'savedNot'}${que}`),
-          description: motivo ?? t(enDuda ? 'quote.problems.checkHere' : 'quote.problems.someoneElse'),
-        })
-        setTerminado({ ficha: laGuardada.current! })
+        const titulo = t(`quote.problems.${enDuda ? 'savedMaybe' : 'savedNot'}${que}`)
+        const detalle = motivo ?? t(enDuda ? 'quote.problems.checkHere' : 'quote.problems.someoneElse')
+        const final = laGuardada.current!
+        // En todo encargo aprobado (`money` viene desde ahí, aunque no se haya recibido nada) o con algo recibido antes: suele faltar hacer algo
+        // («Devuelve $100…»), y un mensaje que se va a los segundos no alcanza.
+        if (final.money || final.receivedBefore) return setTerminado({ ficha: final, siguiente: { titulo, detalle } })
+        toast({ variant: 'destructive', title: titulo, description: detalle })
+        setTerminado({ ficha: final })
+      } else if (fase === 'antes') {
+        if (enDuda) setProblema({ titulo: motivo ?? t(`quote.problems.beforeUnknown${y}`) })
+        else if (e instanceof Cambio)
+          setProblema({ titulo: t(`quote.problems.beforeFailed${y}`), detalle: t('quote.problems.someoneElse'), ver: e.hoy ?? undefined })
+        else setProblema({ titulo: t(`quote.problems.beforeFailed${y}`), detalle: motivo })
       } else if (fase === 'foto') {
-        const y = { nada: '', mandar: 'NotSent', aprobar: 'NotApproved' }[despues]
         setProblema({ titulo: t(`quote.problems.photoFailed${y}`), detalle: motivo })
       } else if (e instanceof Cambio) {
         setProblema(comoCambio(e))
@@ -301,7 +383,8 @@ export function useGuardado({
             : 'awayNotSaved'
     const description =
       que === 'awayHalf'
-        ? t('quote.problems.awayHalfHint')
+        ? // Lo recibido antes sí lo pudo rechazar el SERVIDOR: sin su motivo, no se entiende qué le falta.
+          [fase === 'antes' && !(e instanceof SeFue) && motivo, t('quote.problems.awayHalfHint')].filter(Boolean).join(' ')
         : (motivo ?? t(e instanceof Cambio ? 'quote.problems.changed' : `quote.problems.${que}Hint`))
     toast({ variant: 'destructive', title: t(`quote.problems.${que}`, { name }), description, duration })
   }

@@ -7,6 +7,7 @@ export const VISTAS = [
   'today',
   'tomorrow',
   'overdue',
+  'owed',
   'quoted',
   'cancelled',
   'all',

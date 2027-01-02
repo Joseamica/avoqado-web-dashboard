@@ -3,17 +3,20 @@ import { Loader2 } from 'lucide-react'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Button } from '@/components/ui/button'
 import { useWorkOrderHistory } from '@/hooks/use-work-orders'
+import { etiquetaDeMetodo } from '@/pages/Payment/etiquetaDeMetodo'
 import type { EventoDeEncargo } from '@/types/workOrder'
 import { useVenueDateTime } from '@/utils/datetime'
 import { useDias } from '../useDias'
+import { pasoConDinero } from './pasoConDinero'
 
 type Entrega = { promisedOn: string | null; promisedTime: string | null }
 
 /** Qué pasó, lo más nuevo primero. */
 export function Historial({ venueId, id }: { venueId: string; id: string }) {
   const { t } = useTranslation('workOrders')
+  const { t: tPago } = useTranslation('payment')
   const { formatDateTime } = useVenueDateTime()
-  const { entrega } = useDias()
+  const { dia, entrega } = useDias()
   const query = useWorkOrderHistory(venueId, id)
   // Si entró otro paso entre una página y otra, el último de la anterior llega otra vez.
   const eventos = [...new Map(query.data?.pages.flatMap(p => p.events.map(e => [e.id, e] as const))).values()]
@@ -22,6 +25,8 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
     // Sin persona (la cuenta maestra, o alguien que ya se borró) se cuenta en impersonal.
     const con = (llave: string, datos?: Record<string, unknown>) =>
       t(`detail.history.${llave}.${by ? 'by' : 'nobody'}`, { by, n: data.quoteNumber, ...datos })
+    const paso = pasoConDinero(action, data)
+    if (paso) return con(...paso)
     switch (action) {
       case 'WORK_ORDER_CREATED':
         return con('created')
@@ -46,10 +51,32 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
       case 'WORK_ORDER_PIECE_MOVED':
         // `null` es «Listo», que no es una etapa.
         return con('pieceMoved', { to: data.to ?? t('detail.pieces.ready') })
+      case 'WORK_ORDER_DELIVERED':
+        return con('delivered')
+      case 'WORK_ORDER_DELIVERY_UNDONE':
+        return con('deliveryUndone')
+      case 'WORK_ORDER_TERMINAL_REMOVED':
+        return con('terminalRemoved')
+      case 'WORK_ORDER_INVOICED_OUTSIDE':
+        return con('invoicedOutside', { folio: data.folio })
+      case 'WORK_ORDER_INVOICED_OUTSIDE_UNDONE':
+        return con('invoicedOutsideUndone', { folio: data.folio })
       default:
         return t('detail.history.someone')
     }
   }
+
+  /** La pieza, o con qué, en qué caja y para cuándo; y siempre a qué hora. */
+  const detalle = ({ at, data }: EventoDeEncargo) =>
+    [
+      data.piece,
+      data.method && etiquetaDeMetodo(data.method as string, tPago),
+      data.register,
+      data.dueOn && t('detail.history.due', { date: dia(data.dueOn as string) }),
+      formatDateTime(at),
+    ]
+      .filter(Boolean)
+      .join(' · ')
 
   return (
     <section aria-label={t('detail.history.title')} className="rounded-2xl border border-input bg-card p-4 md:p-6">
@@ -64,9 +91,7 @@ export function Historial({ venueId, id }: { venueId: string; id: string }) {
         {eventos.map(e => (
           <li key={e.id}>
             <p className="break-words">{frase(e)}</p>
-            <p className="break-words text-muted-foreground">
-              {[e.data.piece as string | undefined, formatDateTime(e.at)].filter(Boolean).join(' · ')}
-            </p>
+            <p className="break-words text-muted-foreground">{detalle(e)}</p>
           </li>
         ))}
       </ul>

@@ -12,6 +12,7 @@ const m = vi.hoisted(() => {
 vi.mock('@/api', () => ({ default: { get: (...a: unknown[]) => m.get(...a), post: vi.fn() } }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-terminology', () => ({ useTerminology: () => ({ term: (k: string) => k }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (v: string) => v }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => m.i18n }))

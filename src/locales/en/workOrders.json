@@ -229,6 +229,7 @@
       "validityPast": "That day has already passed. To send it, choose today or later.",
       "validityAfterDelivery": "It is valid past the delivery day. To send it, choose that day or an earlier one.",
       "tax": "VAT",
+      "taxLocked": "There's already a payment: the VAT can't be changed.",
       "terms": "Terms",
       "termsHint": "Your customer reads them before approving."
     },
@@ -241,7 +242,16 @@
       "depositAutoTotal": "It's the {{percent}}% from your settings. You can change it.",
       "depositToday": "{{percent}}% of this total is {{amount}}",
       "depositUse": "Use it",
-      "depositTooMuch": "The deposit can't be more than the total."
+      "depositTooMuch": "The deposit can't be more than the total.",
+      "receivedBeforeHint": "For a job you had already started. It isn't a payment or a sale: it only lowers what's left to pay.",
+      "receivedBeforeTooMuch": "That's more than the order total. Enter {{amount}} or less.",
+      "priceAdds": "The {{amount}} difference is added to what's left to pay.",
+      "priceAdditional": "An additional bill is opened for the difference.",
+      "priceStays": "Until your customer approves it, it stays at {{amount}}.",
+      "priceBelowPaid": "You already received {{received}}. Give back {{amount}} before lowering the price.",
+      "priceBelowBefore": "First correct what was received before using Avoqado, on its page, under “Money”.",
+      "priceNotBelowBefore": "The price can’t be lower than the {{amount}} you received before using Avoqado.",
+      "pricePaid": "This order is already paid, so its price can’t go down. If you’re giving money back, do it under “Money” and discard this change."
     },
     "errors": {
       "tooLong": "Use up to {{max}} characters. You have {{n}}.",
@@ -274,6 +284,12 @@
       "photoFailed": "The quote was saved, but a photo didn't upload.",
       "photoFailedNotSent": "The quote was saved, but a photo didn't upload. It wasn't sent.",
       "photoFailedNotApproved": "The quote was saved, but a photo didn't upload. It wasn't approved.",
+      "beforeFailed": "The quote was saved, but not what you received before using Avoqado.",
+      "beforeFailedNotSent": "The quote was saved, but not what you received before using Avoqado. It wasn't sent.",
+      "beforeFailedNotApproved": "The quote was saved, but not what you received before using Avoqado. It wasn't approved.",
+      "beforeUnknown": "The quote was saved, but we don't know if what you received before using Avoqado was. Tap the same button again: it won't be recorded twice.",
+      "beforeUnknownNotSent": "The quote was saved, but we don't know if what you received before using Avoqado was. It wasn't sent. Tap the same button again: it won't be recorded twice.",
+      "beforeUnknownNotApproved": "The quote was saved, but we don't know if what you received before using Avoqado was. It wasn't approved. Tap the same button again: it won't be recorded twice.",
       "settingsChanged": "One of the details changed in Settings. What you wrote is still here: tap “Use it like that” next to it and save again.",
       "savedNowSend": "It was saved. Check it and tap “Save and send”.",
       "savedNowApprove": "It was saved. Check it and tap “Save and approve”.",
@@ -346,7 +362,16 @@
       "newLink": "Make a new link",
       "discardDraft": "Discard draft",
       "discardChange": "Discard the change",
-      "cancel": "Cancel order"
+      "cancel": "Cancel order",
+      "collect": "Record a payment",
+      "terminal": "Charge on the terminal",
+      "deliver": "Deliver",
+      "undoDelivery": "Undo delivery",
+      "forgive": "Forgive what's left",
+      "receivedBefore": "Received before using Avoqado",
+      "invoicedOutside": "Your accountant's invoice",
+      "viewSale": "View sale",
+      "viewSaleOf": "View sale {{folio}}"
     },
     "doing": {
       "send": "Getting the link ready…",
@@ -392,6 +417,254 @@
     "stale": "We couldn't update this order: what you see may be out of date.",
     "checkHere": "Check here how it ended up before doing it again.",
     "checkThere": "Open it and check how it ended up before doing it again.",
+    "money": {
+      "title": "Money",
+      "agreed": "Agreed",
+      "receivedBefore": "Received before using Avoqado",
+      "received": "Received",
+      "forgiven": "Forgiven",
+      "returned": "Given back",
+      "remaining": "Left to pay",
+      "depositMissing": "{{amount}} of the deposit left to pay",
+      "paid": "Paid in full",
+      "owes": "Owes {{amount}}",
+      "due": "due {{date}}",
+      "overdue": "was due {{date}}",
+      "movement": {
+        "correction": "Correction",
+        "refunded": "Given back",
+        "tip": "{{sign}} {{amount}} tip",
+        "more": "More actions: {{what}}, {{amount}}, {{date}}",
+        "correct": "I recorded it wrong",
+        "refund": "Give money back",
+        "stillOwed": "They still owe it"
+      },
+      "needsPermission": {
+        "title": "A permission is needed",
+        "deliver": "{{amount}} left to pay. Delivering it like this needs the permission to deliver with money owed. Ask your manager for it.",
+        "cancel": "It already has payments. Cancelling it like this needs the permission to give money back. Ask your manager for it.",
+        "refund": "Correcting a payment or giving it back needs the permission to give money back. Ask your manager for it.",
+        "forgive": "Forgiving what's left needs the permission to deliver with money owed. Ask your manager for it.",
+        "terminal": "Removing it needs the permission to take payments. Ask your manager for it.",
+        "invoice": "Changing it needs the permission to issue invoices. Ask your manager for it.",
+        "other": "This needs the permission to {{name}}. Ask your manager for it.",
+        "names": {
+          "manage": "manage custom orders",
+          "collect": "take payments",
+          "refund": "give money back",
+          "credit": "deliver with money owed",
+          "issue": "issue invoices"
+        }
+      },
+      "failed": "Your last change to {{folio}} wasn't saved",
+      "unsure": "We don't know if your last change to {{folio}} went through",
+      "unknown": {
+        "recorded": "We don't know if it was recorded. Try again: it won't be recorded twice.",
+        "done": "We don't know if it went through. Try again: it won't be done twice."
+      },
+      "notNow": "This order changed and this can't be done anymore. Close and check how it ended up.",
+      "sending": "Recording…",
+      "tryAgain": "Try again",
+      "fill": "Use {{amount}}",
+      "payment": {
+        "amount": "How much did you receive?",
+        "amountMissing": "Enter how much you received.",
+        "amountTooMuch": "That's more than what's left. Record {{amount}} or less.",
+        "left": "{{amount}} left to pay",
+        "completes": "This pays it in full: {{amount}}. It counts as a sale today.",
+        "method": "How did they pay you?",
+        "methodMissing": "Choose how they paid you.",
+        "card": "Did you charge it on your Avoqado terminal? A payment like that can't be linked yet.",
+        "cardTerminal": "If they're paying everything, use “Charge on the terminal”.",
+        "cardDelivered": "Charge it on the terminal, under “Accounts receivable”: it shows as {{folio}} · {{name}}.",
+        "addNote": "Add a note",
+        "note": "Note (optional)",
+        "saveComplete": "Record and mark as paid",
+        "done": "Payment of {{amount}} recorded on {{folio}}",
+        "previousDone": "The previous payment was recorded.",
+        "nowLeft": "Now {{amount}} is left to pay.",
+        "remove": "Remove",
+        "found_one": "A payment of {{amount}} was recorded at {{time}} · {{by}}.",
+        "found_other": "A payment of {{amount}} was recorded at {{time}} · {{by}}.",
+        "foundNobody_one": "A payment of {{amount}} was recorded at {{time}}.",
+        "foundNobody_other": "A payment of {{amount}} was recorded at {{time}}.",
+        "notFound_one": "The payment you tried at {{time}} isn't there.",
+        "notFound_other": "The payment you tried at {{time}} isn't there.",
+        "yoursNotFound_one": "Yours of {{amount}} at {{time}} isn't there.",
+        "yoursNotFound_other": "Yours of {{amount}} at {{time}} isn't there.",
+        "atTerminal": "It's waiting on the terminal. Tap “Remove” to record a payment.",
+        "noteLeft_one": "{{count}} character left",
+        "noteLeft_other": "{{count}} characters left"
+      },
+      "register": {
+        "question": "Which register does the cash go into?",
+        "single": "The cash goes into “{{name}}”.",
+        "missing": "Choose which register it goes into.",
+        "opened": "Opened {{date}}",
+        "none": "Open the register on the point of sale to take cash.",
+        "checkAgain": "I opened it",
+        "loading": "Checking which registers are open…",
+        "failed": "We couldn't check which registers are open.",
+        "out": {
+          "question": "Which register does the cash come out of?",
+          "single": "The cash comes out of “{{name}}”.",
+          "missing": "Choose which register it comes out of.",
+          "none": "Open the register on the point of sale to give cash back."
+        }
+      },
+      "before": {
+        "correct": "Correct",
+        "correctLabel": "Correct what was received before using Avoqado",
+        "description": "It isn't a payment or a sale: it only lowers what's left to pay on {{folio}}.",
+        "amount": "How much had you received?",
+        "amountMissing": "Enter how much you had received. If it was nothing, enter 0.",
+        "amountTooMuch": "That's more than the order total. Enter {{amount}} or less.",
+        "now": "It now says {{amount}}.",
+        "zero": "With $0 it's removed from this order.",
+        "save": "Save",
+        "saving": "Saving…",
+        "done": "Changed what was received before using Avoqado on {{folio}}"
+      },
+      "atTerminal": "It's waiting on the terminal. Tap “Remove” to make this change.",
+      "terminal": {
+        "title": "Charge {{folio}} on the terminal?",
+        "description": "It shows on the terminal for {{amount}}. It's charged in full.",
+        "send": "Send to the terminal",
+        "sending": "Sending…",
+        "done": "{{folio}} was sent to the terminal",
+        "none": "No terminal can charge custom orders. Record it with “Record a payment”.",
+        "update": "Update the app on your terminal to charge custom orders.",
+        "needsUpdate_one": "{{count}} terminal needs to be updated.",
+        "needsUpdate_other": "{{count}} terminals need to be updated.",
+        "already": "It's already waiting on the terminal.",
+        "since_one": "Waiting on the terminal since {{time}}",
+        "since_other": "Waiting on the terminal since {{time}}",
+        "sinceDay": "Waiting on the terminal since {{date}}",
+        "where": "On the terminal it's under “Accounts receivable”, as {{folio}} · {{name}}.",
+        "paid": "Paid in full: {{amount}}",
+        "alreadyPaid": "It was already paid on the terminal.",
+        "remove": {
+          "title": "Remove {{folio}} from the terminal?",
+          "description": "If the card is already being charged, wait.",
+          "sending": "Removing…",
+          "done": "{{folio}} was removed from the terminal",
+          "maybe": "If the card did go through, the payment is recorded here by itself.",
+          "gone": "It's not on the terminal anymore."
+        }
+      },
+      "owedAgain": "{{amount}} is owed again.",
+      "dueOn": {
+        "label": "What day will they pay it?",
+        "missing": "Choose what day they'll pay it.",
+        "past": "That day has already passed. Choose today or later.",
+        "summary": "Pays on {{date}}"
+      },
+      "correct": {
+        "description": "You recorded it wrong: the amount is corrected and no money moves.",
+        "amount": "How much really came in?",
+        "amountMissing": "Enter how much really came in. If nothing did, enter 0.",
+        "amountTooMuch": "That goes over what's left to pay. Record {{amount}} or less.",
+        "more": "{{amount}} more is recorded, with the same payment method.",
+        "register": "It's corrected in the register where it was recorded.",
+        "save": "Correct it",
+        "summary": "From {{from}} to {{to}}",
+        "done": "Payment corrected on {{folio}}: {{amount}} came in",
+        "previousDone": "The previous correction was recorded.",
+        "found_one": "This payment was corrected at {{time}} · {{by}}.",
+        "found_other": "This payment was corrected at {{time}} · {{by}}.",
+        "foundNobody_one": "This payment was corrected at {{time}}.",
+        "foundNobody_other": "This payment was corrected at {{time}}.",
+        "notFound_one": "The correction you tried at {{time}} isn't there.",
+        "notFound_other": "The correction you tried at {{time}} isn't there.",
+        "yoursNotFound_one": "Yours at {{time}} isn't there.",
+        "yoursNotFound_other": "Yours at {{time}} isn't there."
+      },
+      "refund": {
+        "description": "Your customer gets this money today. It isn't for correcting what you recorded wrong.",
+        "amount": "How much are you giving back?",
+        "amountMissing": "Enter how much you're giving back.",
+        "amountTooMuch": "You can give back {{amount}} or less of this payment.",
+        "all": "All of it: {{amount}}",
+        "nowLeft": "You can now give back {{amount}} of this payment.",
+        "split": "{{sale}} from the sale and {{tip}} from the tip.",
+        "onlyTip": "That's {{tip}} from the tip.",
+        "notOwed": "Its bill is already paid: this isn't owed again.",
+        "how": "How are you giving it back?",
+        "howMissing": "Choose how you're giving it back.",
+        "transfer": "You make the transfer; it's only recorded here.",
+        "sameCard": "With the same card: you refund it on that terminal; it's only recorded here.",
+        "sameTerminal": "Refund it on your terminal: it's recorded there by itself, so don't record it here too. If the terminal won't let you, ask support and, once it's refunded, record it here.",
+        "alreadyDone": "It was already refunded and it isn't recorded here.",
+        "same": "With the same payment method: it's only recorded here.",
+        "save": "Give back {{amount}}",
+        "done": "Recorded that you gave back {{amount}} on {{folio}}",
+        "previousDone": "The previous refund was recorded.",
+        "found_one": "{{amount}} was given back at {{time}} · {{by}}.",
+        "found_other": "{{amount}} was given back at {{time}} · {{by}}.",
+        "foundNobody_one": "{{amount}} was given back at {{time}}.",
+        "foundNobody_other": "{{amount}} was given back at {{time}}.",
+        "notFound_one": "The refund you tried at {{time}} isn't there.",
+        "notFound_other": "The refund you tried at {{time}} isn't there.",
+        "yoursNotFound_one": "Yours of {{amount}} at {{time}} isn't there.",
+        "yoursNotFound_other": "Yours of {{amount}} at {{time}} isn't there."
+      },
+      "stillOwed": {
+        "title": "Do they still owe it?",
+        "description": "{{amount}} was given back. Do they still owe it? With this it's owed again; no money moves.",
+        "withTip": "{{given}} was given back. Do they still owe it? With this {{amount}} is owed again, without the tip; no money moves.",
+        "done": "{{amount}} is owed again on {{folio}}"
+      },
+      "deliver": {
+        "title": "Deliver {{folio}}?",
+        "paid": "It's already paid in full.",
+        "nowPaid": "Nothing is owed anymore.",
+        "owing": "Owes {{amount}}. They take it now and pay you later.",
+        "notReady": "Still to be finished: {{pieces}}.",
+        "saveOwing": "Deliver with {{amount}} owed",
+        "done": "{{folio}} was delivered"
+      },
+      "undoDelivery": {
+        "title": "Undo the delivery of {{folio}}?",
+        "description": "It goes back to its stage. What they paid stays as it is.",
+        "done": "The delivery of {{folio}} was undone"
+      },
+      "forgive": {
+        "title": "Forgive what's left on {{folio}}?",
+        "description": "You're forgiving {{amount}}. It's marked as paid and counts as a sale today.",
+        "noSale": "You're forgiving {{amount}}. Nothing is owed anymore.",
+        "reason": "Why are you forgiving it?",
+        "reasonMissing": "Write why you're forgiving it.",
+        "save": "Forgive {{amount}}",
+        "saveNoAmount": "Forgive",
+        "done": "{{amount}} was forgiven on {{folio}}"
+      },
+      "cancel": {
+        "received": "You received {{amount}}. What you don't give back stays with the business.",
+        "before": "You received {{amount}} before using Avoqado: settle that separately.",
+        "withTip": "with tip",
+        "giveBack": "Give back",
+        "giveBackLabel": "Give back: {{what}}, {{amount}}, {{date}}",
+        "keeps": "The business keeps: {{amount}}",
+        "now": "The business now keeps {{amount}}.",
+        "save": "Cancel and keep {{amount}}"
+      },
+      "sale": {
+        "today": "It counts as a sale today.",
+        "rest": "What wasn't a sale yet counts as a sale today.",
+        "already": "That sale was already counted: it doesn't change."
+      },
+      "invoicedOutside": {
+        "description": "If your accountant already invoiced it, mark it here so Avoqado doesn't invoice it again. It covers the whole bill.",
+        "marked": "Your accountant already invoiced it",
+        "avoqado": "It already has an Avoqado invoice.",
+        "saving": "Saving…",
+        "mark": "Mark",
+        "unmark": "Remove the mark",
+        "done": "Marked",
+        "undone": "No longer marked",
+        "off": "Changing it needs invoicing turned on."
+      }
+    },
     "share": {
       "title": "Send to {{name}}",
       "titleReady": "Let {{name}} know",
@@ -418,7 +691,9 @@
       "out_other": "Leave the order: {{pieces}}.",
       "in_one": "Comes in: {{pieces}}.",
       "in_other": "Come in: {{pieces}}.",
-      "delivery": "The delivery changes: {{now}} → {{next}}"
+      "delivery": "The delivery changes: {{now}} → {{next}}",
+      "left": "After approving it, {{amount}} is left to pay.",
+      "leftNone": "After approving it, nothing is owed anymore."
     },
     "discard": {
       "titleDraft": "Discard your draft?",
@@ -541,6 +816,63 @@
       "pieceMoved": {
         "by": "{{by}} moved it to “{{to}}”",
         "nobody": "It was moved to “{{to}}”"
+      },
+      "due": "Due {{date}}",
+      "paymentAdded": {
+        "by": "{{by}} recorded a payment of {{amount}}",
+        "nobody": "A payment of {{amount}} was recorded"
+      },
+      "refunded": {
+        "by": "{{by}} gave {{amount}} back to the customer",
+        "nobody": "{{amount}} was given back to the customer"
+      },
+      "corrected": {
+        "by": "{{by}} corrected a payment: {{before}} → {{after}}",
+        "nobody": "A payment was corrected: {{before}} → {{after}}"
+      },
+      "stillOwed": {
+        "by": "{{by}} said the {{amount}} given back is still owed",
+        "nobody": "The {{amount}} given back is still owed"
+      },
+      "delivered": {
+        "by": "{{by}} delivered the order",
+        "nobody": "The order was delivered"
+      },
+      "deliveredOwing": {
+        "by": "{{by}} delivered the order with {{amount}} owed",
+        "nobody": "The order was delivered with {{amount}} owed"
+      },
+      "deliveryUndone": {
+        "by": "{{by}} undid the delivery",
+        "nobody": "The delivery was undone"
+      },
+      "forgiven": {
+        "by": "{{by}} forgave {{amount}}. Reason: {{reason}}",
+        "nobody": "{{amount}} was forgiven. Reason: {{reason}}"
+      },
+      "cancelledKeeping": {
+        "by": "{{by}} cancelled the order and the business kept {{amount}}",
+        "nobody": "The order was cancelled and the business kept {{amount}}"
+      },
+      "receivedBeforeSet": {
+        "by": "{{by}} changed what was received before using Avoqado: {{before}} → {{after}}",
+        "nobody": "What was received before using Avoqado changed: {{before}} → {{after}}"
+      },
+      "sentToTerminal": {
+        "by": "{{by}} sent it to the terminal for {{amount}}",
+        "nobody": "It was sent to the terminal for {{amount}}"
+      },
+      "terminalRemoved": {
+        "by": "{{by}} removed it from the terminal",
+        "nobody": "It was removed from the terminal"
+      },
+      "invoicedOutside": {
+        "by": "{{by}} marked {{folio}} as invoiced by your accountant",
+        "nobody": "{{folio}} was marked as invoiced by your accountant"
+      },
+      "invoicedOutsideUndone": {
+        "by": "{{by}} removed the mark from {{folio}} as invoiced by your accountant",
+        "nobody": "{{folio}} is no longer marked as invoiced by your accountant"
       }
     }
   },
@@ -563,6 +895,7 @@
       "today": "Today",
       "tomorrow": "Tomorrow",
       "overdue": "Overdue",
+      "owed": "To collect",
       "quoted": "Quoted",
       "cancelled": "Cancelled",
       "all": "All"
@@ -583,6 +916,8 @@
     },
     "andMore": "{{title}} and {{n}} more",
     "changePending": "With a pending change",
+    "depositMissing": "Deposit missing",
+    "owedTotal": "You're owed {{amount}}",
     "when": {
       "late": "Overdue",
       "today": "Today"

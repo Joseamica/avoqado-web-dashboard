@@ -432,7 +432,6 @@
     "columns": {
       "order": "Order",
       "customer": "Customer",
-      "table": "Table",
       "aging": "Aging",
       "date": "Date",
       "total": "Total",
@@ -443,13 +442,15 @@
     "noName": "No name",
     "rowActions": {
       "viewOrder": "View Order",
+      "viewWorkOrder": "View custom order",
       "viewCustomer": "View Customer",
       "settle": "Settle Order",
       "cancel": "Cancel order"
     },
     "detailTitle": "Order Details",
     "detailSubtitle": "Pending payment, sorted from most to least overdue",
-    "searchPlaceholder": "Search by order, customer or table...",
+    "searchPlaceholder": "Search by order, customer or {{table}}...",
+    "searchPlaceholderNoTable": "Search by order or customer...",
     "empty": {
       "title": "No accounts receivable",
       "subtitle": "All \"Pay Later\" orders are settled. Well done!"

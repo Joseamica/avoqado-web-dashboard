@@ -4,11 +4,14 @@
  * Sale escondida y lo decide sólo el SERVIDOR: sin `available === true` en `GET /settings` no hay menú, Configuración ni pantallas. Un error, `{}` o
  * cualquier otra cosa cuentan como que no se ofrece.
  */
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
+import type { AxiosError } from 'axios'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useAccess } from '@/hooks/use-access'
-import { marcarViejas, useConVieja } from '@/lib/lecturaVieja'
+import { conTope, marcarViejas, useApertura, useConVieja } from '@/lib/lecturaVieja'
 import { leerConPlazoTotal } from '@/lib/reintentoSinPermiso'
 import {
+  getCashRegisters,
   getWorkOrder,
   getWorkOrderBoard,
   getWorkOrderColumn,
@@ -34,7 +37,8 @@ export const workOrderKeys = {
 export const WORK_ORDERS_PAGE_SIZE = 20
 /** Pasos del historial por página. */
 const PASOS = 50
-const LISTAS = { staleTime: 30_000, retry: false, refetchOnWindowFocus: false } as const
+/** Al volver a la pestaña se releen, como la ficha: mientras tanto pudieron pagar en la caja. Aquí, sólo si ya pasaron 30 s. */
+const LISTAS = { staleTime: 30_000, retry: false, refetchOnWindowFocus: true } as const
 
 /** Sin `work-orders:read` no sale ni una petición. Con los permisos en camino la lectura cuenta como cargando: apagada parecería vacía. */
 function useLectura(venueId: string | undefined) {
@@ -67,7 +71,10 @@ export function useWorkOrderSettings(venueId: string | undefined) {
  * que hay que poder terminar aunque se haya apagado. Comparte la lectura con la pantalla de ajustes: al guardar, el menú cambia sin recargar.
  * Va de fondo: nadie la pidió, así que un corte ahí ni se repite ni prende «Servidor no disponible». La pantalla de ajustes lee por su cuenta.
  */
-export function useEncargosEnElMenu(venueId: string | undefined): { ofrecidos: boolean; enElMenu: boolean } {
+export function useEncargosEnElMenu(
+  venueId: string | undefined,
+  alMontar?: { refetchOnMount: boolean; retryOnMount: boolean },
+): { ofrecidos: boolean; enElMenu: boolean } {
   const { enabled } = useLectura(venueId)
   const { data } = useQuery({
     queryKey: workOrderKeys.settings(venueId),
@@ -76,6 +83,7 @@ export function useEncargosEnElMenu(venueId: string | undefined): { ofrecidos: b
     staleTime: 5 * 60_000,
     retry: false,
     refetchOnWindowFocus: false,
+    ...alMontar,
   })
   if (data?.available !== true) return { ofrecidos: false, enElMenu: false }
   return { ofrecidos: true, enElMenu: data.enabled === true || data.hasLive === true }
@@ -137,22 +145,94 @@ export function useWorkOrderColumn(venueId: string | undefined, key: string, pag
   })
 }
 
+const lecturaDeLaFicha = (venueId: string, id: string) => ({
+  queryKey: workOrderKeys.detail(venueId, id),
+  queryFn: leerConPlazoTotal(config => getWorkOrder(venueId, id, config)),
+})
+
+/**
+ * Cómo está hoy, para averiguar en qué quedó algo que falló; `undefined` si no se pudo leer en 10 s. Es la misma lectura que `useWorkOrderAction` ya
+ * lanzó al fallar, si la ficha está a la vista: no se pide dos veces.
+ */
+export const releerFicha = (qc: QueryClient, venueId: string, id: string) =>
+  conTope(qc.fetchQuery(lecturaDeLaFicha(venueId, id))).catch(() => undefined)
+
 /** Con `vieja`: mientras se relee, la ficha no ofrece acciones. Una lectura que nunca contesta se rinde a los 30 s y deja reintentar. */
 export function useWorkOrderDetail(venueId: string | undefined, id: string | undefined) {
   const { enabled, cargando } = useLectura(venueId)
-  const queryKey = workOrderKeys.detail(venueId, id ?? '')
+  const lectura = lecturaDeLaFicha(venueId!, id ?? '')
   return useConVieja(
     cargando(
       useQuery({
-        queryKey,
-        queryFn: leerConPlazoTotal(config => getWorkOrder(venueId!, id!, config)),
+        ...lectura,
         enabled: enabled && !!id,
         retry: false,
-        refetchOnWindowFocus: false,
+        refetchOnWindowFocus: true,
       }),
     ),
-    queryKey,
+    lectura.queryKey,
   )
+}
+
+/**
+ * Mientras espera en la terminal, la ficha se relee cada 5 s: nadie le avisa al panel cuando pagan ahí. Con la pestaña escondida o sin red no sale
+ * ninguna, y nunca hay dos a la vez: de eso se encarga TanStack.
+ *
+ * Va en su propia consulta, fuera de `workOrderKeys` para que un guardado no la pida: una lectura de la ficha que falla la deja vieja y enseña su aviso;
+ * ésta se calla, y la siguiente lo intenta. A la tercera seguida, o si la sesión venció, marca vieja la ficha para que lo diga la normal: «Esperando…» no
+ * se queda ahí si ya no se sabe. Si mientras tanto la ficha cambió por otro lado, o alguien la marcó como vieja, lo leído se tira: puede ser de antes de
+ * eso.
+ */
+export function useEsperaEnLaTerminal(venueId: string, id: string, pendiente: boolean) {
+  const qc = useQueryClient()
+  const { queryKey } = lecturaDeLaFicha(venueId, id)
+  const fallos = useRef(0)
+  useQuery({
+    queryKey: ['work-order-at-terminal', venueId, id],
+    queryFn: async ({ signal }) => {
+      const antes = qc.getQueryState<FichaVista>(queryKey)
+      if (antes?.fetchStatus !== 'idle') return null // ya la están leyendo
+      const ficha = await getWorkOrder(venueId, id, { timeout: PLAZO, deFondo: true, signal }).catch(e => {
+        const seDice = ++fallos.current >= 3 || (e as AxiosError).response?.status === 401
+        if (seDice && !antes.isInvalidated) marcarViejas(qc, { queryKey })
+        throw e
+      })
+      fallos.current = 0
+      if (qc.getQueryState(queryKey) !== antes) return null
+      qc.setQueryData(queryKey, ficha)
+      const era = antes.data
+      // Un abono no sube la versión, ni quitarla de la terminal.
+      if (
+        era?.version !== ficha.version ||
+        era.money?.received !== ficha.money?.received ||
+        era.money?.atTerminal?.since !== ficha.money?.atTerminal?.since
+      )
+        marcarLasDemas(qc, venueId)
+      return null
+    },
+    enabled: pendiente,
+    initialData: null,
+    staleTime: 'static', // la primera, a los 5 s
+    refetchInterval: 5_000,
+    gcTime: 0,
+    retry: false,
+  })
+}
+
+/**
+ * Las cajas donde puede entrar o salir efectivo ahora, para la ventana que lo pregunta. Se piden cada vez que se abre: una de hace rato ya pudo cerrarse,
+ * y si es la única viene puesta. Un guardado que falla las vuelve a pedir (`useWorkOrderAction`).
+ */
+export function useCashRegisters(venueId: string, abierta: boolean) {
+  const apertura = useApertura(abierta)
+  return useQuery({
+    queryKey: [...workOrderKeys.all(venueId), 'cash-registers', apertura],
+    queryFn: leerConPlazoTotal(config => getCashRegisters(venueId, config)),
+    enabled: abierta,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
 }
 
 export function useWorkOrderHistory(venueId: string | undefined, id: string | undefined) {
@@ -186,6 +266,10 @@ export function useSaveWorkOrderSettings(venueId: string) {
   })
 }
 
+/** Cambió un encargo y su ficha ya está al día: listas, tablero, historial y ajustes, no. */
+const marcarLasDemas = (qc: QueryClient, venueId: string) =>
+  marcarViejas(qc, { queryKey: workOrderKeys.all(venueId), predicate: q => q.queryKey[2] !== 'detail' })
+
 /** `guardadoSeguro` averigua desde el segundo del corte: la respuesta que se perdió y se supo después siempre tarda más. */
 const LLEGO_TARDE = 1_000
 
@@ -195,7 +279,7 @@ const LLEGO_TARDE = 1_000
  *
  * La ficha que contesta el SERVIDOR queda en `detail`; listas, tablero, historial y ajustes se vuelven a pedir, porque `hasLive` cambia al crear o
  * cancelar. Si falla, también la ficha: pudo hacerse, o alguien más la cambió. Si contestó tarde se vuelve a leer de fondo, porque es de entonces y
- * otra persona pudo cambiarla. No se hace siempre: cada lectura trae otras ligas y las fotos parpadearían. Subir una foto no la contesta: eso lo lleva
+ * otra persona pudo cambiarla. No se hace siempre: la que acaba de contestar ya es la de ahora. Subir una foto no la contesta: eso lo lleva
  * `useGuardado`.
  */
 export function useWorkOrderAction(venueId: string) {
@@ -207,7 +291,7 @@ export function useWorkOrderAction(venueId: string) {
       const queryKey = workOrderKeys.detail(venueId, ficha.id)
       await qc.cancelQueries({ queryKey })
       qc.setQueryData(queryKey, ficha)
-      marcarViejas(qc, { queryKey: workOrderKeys.all(venueId), predicate: q => q.queryKey[2] !== 'detail' })
+      marcarLasDemas(qc, venueId)
       if (Date.now() - desde >= LLEGO_TARDE) void qc.refetchQueries({ queryKey, type: 'active' })
     },
     onError: () => marcarViejas(qc, { queryKey: workOrderKeys.all(venueId) }),

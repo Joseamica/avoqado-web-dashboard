@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), toast: vi.fn(), permi
 vi.mock('@/api', () => ({ default: { get: (...a: unknown[]) => m.get(...a), post: (...a: unknown[]) => m.post(...a) } }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => m.permissions.includes(p) }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1' }) }))
+vi.mock('@/hooks/use-terminology', () => ({ useTerminology: () => ({ term: (k: string) => k }) }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: m.toast }) }))
 vi.mock('@/utils/datetime', () => ({ useVenueDateTime: () => ({ formatDate: (v: string) => v }) }))
 vi.mock('react-i18next', () => ({
@@ -81,7 +82,7 @@ describe('Cuentas por cobrar — buscador', () => {
       </QueryClientProvider>,
     )
     await screen.findByText('ORD-71')
-    await user.type(screen.getByPlaceholderText(reports.payLaterAging.searchPlaceholder), texto)
+    await user.type(screen.getByPlaceholderText(/^Buscar por orden/), texto)
     await waitFor(() => expect(TODAS.filter(o => screen.queryByText(o))).toEqual(esperadas))
   })
 })
@@ -100,7 +101,7 @@ describe('Cuentas por cobrar — buscar a quien tiene el teléfono oculto (hz:e2
       </QueryClientProvider>,
     )
     await screen.findByText('ORD-71')
-    await user.type(screen.getByPlaceholderText(reports.payLaterAging.searchPlaceholder), texto)
+    await user.type(screen.getByPlaceholderText(/^Buscar por orden/), texto)
   }
   beforeEach(() => {
     m.permissions = ['customers:read']

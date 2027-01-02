@@ -218,7 +218,7 @@
       "confirmError": "Could not confirm. Try again."
     },
     "notReady": {
-      "title": "This sale can't be invoiced yet",
+      "title": "This sale can't be invoiced",
       "goToSettings": "Go to settings",
       "goToTenderTypes": "Go to payment types",
       "askOwner": "Ask the business owner to review it."

@@ -229,6 +229,7 @@
       "validityPast": "La vigencia ya pasó. Para mandarla, pon una de hoy en adelante.",
       "validityAfterDelivery": "La vigencia pasa del día de entrega. Para mandarla, pon ese día o uno antes.",
       "tax": "IVA",
+      "taxLocked": "Ya hay un abono: el IVA no se cambia.",
       "terms": "Condiciones",
       "termsHint": "Tu cliente las lee antes de aprobar."
     },
@@ -241,7 +242,16 @@
       "depositAutoTotal": "Es el {{percent}} % de tus ajustes. Puedes cambiarlo.",
       "depositToday": "El {{percent}} % de este total son {{amount}}",
       "depositUse": "Usarlo",
-      "depositTooMuch": "El anticipo no puede pasar del total."
+      "depositTooMuch": "El anticipo no puede pasar del total.",
+      "receivedBeforeHint": "Para un trabajo que ya traías a medias. No es un cobro ni una venta: sólo baja lo que falta.",
+      "receivedBeforeTooMuch": "Es más que el total del encargo. Anota {{amount}} o menos.",
+      "priceAdds": "La diferencia de {{amount}} se suma a lo que falta.",
+      "priceAdditional": "Se abre un adicional por la diferencia.",
+      "priceStays": "Hasta que tu cliente lo apruebe, sigue en {{amount}}.",
+      "priceBelowPaid": "Ya recibiste {{received}}. Devuelve {{amount}} antes de bajar el precio.",
+      "priceBelowBefore": "Corrige primero lo recibido antes de usar Avoqado, en su ficha, en «Dinero».",
+      "priceNotBelowBefore": "El precio no puede ser menor que los {{amount}} que recibiste antes de usar Avoqado.",
+      "pricePaid": "Este encargo ya está pagado: su precio ya no baja. Si le vas a regresar dinero, hazlo en «Dinero» y quita este cambio."
     },
     "errors": {
       "tooLong": "Usa hasta {{max}} caracteres. Llevas {{n}}.",
@@ -274,6 +284,12 @@
       "photoFailed": "La cotización se guardó, pero faltó subir una foto.",
       "photoFailedNotSent": "La cotización se guardó, pero faltó subir una foto. No se mandó.",
       "photoFailedNotApproved": "La cotización se guardó, pero faltó subir una foto. No se aprobó.",
+      "beforeFailed": "La cotización se guardó, pero no lo que recibiste antes de usar Avoqado.",
+      "beforeFailedNotSent": "La cotización se guardó, pero no lo que recibiste antes de usar Avoqado. No se mandó.",
+      "beforeFailedNotApproved": "La cotización se guardó, pero no lo que recibiste antes de usar Avoqado. No se aprobó.",
+      "beforeUnknown": "La cotización se guardó, pero no sabemos si quedó lo que recibiste antes de usar Avoqado. Toca otra vez el mismo botón: no se anota dos veces.",
+      "beforeUnknownNotSent": "La cotización se guardó, pero no sabemos si quedó lo que recibiste antes de usar Avoqado. No se mandó. Toca otra vez el mismo botón: no se anota dos veces.",
+      "beforeUnknownNotApproved": "La cotización se guardó, pero no sabemos si quedó lo que recibiste antes de usar Avoqado. No se aprobó. Toca otra vez el mismo botón: no se anota dos veces.",
       "settingsChanged": "Un dato de las piezas cambió en Configuración. Lo que escribiste sigue aquí: toca «Usarlo así» junto a ese dato y guarda otra vez.",
       "savedNowSend": "Se guardó. Revisa y toca «Guardar y mandar».",
       "savedNowApprove": "Se guardó. Revisa y toca «Guardar y aprobar».",
@@ -346,7 +362,16 @@
       "newLink": "Hacer otra liga",
       "discardDraft": "Quitar borrador",
       "discardChange": "Quitar el cambio",
-      "cancel": "Cancelar encargo"
+      "cancel": "Cancelar encargo",
+      "collect": "Anotar abono",
+      "terminal": "Cobrar con la terminal",
+      "deliver": "Entregar",
+      "undoDelivery": "Deshacer entrega",
+      "forgive": "Perdonar lo que falta",
+      "receivedBefore": "Recibido antes de usar Avoqado",
+      "invoicedOutside": "Factura de tu contador",
+      "viewSale": "Ver venta",
+      "viewSaleOf": "Ver venta {{folio}}"
     },
     "doing": {
       "send": "Preparando la liga…",
@@ -392,6 +417,254 @@
     "stale": "No pudimos actualizar este encargo: lo que ves puede ser de antes.",
     "checkHere": "Revisa aquí cómo quedó antes de repetirlo.",
     "checkThere": "Ábrelo y revisa cómo quedó antes de repetirlo.",
+    "money": {
+      "title": "Dinero",
+      "agreed": "Acordado",
+      "receivedBefore": "Recibido antes de usar Avoqado",
+      "received": "Recibido",
+      "forgiven": "Perdonado",
+      "returned": "Regresado",
+      "remaining": "Falta",
+      "depositMissing": "Falta {{amount}} del anticipo",
+      "paid": "Pagado completo",
+      "owes": "Debe {{amount}}",
+      "due": "vence el {{date}}",
+      "overdue": "venció el {{date}}",
+      "movement": {
+        "correction": "Corrección",
+        "refunded": "Regresado",
+        "tip": "{{sign}} {{amount}} de propina",
+        "more": "Más acciones: {{what}}, {{amount}}, {{date}}",
+        "correct": "Lo anoté mal",
+        "refund": "Le regreso dinero",
+        "stillOwed": "Todavía lo debe"
+      },
+      "needsPermission": {
+        "title": "Hace falta un permiso",
+        "deliver": "Faltan {{amount}}. Para entregarlo así hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.",
+        "cancel": "Ya tiene abonos. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.",
+        "refund": "Para corregir o regresar un abono hace falta el permiso de devolver. Pídeselo a tu gerente.",
+        "forgive": "Para perdonar lo que falta hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.",
+        "terminal": "Para quitarlo hace falta el permiso de cobrar. Pídeselo a tu gerente.",
+        "invoice": "Para cambiarla hace falta el permiso de facturar. Pídeselo a tu gerente.",
+        "other": "Para esto hace falta el permiso de {{name}}. Pídeselo a tu gerente.",
+        "names": {
+          "manage": "administrar encargos",
+          "collect": "cobrar",
+          "refund": "devolver",
+          "credit": "entregar debiendo",
+          "issue": "facturar"
+        }
+      },
+      "failed": "No se guardó lo último que hiciste en {{folio}}",
+      "unsure": "No sabemos si quedó lo último que hiciste en {{folio}}",
+      "unknown": {
+        "recorded": "No sabemos si se anotó. Intenta otra vez: no se anota dos veces.",
+        "done": "No sabemos si quedó. Intenta otra vez: no se hace dos veces."
+      },
+      "notNow": "Este encargo cambió y esto ya no se puede hacer. Cierra y revisa cómo quedó.",
+      "sending": "Anotando…",
+      "tryAgain": "Intentar otra vez",
+      "fill": "Poner {{amount}}",
+      "payment": {
+        "amount": "¿Cuánto recibiste?",
+        "amountMissing": "Escribe cuánto recibiste.",
+        "amountTooMuch": "Es más de lo que falta. Anota {{amount}} o menos.",
+        "left": "Falta {{amount}}",
+        "completes": "Con esto queda pagado completo: {{amount}}. Cuenta como venta de hoy.",
+        "method": "¿Cómo te pagó?",
+        "methodMissing": "Escoge cómo te pagó.",
+        "card": "¿La cobraste con tu terminal de Avoqado? Un abono así todavía no se puede ligar.",
+        "cardTerminal": "Si va a pagar todo, usa «Cobrar con la terminal».",
+        "cardDelivered": "Cóbralo en la terminal, en «Cuentas por cobrar»: sale como {{folio}} · {{name}}.",
+        "addNote": "Agregar una nota",
+        "note": "Nota (opcional)",
+        "saveComplete": "Anotar y dejar pagado",
+        "done": "Se anotó el abono de {{amount}} en {{folio}}",
+        "previousDone": "El abono anterior sí se anotó.",
+        "nowLeft": "Ahora falta {{amount}}.",
+        "remove": "Quitar",
+        "found_one": "Se anotó un abono de {{amount}} a la {{time}} · {{by}}.",
+        "found_other": "Se anotó un abono de {{amount}} a las {{time}} · {{by}}.",
+        "foundNobody_one": "Se anotó un abono de {{amount}} a la {{time}}.",
+        "foundNobody_other": "Se anotó un abono de {{amount}} a las {{time}}.",
+        "notFound_one": "El abono que intentaste a la {{time}} no aparece.",
+        "notFound_other": "El abono que intentaste a las {{time}} no aparece.",
+        "yoursNotFound_one": "El tuyo de {{amount}} a la {{time}} no aparece.",
+        "yoursNotFound_other": "El tuyo de {{amount}} a las {{time}} no aparece.",
+        "atTerminal": "Está esperando en la terminal. Toca «Quitar» para anotar un abono.",
+        "noteLeft_one": "Te queda {{count}} carácter",
+        "noteLeft_other": "Te quedan {{count}} caracteres"
+      },
+      "register": {
+        "question": "¿A qué caja entra el efectivo?",
+        "single": "El efectivo entra a «{{name}}».",
+        "missing": "Escoge a qué caja entra.",
+        "opened": "Abierta el {{date}}",
+        "none": "Abre la caja en el punto de venta para recibir efectivo.",
+        "checkAgain": "Ya la abrí",
+        "loading": "Revisando qué cajas están abiertas…",
+        "failed": "No pudimos revisar qué cajas están abiertas.",
+        "out": {
+          "question": "¿De qué caja sale el efectivo?",
+          "single": "El efectivo sale de «{{name}}».",
+          "missing": "Escoge de qué caja sale.",
+          "none": "Abre la caja en el punto de venta para regresar efectivo."
+        }
+      },
+      "before": {
+        "correct": "Corregir",
+        "correctLabel": "Corregir lo recibido antes de usar Avoqado",
+        "description": "No es un cobro ni una venta: sólo baja lo que falta de {{folio}}.",
+        "amount": "¿Cuánto habías recibido?",
+        "amountMissing": "Escribe cuánto habías recibido. Si no fue nada, pon 0.",
+        "amountTooMuch": "Es más que el total del encargo. Anota {{amount}} o menos.",
+        "now": "Ahora dice {{amount}}.",
+        "zero": "Con $0 se quita de este encargo.",
+        "save": "Guardar",
+        "saving": "Guardando…",
+        "done": "Se cambió lo recibido antes de usar Avoqado en {{folio}}"
+      },
+      "atTerminal": "Está esperando en la terminal. Toca «Quitar» para hacer este cambio.",
+      "terminal": {
+        "title": "¿Cobrar {{folio}} con la terminal?",
+        "description": "Sale en la terminal por {{amount}}. Se cobra completo.",
+        "send": "Mandar a la terminal",
+        "sending": "Mandando…",
+        "done": "Se mandó {{folio}} a la terminal",
+        "none": "No hay una terminal que pueda cobrar encargos. Anota el pago con «Anotar abono».",
+        "update": "Actualiza la app de tu terminal para cobrar encargos.",
+        "needsUpdate_one": "{{count}} terminal necesita actualizarse.",
+        "needsUpdate_other": "{{count}} terminales necesitan actualizarse.",
+        "already": "Ya está esperando en la terminal.",
+        "since_one": "Esperando en la terminal desde la {{time}}",
+        "since_other": "Esperando en la terminal desde las {{time}}",
+        "sinceDay": "Esperando en la terminal desde el {{date}}",
+        "where": "En la terminal sale en «Cuentas por cobrar», como {{folio}} · {{name}}.",
+        "paid": "Quedó pagado: {{amount}}",
+        "alreadyPaid": "Ya se pagó en la terminal.",
+        "remove": {
+          "title": "¿Quitar {{folio}} de la terminal?",
+          "description": "Si ya están pasando la tarjeta, espera.",
+          "sending": "Quitando…",
+          "done": "Se quitó {{folio}} de la terminal",
+          "maybe": "Si la tarjeta alcanzó a pasar, el pago se anota solo aquí.",
+          "gone": "Ya no está en la terminal."
+        }
+      },
+      "owedAgain": "Vuelven a deberse {{amount}}.",
+      "dueOn": {
+        "label": "¿Qué día te lo paga?",
+        "missing": "Escoge qué día te lo paga.",
+        "past": "Ese día ya pasó. Escoge hoy o uno después.",
+        "summary": "Paga el {{date}}"
+      },
+      "correct": {
+        "description": "Te equivocaste al anotarlo: se corrige la cifra y no se mueve dinero.",
+        "amount": "¿Cuánto entró de verdad?",
+        "amountMissing": "Escribe cuánto entró de verdad. Si no entró nada, pon 0.",
+        "amountTooMuch": "Con eso se pasa de lo que falta. Anota {{amount}} o menos.",
+        "more": "Se anotan {{amount}} más, con la misma forma de pago.",
+        "register": "Se corrige en la caja donde se anotó.",
+        "save": "Corregir",
+        "summary": "De {{from}} a {{to}}",
+        "done": "Se corrigió el abono en {{folio}}: entraron {{amount}}",
+        "previousDone": "La corrección anterior sí se anotó.",
+        "found_one": "Este abono se corrigió a la {{time}} · {{by}}.",
+        "found_other": "Este abono se corrigió a las {{time}} · {{by}}.",
+        "foundNobody_one": "Este abono se corrigió a la {{time}}.",
+        "foundNobody_other": "Este abono se corrigió a las {{time}}.",
+        "notFound_one": "La corrección que intentaste a la {{time}} no aparece.",
+        "notFound_other": "La corrección que intentaste a las {{time}} no aparece.",
+        "yoursNotFound_one": "La tuya a la {{time}} no aparece.",
+        "yoursNotFound_other": "La tuya a las {{time}} no aparece."
+      },
+      "refund": {
+        "description": "Tu cliente recibe este dinero hoy. No es para corregir lo que anotaste mal.",
+        "amount": "¿Cuánto le regresas?",
+        "amountMissing": "Escribe cuánto le regresas.",
+        "amountTooMuch": "De este abono puedes regresar {{amount}} o menos.",
+        "all": "Todo: {{amount}}",
+        "nowLeft": "De este abono ahora puedes regresar {{amount}}.",
+        "split": "{{sale}} de la venta y {{tip}} de propina.",
+        "onlyTip": "Son {{tip}} de propina.",
+        "notOwed": "Su cuenta ya está pagada: esto no vuelve a deberse.",
+        "how": "¿Cómo se lo regresas?",
+        "howMissing": "Escoge cómo se lo regresas.",
+        "transfer": "Tú haces la transferencia; aquí sólo queda anotada.",
+        "sameCard": "Con la misma tarjeta: tú la devuelves en esa terminal; aquí sólo queda anotada.",
+        "sameTerminal": "Devuélvela en tu terminal: ahí se anota sola, no la anotes también aquí. Si la terminal no te deja, pídelo a soporte y, cuando la devuelvan, anótala aquí.",
+        "alreadyDone": "Ya la devolvieron y no quedó anotada aquí.",
+        "same": "Con la misma forma de pago: aquí sólo queda anotada.",
+        "save": "Le regreso {{amount}}",
+        "done": "Se anotó que le regresaste {{amount}} en {{folio}}",
+        "previousDone": "La devolución anterior sí se anotó.",
+        "found_one": "Se regresaron {{amount}} a la {{time}} · {{by}}.",
+        "found_other": "Se regresaron {{amount}} a las {{time}} · {{by}}.",
+        "foundNobody_one": "Se regresaron {{amount}} a la {{time}}.",
+        "foundNobody_other": "Se regresaron {{amount}} a las {{time}}.",
+        "notFound_one": "La devolución que intentaste a la {{time}} no aparece.",
+        "notFound_other": "La devolución que intentaste a las {{time}} no aparece.",
+        "yoursNotFound_one": "La tuya de {{amount}} a la {{time}} no aparece.",
+        "yoursNotFound_other": "La tuya de {{amount}} a las {{time}} no aparece."
+      },
+      "stillOwed": {
+        "title": "¿Todavía lo debe?",
+        "description": "Se le regresaron {{amount}}. ¿Todavía los debe? Con esto vuelven a deberse; no se mueve dinero.",
+        "withTip": "Se le regresaron {{given}}. ¿Todavía los debe? Con esto vuelven a deberse {{amount}}, sin la propina; no se mueve dinero.",
+        "done": "Vuelven a deberse {{amount}} en {{folio}}"
+      },
+      "deliver": {
+        "title": "¿Entregar {{folio}}?",
+        "paid": "Ya está pagado completo.",
+        "nowPaid": "Ya no debe nada.",
+        "owing": "Debe {{amount}}. Se lo lleva y te lo paga después.",
+        "notReady": "Falta terminar: {{pieces}}.",
+        "saveOwing": "Entregar debiendo {{amount}}",
+        "done": "Se entregó {{folio}}"
+      },
+      "undoDelivery": {
+        "title": "¿Deshacer la entrega de {{folio}}?",
+        "description": "Vuelve a su etapa. Lo que pagó se queda como está.",
+        "done": "Se deshizo la entrega de {{folio}}"
+      },
+      "forgive": {
+        "title": "¿Perdonar lo que falta de {{folio}}?",
+        "description": "Se le perdonan {{amount}}. Queda pagado y cuenta como venta de hoy.",
+        "noSale": "Se le perdonan {{amount}}. Ya no debe nada.",
+        "reason": "¿Por qué se lo perdonas?",
+        "reasonMissing": "Escribe por qué se lo perdonas.",
+        "save": "Perdonar {{amount}}",
+        "saveNoAmount": "Perdonar",
+        "done": "Se perdonaron {{amount}} en {{folio}}"
+      },
+      "cancel": {
+        "received": "Recibiste {{amount}}. Lo que no le devuelvas se lo queda el negocio.",
+        "before": "Antes de usar Avoqado recibiste {{amount}}: eso lo arreglas aparte.",
+        "withTip": "con propina",
+        "giveBack": "Devolver",
+        "giveBackLabel": "Devolver: {{what}}, {{amount}}, {{date}}",
+        "keeps": "Se queda el negocio: {{amount}}",
+        "now": "Ahora el negocio se queda con {{amount}}.",
+        "save": "Cancelar y quedarme con {{amount}}"
+      },
+      "sale": {
+        "today": "Cuenta como venta de hoy.",
+        "rest": "Lo que todavía no era venta cuenta como venta de hoy.",
+        "already": "Esa venta ya se contó: no cambia."
+      },
+      "invoicedOutside": {
+        "description": "Si tu contador ya la facturó, márcala aquí para que Avoqado no la vuelva a facturar. Vale por la cuenta completa.",
+        "marked": "Ya la facturó tu contador",
+        "avoqado": "Ya tiene factura de Avoqado.",
+        "saving": "Guardando…",
+        "mark": "Marcar",
+        "unmark": "Quitar la marca",
+        "done": "Quedó marcada",
+        "undone": "Ya no está marcada",
+        "off": "Para cambiarla hace falta tener prendida la facturación."
+      }
+    },
     "share": {
       "title": "Mandar a {{name}}",
       "titleReady": "Avisar a {{name}}",
@@ -418,7 +691,9 @@
       "out_other": "Salen del encargo: {{pieces}}.",
       "in_one": "Entra: {{pieces}}.",
       "in_other": "Entran: {{pieces}}.",
-      "delivery": "La entrega cambia: {{now}} → {{next}}"
+      "delivery": "La entrega cambia: {{now}} → {{next}}",
+      "left": "Después de aprobarla falta {{amount}}.",
+      "leftNone": "Después de aprobarla ya no debe nada."
     },
     "discard": {
       "titleDraft": "¿Quitar tu borrador?",
@@ -541,6 +816,63 @@
       "pieceMoved": {
         "by": "{{by}} la movió a «{{to}}»",
         "nobody": "Se movió a «{{to}}»"
+      },
+      "due": "Vence el {{date}}",
+      "paymentAdded": {
+        "by": "{{by}} anotó un abono de {{amount}}",
+        "nobody": "Se anotó un abono de {{amount}}"
+      },
+      "refunded": {
+        "by": "{{by}} le regresó {{amount}} al cliente",
+        "nobody": "Se le regresaron {{amount}} al cliente"
+      },
+      "corrected": {
+        "by": "{{by}} corrigió un abono: {{before}} → {{after}}",
+        "nobody": "Se corrigió un abono: {{before}} → {{after}}"
+      },
+      "stillOwed": {
+        "by": "{{by}} dijo que todavía se deben los {{amount}} que se regresaron",
+        "nobody": "Todavía se deben los {{amount}} que se regresaron"
+      },
+      "delivered": {
+        "by": "{{by}} entregó el encargo",
+        "nobody": "Se entregó el encargo"
+      },
+      "deliveredOwing": {
+        "by": "{{by}} entregó el encargo debiendo {{amount}}",
+        "nobody": "Se entregó el encargo debiendo {{amount}}"
+      },
+      "deliveryUndone": {
+        "by": "{{by}} deshizo la entrega",
+        "nobody": "Se deshizo la entrega"
+      },
+      "forgiven": {
+        "by": "{{by}} perdonó {{amount}}. Motivo: {{reason}}",
+        "nobody": "Se perdonaron {{amount}}. Motivo: {{reason}}"
+      },
+      "cancelledKeeping": {
+        "by": "{{by}} canceló el encargo y el negocio se quedó con {{amount}}",
+        "nobody": "Se canceló el encargo y el negocio se quedó con {{amount}}"
+      },
+      "receivedBeforeSet": {
+        "by": "{{by}} cambió lo recibido antes de usar Avoqado: {{before}} → {{after}}",
+        "nobody": "Cambió lo recibido antes de usar Avoqado: {{before}} → {{after}}"
+      },
+      "sentToTerminal": {
+        "by": "{{by}} lo mandó a la terminal por {{amount}}",
+        "nobody": "Se mandó a la terminal por {{amount}}"
+      },
+      "terminalRemoved": {
+        "by": "{{by}} lo quitó de la terminal",
+        "nobody": "Se quitó de la terminal"
+      },
+      "invoicedOutside": {
+        "by": "{{by}} marcó {{folio}} como facturada por tu contador",
+        "nobody": "Se marcó {{folio}} como facturada por tu contador"
+      },
+      "invoicedOutsideUndone": {
+        "by": "{{by}} le quitó a {{folio}} la marca de facturada por tu contador",
+        "nobody": "Se le quitó a {{folio}} la marca de facturada por tu contador"
       }
     }
   },
@@ -563,6 +895,7 @@
       "today": "Hoy",
       "tomorrow": "Mañana",
       "overdue": "Atrasados",
+      "owed": "Por cobrar",
       "quoted": "Cotizados",
       "cancelled": "Cancelados",
       "all": "Todos"
@@ -583,6 +916,8 @@
     },
     "andMore": "{{title}} y {{n}} más",
     "changePending": "Con un cambio pendiente",
+    "depositMissing": "Falta el anticipo",
+    "owedTotal": "Te deben {{amount}}",
     "when": {
       "late": "Atrasado",
       "today": "Hoy"

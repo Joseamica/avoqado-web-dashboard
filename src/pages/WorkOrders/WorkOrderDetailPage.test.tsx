@@ -1,16 +1,18 @@
 // La ficha completa: lo que la persona ve y lo que se manda. Se fingen la sesión, los permisos, el Cotizador (tiene sus pruebas) y las funciones del
 // servicio, con un SERVIDOR chico que guarda y contesta como el de verdad. Textos reales de es/.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18next from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import common from '@/locales/es/common.json'
+import payment from '@/locales/es/payment.json'
 import workOrders from '@/locales/es/workOrders.json'
 import { BreadcrumbProvider, useBreadcrumb } from '@/context/BreadcrumbContext'
 import { simularAnimacionDeSalida, terminarAnimacion } from '@/test/animacionDeSalida'
 import type { AjustesVista, CotizacionVista, EventoDeEncargo, FichaVista, PiezaVista } from '@/types/workOrder'
+import { fichaConDinero } from './__fixtures__/fichaConDinero'
 
 const srv = vi.hoisted(() => ({
   getWorkOrderSettings: vi.fn(),
@@ -170,7 +172,7 @@ function pintar(ficha: FichaVista = COTIZADA, state?: unknown) {
     lng: 'es',
     defaultNS: 'common',
     interpolation: { escapeValue: false },
-    resources: { es: { common, workOrders } },
+    resources: { es: { common, payment, workOrders } },
   })
   const cliente = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } })
   const router = createMemoryRouter(
@@ -647,6 +649,44 @@ describe('Ficha · lo que sale al cliente se vuelve a leer al tocarlo', () => {
   })
 })
 
+describe('Ficha · al volver a la pestaña', () => {
+  /** De a pocos: el reloj del aviso arranca cuando React ya pintó. */
+  const pasan = async (ms: number) => {
+    for (let van = 0; van < ms; van += 100) await act(() => vi.advanceTimersByTimeAsync(100))
+  }
+  const vuelveConLectura = async (ficha: FichaVista) => {
+    await abrir(ficha)
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() })
+    const lectura = aplazada<FichaVista>()
+    srv.getWorkOrder.mockReturnValueOnce(lectura.promesa)
+    await act(async () => void window.dispatchEvent(new Event('visibilitychange')))
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
+    return lectura
+  }
+
+  it('🔴 si tarda en leer dice «Actualizando…», y no apaga nada', async () => {
+    const lenta = await vuelveConLectura(APROBADA)
+    await pasan(700)
+    expect(screen.queryByText('Actualizando…')).toBeNull()
+    await pasan(300)
+    expect(screen.getByText('Actualizando…')).toBeInTheDocument()
+    for (const b of ['Mandar liga', 'Cambiar fecha', 'Más acciones']) expect(boton(b)).toBeEnabled()
+    await act(async () => lenta.contestar(APROBADA))
+    await pasan(100)
+    expect(screen.queryByText('Actualizando…')).toBeNull()
+  })
+
+  it('si contesta rápido, no parpadea', async () => {
+    const rapida = await vuelveConLectura(APROBADA)
+    await pasan(500)
+    await act(async () => rapida.contestar(APROBADA))
+    for (let i = 0; i < 10; i++) {
+      await pasan(100)
+      expect(screen.queryByText('Actualizando…')).toBeNull()
+    }
+  })
+})
+
 describe('Ficha · recién creada y mandada desde la lista', () => {
   it('abre «Mandar» sola, con lo recién leído; al recargar o volver con «Atrás» ya no', async () => {
     srv.getWorkOrder.mockResolvedValueOnce(MANDADA)
@@ -1098,6 +1138,39 @@ describe('Ficha · cancelar', () => {
     fireEvent.click(ventana.getByRole('button', { name: 'Reintentar' }))
     await waitFor(() => expect(ventana.getByRole('button', { name: 'Guardar fecha' })).toBeEnabled())
     expect(ventana.getByLabelText('Día de entrega')).toHaveValue('2027-02-25')
+  })
+
+  it('🔴 con algo recibido antes de usar Avoqado, dice que eso se arregla aparte; sin eso, ni lo menciona', async () => {
+    const ventana = await abrirCancelar(fichaConDinero.porAprobar)
+    expect(ventana.getByText('Antes de usar Avoqado recibiste $200.00: eso lo arreglas aparte.')).toBeInTheDocument()
+    cleanup()
+    expect((await abrirCancelar()).queryByText(/Antes de usar Avoqado/)).toBeNull()
+  })
+
+  it.each([
+    [
+      'lo acaban de mandar a la terminal',
+      rechazo(409, 'WORK_ORDER_AT_TERMINAL', 'Este encargo está esperando en la terminal. En Encargos, toca «Quitar» para cancelar.'),
+      'Está esperando en la terminal. Toca «Quitar» para hacer este cambio.',
+    ],
+    [
+      'lo mandaron a la terminal y no puede quitarlo',
+      rechazo(409, 'WORK_ORDER_AT_TERMINAL', 'Este encargo está esperando en la terminal. En Encargos, toca «Quitar» para cancelar.'),
+      'Ya está esperando en la terminal. Para quitarlo hace falta el permiso de cobrar. Pídeselo a tu gerente.',
+      'work-orders:collect',
+    ],
+    [
+      'le acaban de quitar el permiso',
+      { response: { status: 403, data: { required: 'work-orders:manage', message: "Permission 'work-orders:manage' required" } } },
+      'Para esto hace falta el permiso de administrar encargos. Pídeselo a tu gerente.',
+    ],
+  ])('🔴 %s: lo dice como se lee desde la ficha', async (_, no, texto, leFalta?: string) => {
+    if (leFalta) h.sin.push(leFalta)
+    const ventana = await abrirCancelar()
+    fireEvent.change(motivo(ventana), { target: { value: 'Ya no lo quiso' } })
+    srv.cancelWorkOrder.mockRejectedValueOnce(no)
+    confirmar(ventana)
+    expect(await ventana.findByText(texto)).toBeInTheDocument()
   })
 
   it('ya lo había cancelado alguien más: el motivo del SERVIDOR, y no se ofrece otra vez', async () => {
@@ -1582,6 +1655,152 @@ describe('Ficha · el Cotizador', () => {
   })
 })
 
+describe('Ficha · con dinero', () => {
+  const { conDosAbonos, listoYPagado, entregadoQueDebe, entregadoYPagado, porAprobar } = fichaConDinero
+  const encabezado = () => within(screen.getByRole('banner'))
+  const botones = () =>
+    encabezado()
+      .getAllByRole('button')
+      .map(b => b.textContent || b.getAttribute('aria-label'))
+  const sin = (ficha: FichaVista, ...fuera: string[]) => ({ ...ficha, actions: ficha.actions!.filter(a => !fuera.includes(a)) })
+
+  it('el bloque va entre la entrega y el avance', async () => {
+    await abrir(conDosAbonos)
+    const nombres = screen.getAllByRole('region').map(r => r.getAttribute('aria-label'))
+    expect(nombres.slice(0, 3)).toEqual(['Entrega', 'Dinero', 'Avance'])
+  })
+  it('una ficha sin dinero (un SERVIDOR de antes) no lo menciona', async () => {
+    await abrir(APROBADA)
+    expect(screen.queryByRole('region', { name: 'Dinero' })).toBeNull()
+    expect(screen.queryByText(/Falta|abono|Pagado|permiso/)).toBeNull()
+    expect(botones()).toEqual(['Mandar liga', 'Cambiar fecha', 'Más acciones'])
+  })
+  it('antes de aprobar, lo que recibió antes de usar Avoqado', async () => {
+    await abrir(porAprobar)
+    expect(screen.getByText('Recibido antes de usar Avoqado').nextElementSibling).toHaveTextContent('$200.00')
+  })
+
+  it('lo que sigue va primero, y lo demás en «⋯»', async () => {
+    await abrir(listoYPagado)
+    expect(botones()).toEqual(['Entregar', 'Avisar que está listo', 'Más acciones'])
+  })
+  it('entregado que debe tiene con qué cobrarlo', async () => {
+    await abrir(entregadoQueDebe)
+    expect(botones()[0]).toBe('Anotar abono')
+  })
+  it('🔴 lo recibido antes nunca es un botón a la vista, aunque sea lo primero o lo único que haya', async () => {
+    h.sin = ['work-orders:manage']
+    const nada = { ...porAprobar, receivedBefore: undefined }
+    await abrir({ ...nada, actions: ['RECEIVED_BEFORE', 'CANCEL'] })
+    expect(botones()).toEqual(['Cancelar encargo', 'Más acciones'])
+    cleanup()
+    await abrir({ ...nada, actions: ['RECEIVED_BEFORE'] })
+    expect(botones()).toEqual(['Más acciones'])
+    await deLasDemas('Recibido antes de usar Avoqado')
+    expect((await pregunta()).getByRole('textbox', { name: '¿Cuánto habías recibido?' })).toBeInTheDocument()
+  })
+  it('con una sola acción no sale un «⋯» vacío', async () => {
+    h.sin = ['work-orders:manage']
+    await abrir({ ...entregadoQueDebe, actions: ['COLLECT'] })
+    expect(botones()).toEqual(['Anotar abono'])
+  })
+  it('entregado y pagado: «Deshacer entrega» no es lo que sigue, y no se pinta como si lo fuera', async () => {
+    await abrir(entregadoYPagado)
+    expect(botones()).toEqual(['Deshacer entrega', 'Más acciones'])
+    expect(boton('Deshacer entrega')).not.toHaveClass('bg-primary')
+  })
+
+  describe('«Ver venta»', () => {
+    const { conAdicional, canceladoConAlgo } = fichaConDinero
+    const ventas = async () => {
+      fireEvent.keyDown(boton('Más acciones'), { key: 'Enter' })
+      return (await screen.findAllByRole('menuitem'))
+        .filter(o => o.textContent!.startsWith('Ver venta'))
+        .map(o => [o.textContent, o.getAttribute('href')])
+    }
+    it.each([
+      ['entregado y pagado', entregadoYPagado],
+      ['cancelado, con algo que se quedó el negocio', canceladoConAlgo],
+      ['con su adicional todavía sin pagar', conAdicional],
+    ])('%s: va en «⋯» y abre el detalle de su venta', async (_caso, ficha) => {
+      await abrir(ficha)
+      expect(await ventas()).toEqual([['Ver venta', '/venues/demo/orders/o1']])
+    })
+    it('con las dos cuentas pagadas, cada una con su folio', async () => {
+      const accounts = conAdicional.money.accounts.map(c => ({ ...c, state: 'PAID' as const, remaining: 0 }))
+      await abrir({ ...conAdicional, money: { ...conAdicional.money, remaining: 0, accounts } })
+      expect(await ventas()).toEqual([
+        ['Ver venta E-0142', '/venues/demo/orders/o1'],
+        ['Ver venta E-0142-2', '/venues/demo/orders/o2'],
+      ])
+    })
+    it('«Cancelar encargo» sigue siendo la última: la venta no va debajo de la que no tiene regreso', async () => {
+      await abrir(conAdicional)
+      await ventas()
+      expect(
+        screen
+          .getAllByRole('menuitem')
+          .map(o => o.textContent)
+          .slice(-2),
+      ).toEqual(['Ver venta', 'Cancelar encargo'])
+    })
+    it('sin ninguna pagada no sale: todavía no es una venta', async () => {
+      await abrir(conDosAbonos)
+      expect(await ventas()).toEqual([])
+      cleanup()
+      const accounts = [{ ...canceladoConAlgo.money.accounts[0], state: 'VOID' as const }]
+      await abrir({ ...canceladoConAlgo, money: { ...canceladoConAlgo.money, accounts } })
+      expect(screen.queryByRole('button', { name: 'Más acciones' })).toBeNull()
+    })
+    it('quien no puede ver ventas no la ve', async () => {
+      h.sin = ['orders:read']
+      await abrir(entregadoYPagado)
+      expect(botones()).toEqual(['Deshacer entrega'])
+    })
+  })
+
+  describe('lo que falta por permiso', () => {
+    const explica = async (texto: string) => {
+      const ventana = await pregunta()
+      expect(ventana.getByText(texto)).toBeInTheDocument()
+      expect(ventana.getAllByRole('button').map(b => b.textContent)).toEqual(['Cerrar']) // nada que aceptar
+      fireEvent.click(ventana.getByRole('button', { name: 'Cerrar' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    }
+    it('«Entregar» debiendo sin `:credit`: se queda y dice qué permiso hace falta', async () => {
+      h.sin = ['work-orders:credit']
+      const debe = { ...conDosAbonos, money: { ...conDosAbonos.money, remaining: 3000 } }
+      await abrir(sin(debe, 'DELIVER_OWING', 'FORGIVE'))
+      await deLasDemas('Entregar')
+      await explica('Faltan $3,000.00. Para entregarlo así hace falta el permiso de entregar debiendo. Pídeselo a tu gerente.')
+      expect(region('Dinero').getByText(/^Para perdonar lo que falta/)).toBeInTheDocument()
+    })
+    it('«Cancelar» con cuenta y sin `:refund`: se queda y dice qué permiso hace falta', async () => {
+      h.sin = ['work-orders:refund']
+      await abrir(sin(conDosAbonos, 'CANCEL_WITH_MONEY'))
+      await deLasDemas('Cancelar encargo')
+      await explica('Ya tiene abonos. Para cancelarlo así hace falta el permiso de devolver. Pídeselo a tu gerente.')
+      expect(srv.cancelWorkOrder).not.toHaveBeenCalled()
+    })
+    it.each([
+      ['Entregar', 'work-orders:credit'],
+      ['Cancelar encargo', 'work-orders:refund'],
+    ])('si el SERVIDOR ya deja «%s», no se explica nada aunque el panel recuerde que falta `%s`', async (accion, permiso) => {
+      h.sin = [permiso]
+      await abrir(conDosAbonos)
+      await deLasDemas(accion)
+      await reposo()
+      expect(document.body).not.toHaveTextContent('permiso')
+    })
+    it('con el permiso, esas mismas acciones no explican nada', async () => {
+      await abrir(conDosAbonos)
+      await deLasDemas('Entregar')
+      await reposo()
+      expect(document.body).not.toHaveTextContent('permiso')
+    })
+  })
+})
+
 describe('Ficha · el historial', () => {
   let n = 0
   const paso = (action: string, by: string | null, data: Record<string, unknown> = {}) => ({
@@ -1593,7 +1812,7 @@ describe('Ficha · el historial', () => {
   })
   const fechas = { before: { promisedOn: '2027-02-14', promisedTime: null }, after: { promisedOn: '2027-02-20', promisedTime: '17:30' } }
 
-  it.each([
+  it.each<[EventoDeEncargo, string, string?]>([
     [paso('CREATED', 'María', { quoteNumber: 1 }), 'María creó el encargo'],
     [paso('CREATED', null, { quoteNumber: 1 }), 'Se creó el encargo'],
     [paso('DRAFT_SAVED', 'María', { quoteNumber: 2 }), 'María guardó el borrador de la versión 2'],
@@ -1618,15 +1837,74 @@ describe('Ficha · el historial', () => {
     [paso('PIECE_MOVED', 'María', { piece: 'Mesa', from: 'Por empezar', to: 'En taller' }), 'María la movió a «En taller»'],
     [paso('PIECE_MOVED', 'María', { piece: 'Mesa', from: 'En taller', to: null }), 'María la movió a «Listo»'],
     [paso('PIECE_MOVED', null, { piece: 'Mesa', from: null, to: 'En taller' }), 'Se movió a «En taller»'],
+    [
+      paso('PAYMENT_ADDED', 'María', { amount: 300, method: 'CASH', register: 'Caja principal' }),
+      'María anotó un abono de $300.00',
+      'Efectivo · Caja principal',
+    ],
+    [paso('PAYMENT_ADDED', null, { amount: 300, method: 'BANK_TRANSFER' }), 'Se anotó un abono de $300.00', 'Transferencia Bancaria'],
+    [
+      paso('REFUNDED', 'María', { amount: 100, method: 'CASH', register: 'Caja principal', dueOn: '2027-01-12' }),
+      'María le regresó $100.00 al cliente',
+      'Efectivo · Caja principal · Vence el 12 ene',
+    ],
+    [paso('REFUNDED', null, { amount: 100, method: 'CREDIT_CARD' }), 'Se le regresaron $100.00 al cliente', 'Tarjeta de Crédito'],
+    [paso('PAYMENT_CORRECTED', 'María', { before: 1000, after: 100 }), 'María corrigió un abono: $1,000.00 → $100.00'],
+    [
+      paso('PAYMENT_CORRECTED', null, { before: 300, after: 0, dueOn: '2027-01-12' }),
+      'Se corrigió un abono: $300.00 → $0.00',
+      'Vence el 12 ene',
+    ],
+    [paso('STILL_OWED', 'María', { amount: 100 }), 'María dijo que todavía se deben los $100.00 que se regresaron'],
+    [paso('STILL_OWED', null, { amount: 100, dueOn: '2027-01-12' }), 'Todavía se deben los $100.00 que se regresaron', 'Vence el 12 ene'],
+    [paso('DELIVERED', 'María', { amount: 0, dueOn: null }), 'María entregó el encargo'],
+    [paso('DELIVERED', null), 'Se entregó el encargo'],
+    [paso('DELIVERED', 'María', { amount: 500, dueOn: '2027-01-12' }), 'María entregó el encargo debiendo $500.00', 'Vence el 12 ene'],
+    [paso('DELIVERED', null, { amount: 500, dueOn: '2027-01-12' }), 'Se entregó el encargo debiendo $500.00'],
+    [paso('DELIVERY_UNDONE', 'María'), 'María deshizo la entrega'],
+    [paso('DELIVERY_UNDONE', null), 'Se deshizo la entrega'],
+    [paso('FORGIVEN', 'María', { amount: 300, reason: 'Es de la casa' }), 'María perdonó $300.00. Motivo: Es de la casa'],
+    [paso('FORGIVEN', null, { amount: 300, reason: 'Es de la casa' }), 'Se perdonaron $300.00. Motivo: Es de la casa'],
+    [paso('CANCELLED', 'María', { keep: 200 }), 'María canceló el encargo y el negocio se quedó con $200.00'],
+    [paso('CANCELLED', null, { keep: 200 }), 'Se canceló el encargo y el negocio se quedó con $200.00'],
+    [paso('CANCELLED', 'María', { keep: 0 }), 'María canceló el encargo'],
+    [paso('RECEIVED_BEFORE_SET', 'María', { before: 0, after: 200 }), 'María cambió lo recibido antes de usar Avoqado: $0.00 → $200.00'],
+    [paso('RECEIVED_BEFORE_SET', null, { before: null, after: 200 }), 'Cambió lo recibido antes de usar Avoqado: $0.00 → $200.00'],
+    [paso('SENT_TO_TERMINAL', 'María', { amount: 700 }), 'María lo mandó a la terminal por $700.00'],
+    [paso('SENT_TO_TERMINAL', null, { amount: 700 }), 'Se mandó a la terminal por $700.00'],
+    [paso('TERMINAL_REMOVED', 'María'), 'María lo quitó de la terminal'],
+    [paso('TERMINAL_REMOVED', null), 'Se quitó de la terminal'],
+    [paso('INVOICED_OUTSIDE', 'María', { folio: 'E-0142' }), 'María marcó E-0142 como facturada por tu contador'],
+    [paso('INVOICED_OUTSIDE', null, { folio: 'E-0142-2' }), 'Se marcó E-0142-2 como facturada por tu contador'],
+    [paso('INVOICED_OUTSIDE_UNDONE', 'María', { folio: 'E-0142' }), 'María le quitó a E-0142 la marca de facturada por tu contador'],
+    [paso('INVOICED_OUTSIDE_UNDONE', null, { folio: 'E-0142' }), 'Se le quitó a E-0142 la marca de facturada por tu contador'],
+    // En texto (un `Decimal` de la base) vale igual; si falta el importe que la frase dice, la genérica y nunca «$0.00».
+    [paso('PAYMENT_ADDED', 'María', { amount: '300.50' }), 'María anotó un abono de $300.50'],
+    [paso('PAYMENT_ADDED', 'María', { method: 'CASH' }), 'Hubo un cambio en el encargo', 'Efectivo'],
+    [paso('PAYMENT_ADDED', 'María', { amount: 'algo' }), 'Hubo un cambio en el encargo'],
+    [paso('REFUNDED', 'María', { amount: null }), 'Hubo un cambio en el encargo'],
+    [paso('STILL_OWED', 'María'), 'Hubo un cambio en el encargo'],
+    [paso('FORGIVEN', 'María', { reason: 'Es de la casa' }), 'Hubo un cambio en el encargo'],
+    [paso('SENT_TO_TERMINAL', 'María'), 'Hubo un cambio en el encargo'],
+    [paso('PAYMENT_CORRECTED', 'María', { before: 300 }), 'Hubo un cambio en el encargo'],
+    [paso('PAYMENT_CORRECTED', 'María', { before: 300, after: null }), 'Hubo un cambio en el encargo'],
+    [paso('PAYMENT_CORRECTED', 'María', { before: null, after: 100 }), 'Hubo un cambio en el encargo'],
+    [paso('PAYMENT_CORRECTED', 'María', { before: '300', after: '0' }), 'María corrigió un abono: $300.00 → $0.00'],
+    [paso('RECEIVED_BEFORE_SET', 'María', { after: 200 }), 'Hubo un cambio en el encargo'],
+    [paso('DELIVERED', 'María', { amount: '0' }), 'María entregó el encargo'],
+    [paso('DELIVERED', 'María', { amount: '500' }), 'María entregó el encargo debiendo $500.00'],
+    [paso('CANCELLED', 'María', { keep: '0' }), 'María canceló el encargo'],
+    [paso('CANCELLED', 'María', { keep: '200' }), 'María canceló el encargo y el negocio se quedó con $200.00'],
     [paso('ALGO_QUE_TODAVIA_NO_EXISTE', 'María'), 'Hubo un cambio en el encargo'],
     [paso('toString', 'María'), 'Hubo un cambio en el encargo'],
-  ])('%j → «%s»', async (evento, frase) => {
+  ])('%j → «%s»', async (evento, frase, detalle) => {
     pasos = [evento]
     await abrir(APROBADA)
     const renglon = (await region('Historial').findByText(frase)).closest('li')!
     expect(renglon).toHaveTextContent(/9 ene 2027/)
+    if (detalle) expect(renglon).toHaveTextContent(detalle)
     if (evento.data.piece) expect(renglon).toHaveTextContent('Mesa')
-    expect(screen.getByRole('region', { name: 'Historial' }).textContent).not.toMatch(/WORK_ORDER|undefined|null|{{/)
+    expect(screen.getByRole('region', { name: 'Historial' }).textContent).not.toMatch(/WORK_ORDER|undefined|null|N\/A|{{/)
   })
 
   it('va de 50 en 50 y «Cargar más» trae los que siguen', async () => {
@@ -1678,6 +1956,16 @@ describe('Ficha · las fotos', () => {
     expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
   })
 
+  it('al volver a la pestaña se relee, y la que ya se ve no cambia de liga: no parpadea', async () => {
+    await abrir(conFotos(foto('f1', 'https://fotos.example.test/f1?v=1')))
+    guardado = conFotos(foto('f1', 'https://fotos.example.test/f1?v=2'), foto('f2', 'https://fotos.example.test/f2?v=2'))
+    const antes = img(1)
+    act(() => void window.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(img(2)).toHaveAttribute('src', 'https://fotos.example.test/f2?v=2'))
+    expect(img(1)).toBe(antes)
+    expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=1')
+  })
+
   it('la que sí abrió y vence más tarde tiene otra oportunidad', async () => {
     await abrir(conFotos(foto('f1', 'https://fotos.example.test/f1?v=1')))
     guardado = conFotos(foto('f1', 'https://fotos.example.test/f1?v=2'))
@@ -1687,6 +1975,18 @@ describe('Ficha · las fotos', () => {
     guardado = conFotos(foto('f1', 'https://fotos.example.test/f1?v=3'))
     fireEvent.error(img(1))
     await waitFor(() => expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=3'))
+  })
+
+  it('la que ya se ve no cambia de liga con cada lectura; si después se vence, toma la que ya llegó sin pedir otra', async () => {
+    const { cliente } = await abrir(conFotos(foto('f1', 'https://fotos.example.test/f1?v=1'), foto('f2', '')))
+    await loCambiaron(cliente, conFotos(foto('f1', 'https://fotos.example.test/f1?v=2'), foto('f2', 'https://fotos.example.test/f2?v=2')))
+    await waitFor(() => expect(img(2)).toHaveAttribute('src', 'https://fotos.example.test/f2?v=2')) // la que no tenía, sí
+    expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=1')
+    const van = srv.getWorkOrder.mock.calls.length
+    fireEvent.error(img(1))
+    expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=2')
+    await reposo()
+    expect(srv.getWorkOrder).toHaveBeenCalledTimes(van)
   })
 
   it('dos que vencen juntas se piden una sola vez', async () => {

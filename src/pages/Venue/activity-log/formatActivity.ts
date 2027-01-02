@@ -7,7 +7,9 @@
  */
 
 import { includesNormalized } from '@/lib/utils'
+import { pasoConDinero } from '@/pages/WorkOrders/ficha/pasoConDinero'
 import { esCorreoDeRelleno, SIN_CORREO } from '@/utils/correoDeRelleno'
+import { Currency } from '@/utils/currency'
 
 // ── Identificadores ───────────────────────────────────────────────────────────
 
@@ -189,7 +191,9 @@ const EN_OTRA_PANTALLA: Record<string, string> = {
   refundMethod: 'payment:receipt.methods.*',
   method_Order: 'payment:receipt.methods.*',
   method_Payment: 'payment:receipt.methods.*',
+  method_WorkOrder: 'payment:receipt.methods.*',
   reason_Payment: 'payment:refund.reasons.*',
+  source_Payment: 'payment:sources.*',
   method_Reservation: 'reservations:detail.checkInMethod.*',
   status_Reservation: 'reservations:status.*',
   scope_Discount: 'promotions:discounts.form.scopes.*',
@@ -245,18 +249,21 @@ export function detailValueOf(
 }
 
 const ISO_DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * `detailValueOf` + quién es cada id: el SERVIDOR manda `personas` (id de la membresía → nombre) y decide qué llaves
  * llevan nombre. Con un SERVIDOR viejo no llega y el detalle sale como viene.
  *
- * Y una fecha con hora (`…T…Z`) sale con `formatDateTime`, el del negocio; un día suelto (`2026-12-20`) se queda como viene.
+ * Y una fecha con hora (`…T…Z`) sale con `formatDateTime`, el del negocio; un día suelto (`2026-12-20`) se queda como viene,
+ * salvo los de un encargo (su entrega, «Queda de pagar el»): salen con `formatCalendarDate`, que no los pasa por la zona.
  */
 export function detailValueWithPeopleOf(
   t: (key: string, opts?: Record<string, unknown>) => unknown,
   personas?: Record<string, string>,
   formatDateTime?: (iso: string) => string,
   entidad?: string | null,
+  formatCalendarDate?: (iso: string) => string,
 ): (key: string, value: string) => string | null {
   const valueOf = detailValueOf(t, entidad)
   return (key, value) => {
@@ -264,6 +271,7 @@ export function detailValueWithPeopleOf(
     // `typeof`: un valor como «constructor» encontraría lo heredado del objeto.
     if (typeof persona === 'string' && persona) return persona
     if (formatDateTime && ISO_DATE_TIME_RE.test(value) && !Number.isNaN(Date.parse(value))) return formatDateTime(value)
+    if (formatCalendarDate && entidad === 'WorkOrder' && ISO_DATE_RE.test(value)) return formatCalendarDate(value)
     return valueOf(key, value)
   }
 }
@@ -326,8 +334,9 @@ export function actionTone(action: string): ActionTone {
   // la organización ya los resaltaba como lo que un auditor viene a buscar.
   // `SOBRE_TOPE` / `SIN_APROBACION`: un descuento que pasó de su tope o sin el PIN de gerente; `EN_CUENTA_APARTE`: una mesa o
   // ronda sin internet que el servidor tuvo que poner en otra cuenta (hz:nube0000:nae588e9). Las dos las lee el dueño.
+  // `FORGIVEN` y `_PAYMENT_CORRECTED`: lo que se le perdonó a un encargo y un abono anotado con otro importe.
   // `LATE_CARD_RECORDED` (D7): una tarjeta de Pago rápido llegó aprobada tarde; pudo cobrarse también de otra forma.
-  if (/(COMPED|VOIDED|OVERRIDE|REVERSED|REVERSAL|CLAWBACK|REFUND|DISCREPANC|VARIANCE|WENT_NEGATIVE|OVERPAY|SOBREPAGO|CON_DIFERENCIA|VENTA_SIN_RED_|SOBRE_TOPE|SIN_APROBACION|EN_CUENTA_APARTE|SUSPENDED|QUARANTINED|STUCK|CAPTURED_OUTSIDE|DOUBLE_PAYMENT|LATE_CARD_RECORDED|MASTER_LOGIN|ROLE_CHANGED)/.test(a)) {
+  if (/(COMPED|VOIDED|FORGIVEN|_PAYMENT_CORRECTED|OVERRIDE|REVERSED|REVERSAL|CLAWBACK|REFUND|DISCREPANC|VARIANCE|WENT_NEGATIVE|OVERPAY|SOBREPAGO|CON_DIFERENCIA|VENTA_SIN_RED_|SOBRE_TOPE|SIN_APROBACION|EN_CUENTA_APARTE|SUSPENDED|QUARANTINED|STUCK|CAPTURED_OUTSIDE|DOUBLE_PAYMENT|LATE_CARD_RECORDED|MASTER_LOGIN|ROLE_CHANGED)/.test(a)) {
     return 'attention'
   }
   if (/(CREATED|ADDED|ISSUED|APPROVED|CONFIRMED|COMPLETED|ACTIVATED|ENABLED|GRANTED|PUBLISHED|RECEIVED|ACCEPTED|REACTIVATED|UNLOCKED|GENERATED)/.test(a)) {
@@ -356,23 +365,33 @@ export function quienLoHizo(
   return typeof nombre === 'string' && nombre ? nombre : null
 }
 
+/** De un pago anotado a mano (`manualPayment.service.ts` del SERVIDOR), lo que a una persona no le dice nada. */
+const DEL_SISTEMA = ['orderId', 'shadowOrder', 'waiterId', 'sesionDeValesCerrada']
+
 /**
  * El `data` de una acción, listo para `toDetailRows`. Al mover una pieza de un encargo, `null` es «Listo», que no es una etapa del negocio
- * (`tablero.service.ts` del SERVIDOR), y saldría «—»: se dice con la palabra de la ficha.
+ * (`tablero.service.ts` del SERVIDOR), y saldría «—»: se dice con la palabra de la ficha. Y el dinero de un encargo va en pesos. De un pago anotado
+ * a mano sale sólo lo que se escribió: un «IVA: 0.00» diría que no llevó.
  */
 export function datosDe({ action, data }: { action: string; data?: unknown }, t: (key: string) => string): unknown {
-  if (action !== 'WORK_ORDER_PIECE_MOVED' || !data) return data
+  if (action === 'payment.manual.create' && data)
+    return Object.fromEntries(Object.entries(data).filter(([k, v]) => !DEL_SISTEMA.includes(k) && v !== null && v !== '0.00'))
+  if (!action.startsWith('WORK_ORDER_') || !data) return data
   return Object.fromEntries(
-    Object.entries(data).map(([k, v]) => [k, v === null && (k === 'from' || k === 'to') ? t('workOrders:detail.pieces.ready') : v]),
+    Object.entries(data).map(([k, v]) => {
+      if (action === 'WORK_ORDER_PIECE_MOVED' && v === null && (k === 'from' || k === 'to')) return [k, t('workOrders:detail.pieces.ready')]
+      return [k, typeof v === 'number' && ['amount', 'before', 'after', 'keep'].includes(k) ? Currency(v) : v]
+    }),
   )
 }
 
-/** El detalle de un movimiento, igual en la pantalla y en su Excel. */
+/** El detalle de un movimiento, igual en la bitácora del negocio, en su Excel y en la de la organización. */
 export function detalleDelMovimiento(
   log: { action: string; entity?: string | null; data?: unknown },
   t: (key: string, opts?: Record<string, unknown>) => string,
   personas: Record<string, string> | undefined,
   formatDateTime: (iso: string) => string,
+  formatCalendarDate: (iso: string) => string,
 ): DetailRow[] {
   return toDetailRows(
     datosDe(log, t),
@@ -383,7 +402,7 @@ export function detalleDelMovimiento(
       return translated === full ? null : translated
     },
     word => t(`activityLog.words.${word}`),
-    detailValueWithPeopleOf(t, personas, formatDateTime, log.entity),
+    detailValueWithPeopleOf(t, personas, formatDateTime, log.entity, formatCalendarDate),
   )
 }
 
@@ -395,9 +414,19 @@ export function actionLabel(action: string, t: (key: string, opts?: Record<strin
   return t(`activityLog.actions.${action}`, { defaultValue: formatActionFallback(action) })
 }
 
+/** El título de un renglón: el nombre de su acción o, si movió el dinero de un encargo, cuánto, con la misma frase de su historial. */
+export function tituloDe(
+  { action, data }: { action: string; data?: unknown },
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  const paso = pasoConDinero(action, (data ?? {}) as Record<string, unknown>)
+  return paso ? t(`workOrders:detail.history.${paso[0]}.nobody`, paso[1]) : actionLabel(action, t)
+}
+
 /**
  * Las acciones de la lista cuyo nombre EN PANTALLA contiene lo tecleado, para mandarlas con la búsqueda: el SERVIDOR sólo conoce las claves
  * en inglés, y «precio anterior» no encontraba «Precio anterior respetado» (hz:a9657299:D5). Sin acentos ni mayúsculas.
+ * La que mueve el dinero de un encargo se lee con otra frase (`tituloDe`), y también se busca por ella, sin su cifra: aquí todavía no se sabe.
  */
 export function accionesQueSeLlaman(
   search: string,
@@ -406,7 +435,12 @@ export function accionesQueSeLlaman(
 ): string | undefined {
   const texto = search.trim()
   if (!texto) return undefined
-  return (actions ?? []).filter(action => includesNormalized(actionLabel(action, t), texto)).join(',') || undefined
+  const seLee = (action: string) => {
+    const paso = pasoConDinero(action, { amount: 1, keep: 1, before: 1, after: 1 })
+    const sinCifra = { amount: '', before: '', after: '', reason: '' }
+    return [actionLabel(action, t), ...(paso ? [t(`workOrders:detail.history.${paso[0]}.nobody`, sinCifra)] : [])]
+  }
+  return (actions ?? []).filter(action => seLee(action).some(x => includesNormalized(x, texto))).join(',') || undefined
 }
 
 // ── Filtro de fecha (pill de Stripe) → rango que entiende el servidor ─────────

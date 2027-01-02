@@ -67,7 +67,12 @@ export function LlegoDespues({ sessionId, datos }: { sessionId: string; datos: L
           <li key={identidadDelMovimiento(m)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5">
             <span className="min-w-0">
               <span className="font-medium">{t(`drawer.after.type.${tipoDelMovimiento(m)}`)}</span>
-              <span className="text-muted-foreground"> · {formatDateTime(m.hora)} · {m.aparato ?? t('drawer.after.noDevice')}</span>
+              {/* Sin aparato no se dice nada: lo anotado desde el panel tampoco lo trae, y el SERVIDOR no dice cuál de las dos es. */}
+              <span className="text-muted-foreground">
+                {' · '}
+                {formatDateTime(m.hora)}
+                {m.aparato && ` · ${m.aparato}`}
+              </span>
             </span>
             <span className="tabular-nums">{conSigno(m.monto)}</span>
           </li>
