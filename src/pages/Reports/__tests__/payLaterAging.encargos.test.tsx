@@ -92,7 +92,7 @@ describe('Cuentas por cobrar · encargos', () => {
   it('sin nada de encargos (la respuesta de hoy), el renglón y sus opciones son los de siempre', async () => {
     pintar(VENTA)
     expect(within(await renglon('ORD-77')).queryByRole('link')).toBeNull()
-    expect(await opciones('ORD-77')).toEqual(['Ver Orden', 'Ver Cliente', 'Liquidar Orden', 'Cancelar orden'])
+    expect(await opciones('ORD-77')).toEqual(['Ver cuenta', 'Ver Cliente', 'Liquidar cuenta', 'Cancelar cuenta'])
     expect(await renglon('ORD-77')).not.toHaveTextContent(/venc/)
   })
 
@@ -106,7 +106,7 @@ describe('Cuentas por cobrar · encargos', () => {
   it('su número también abre la ficha; el de una venta junto a él sigue igual', async () => {
     const donde = pintar(VENTA, ENCARGO)
     expect(within(await renglon('ORD-77')).queryByRole('link')).toBeNull()
-    expect(await opciones('ORD-77')).toEqual(['Ver Orden', 'Ver Cliente', 'Liquidar Orden', 'Cancelar orden'])
+    expect(await opciones('ORD-77')).toEqual(['Ver cuenta', 'Ver Cliente', 'Liquidar cuenta', 'Cancelar cuenta'])
     await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('link', { name: 'E-0142' }))
     expect(donde()).toBe('/venues/demo/work-orders/e1')
@@ -127,13 +127,13 @@ describe('Cuentas por cobrar · encargos', () => {
     m.sin = ['work-orders:read']
     pintar(ENCARGO)
     expect(within(await renglon('E-0142')).queryByRole('link')).toBeNull()
-    expect(await opciones('E-0142')).toEqual(['Ver Orden', 'Ver Cliente'])
+    expect(await opciones('E-0142')).toEqual(['Ver cuenta', 'Ver Cliente'])
   })
 
   it.each([
-    ['RESTAURANT', 'Mesa', 'Buscar por orden, cliente o mesa...'],
-    ['JEWELRY', 'Caja', 'Buscar por orden, cliente o caja...'],
-    ['SALON', 'Estación', 'Buscar por orden, cliente o estación...'],
+    ['RESTAURANT', 'Mesa', 'Buscar por folio, cliente o mesa...'],
+    ['JEWELRY', 'Caja', 'Buscar por folio, cliente o caja...'],
+    ['SALON', 'Estación', 'Buscar por folio, cliente o estación...'],
   ])('🔴 la palabra es la del giro, como en «Ventas» (%s): un negocio sin mesas no lee «Mesa»', async (giro, columna, buscador) => {
     m.giro = giro
     pintar(ENCARGO, { ...VENTA, tableName: 'Terraza 4' })
@@ -147,6 +147,6 @@ describe('Cuentas por cobrar · encargos', () => {
     pintar(ENCARGO, VENTA)
     await renglon('E-0142')
     expect(screen.queryByRole('columnheader', { name: 'Caja' })).toBeNull()
-    expect(screen.getByPlaceholderText('Buscar por orden o cliente...')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Buscar por folio o cliente...')).toBeInTheDocument()
   })
 })

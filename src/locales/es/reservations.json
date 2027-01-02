@@ -46,12 +46,13 @@
     "NO_SHOW": "No se presentó"
   },
   "channel": {
-    "DASHBOARD": "Dashboard",
+    "DASHBOARD": "El personal",
     "WEB": "Web",
     "PHONE": "Teléfono",
     "WHATSAPP": "WhatsApp",
     "APP": "App",
     "WALK_IN": "Sin cita",
+    "WALK_IN_mesa": "Sin reserva",
     "THIRD_PARTY": "Tercero"
   },
   "depositStatus": {

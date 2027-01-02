@@ -82,7 +82,7 @@ describe('Cuentas por cobrar — buscador', () => {
       </QueryClientProvider>,
     )
     await screen.findByText('ORD-71')
-    await user.type(screen.getByPlaceholderText(/^Buscar por orden/), texto)
+    await user.type(screen.getByPlaceholderText(/^Buscar por folio/), texto)
     await waitFor(() => expect(TODAS.filter(o => screen.queryByText(o))).toEqual(esperadas))
   })
 })
@@ -101,7 +101,7 @@ describe('Cuentas por cobrar — buscar a quien tiene el teléfono oculto (hz:e2
       </QueryClientProvider>,
     )
     await screen.findByText('ORD-71')
-    await user.type(screen.getByPlaceholderText(/^Buscar por orden/), texto)
+    await user.type(screen.getByPlaceholderText(/^Buscar por folio/), texto)
   }
   beforeEach(() => {
     m.permissions = ['customers:read']
