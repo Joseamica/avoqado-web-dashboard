@@ -342,6 +342,7 @@ describe('Entregar', () => {
     expect(nota()).toEqual([])
     expect(dia()).toHaveValue('2027-01-15')
     expect(ficha.status).toBe('ACCEPTED')
+    await pasan(500) // la cifra es otra: primero se alcanza a leer
     await mandar()
     expect(escrituras.map(e => e.cuerpo.expectedRemaining)).toEqual([700, 800])
     cerrada()
@@ -1036,7 +1037,9 @@ describe('La cifra cambia con la ventana abierta', () => {
     await act(async () => void window.dispatchEvent(new Event('visibilitychange')))
     await pasan(50)
   }
+  const llenar = (que: Que) => (que === 'Entregar' ? ponerDia('2027-01-15') : escribirMotivo('Lo platicamos'))
   const CASOS: [Que, FichaVista, string, string, Record<string, unknown>][] = [
+    ['Entregar', listoYDebe, 'Entregar debiendo $700.00', 'Entregar debiendo $500.00', { expectedRemaining: 500 }],
     ['Perdonar lo que falta', listoYDebe, 'Perdonar $700.00', 'Perdonar $500.00', { amount: 500 }],
     ['Cancelar encargo', conDosAbonos, 'Cancelar y quedarme con $500.00', 'Cancelar y quedarme con $700.00', { keep: 700 }],
   ]
@@ -1045,7 +1048,7 @@ describe('La cifra cambia con la ventana abierta', () => {
     '🔴 %s: el toque que ya iba no acepta la cifra que no leyó; medio segundo después, sí',
     async (que, de, antes, hoy, manda) => {
       await abrir(que, de)
-      escribirMotivo('Lo platicamos')
+      llenar(que)
       expect(confirmar()).toHaveTextContent(antes)
       expect(confirmar()).toBeEnabled()
       abonar(200)
@@ -1073,7 +1076,7 @@ describe('La cifra cambia con la ventana abierta', () => {
     '🔴 %s: el SERVIDOR lo negó por la cifra; el segundo toque seguido tampoco acepta la nueva',
     async (que, de, _antes, hoy) => {
       await abrir(que, de)
-      escribirMotivo('Lo platicamos')
+      llenar(que)
       abonar(200)
       await mandar()
       expect(confirmar()).toHaveTextContent(hoy)
@@ -1084,13 +1087,20 @@ describe('La cifra cambia con la ventana abierta', () => {
 
   it.each(CASOS)('%s: en duda, «Intentar otra vez» no espera aunque otra persona haya abonado', async (que, de) => {
     await abrir(que, de)
-    escribirMotivo('Lo platicamos')
+    llenar(que)
     averigua = false
     guion = ['no-llega']
     await mandar(YA_AVERIGUO)
     expect(arriba()).toEqual([DUDA])
     abonar(200)
     await vuelve()
+    expect(confirmar()).toBeEnabled()
+  })
+
+  it('entregar lo ya pagado no lleva cifra: no espera', async () => {
+    await entrar(listoYPagado)
+    tocar('Entregar')
+    await pasan(50)
     expect(confirmar()).toBeEnabled()
   })
 })

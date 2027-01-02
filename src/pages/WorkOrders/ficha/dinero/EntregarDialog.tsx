@@ -10,7 +10,7 @@ import { AvisosDeDinero } from './AvisosDeDinero'
 import { enfocar } from './campos'
 import { DiaDePago, ID_DEL_DIA } from './DiaDePago'
 import { useDiaDePago } from './useDiaDePago'
-import { useEnvioDeDinero, useLoMandado } from './useEnvioDeDinero'
+import { useEnvioDeDinero, useLoMandado, useReciente } from './useEnvioDeDinero'
 import type { PropsDelEncargo } from './VentanasDeDinero'
 
 /** Entregarlo: de un toque si ya está pagado, o con el día en que paga si todavía debe. Cuál de las dos, lo dice el SERVIDOR. Se monta al abrirla. */
@@ -36,6 +36,7 @@ export function EntregarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
   const tipo = error?.tipo
   const { ficha, money } = useLoMandado(leido, envio)
   const pago = useDiaDePago(money, error)
+  const reciente = useReciente(money.remaining)
 
   const debe = !!ficha.actions?.includes('DELIVER_OWING')
   const yaNo = !vieja && !enviando && !debe && !ficha.actions?.includes('DELIVER')
@@ -81,7 +82,8 @@ export function EntregarDialog({ venueId, vieja, lectura, onCerrar, onQuitarDeLa
       }
       esperando={t('detail.money.sending')}
       ocupado={enviando}
-      falta={tipo !== 'duda' && (congelado || vieja || yaNo)}
+      // Ya pagado no lleva cifra: no espera.
+      falta={tipo !== 'duda' && (congelado || vieja || yaNo || (debe && reciente))}
       onAceptar={entregar}
       salir={congelado ? tComun('close') : undefined}
       conCampos={debe}
