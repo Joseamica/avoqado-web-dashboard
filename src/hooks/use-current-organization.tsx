@@ -4,8 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getOrganizationStats, OrganizationStats, OrganizationVenue, getOrganizationVenues } from '@/services/organization.service'
 import { useCurrentVenue } from './use-current-venue'
 import type { EstadoDeCarga } from '@/lib/falloDeCarga'
-import { negociosPropios } from '@/lib/permissions/organizationOwner'
-import { StaffRole } from '@/types'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { useMemo } from 'react'
 import { findMasterCatalogMembership, type MasterCatalogMembership } from '@/features/master-catalog/types'
 
@@ -100,25 +99,10 @@ export const useCurrentOrganization = (options: { includeVenues?: boolean; fetch
   // 1. isOwner (user.role): For UI decisions like venue grouping in switcher
   //    - Based on user's HIGHEST role across all venues
   //    - A user who is OWNER somewhere should see all their venues grouped
-  // 2. canFetchOrgData: For API call permissions
-  //    - If on org route: Check if user is OWNER in the TARGET organization
-  //    - If on venue route: Check current venue's role
+  // 2. canFetchOrgData: For API call permissions, the same rule as the server (`isOrganizationOwner`)
   const isOwner = !!user?.role && (user.role === 'OWNER' || user.role === 'SUPERADMIN')
 
-  // Check if user is SUPERADMIN
-  const isSuperadmin = user?.role === StaffRole.SUPERADMIN
-
-  // Check if user is OWNER in the organization being viewed (for org routes)
-  const isOwnerInTargetOrg = !!orgId && negociosPropios(user, allVenues).has(orgId)
-
-  // For API calls, determine if we can fetch org data:
-  // - SUPERADMIN can always fetch
-  // - Others: must be OWNER of the TARGET organization (`negociosPropios`)
-  // IMPORTANT: We always use isOwnerInTargetOrg instead of currentVenueRole because:
-  // - staffInfo might not be loaded yet (race condition)
-  // - user.role is the HIGHEST role across all venues, not the current venue's role
-  // - allVenues is always available from AuthContext and contains accurate role per venue
-  const canFetchOrgData = isSuperadmin || isOwnerInTargetOrg
+  const canFetchOrgData = isOrganizationOwner(user, orgId)
 
   // Only fetch organization stats if:
   // 1. User is authenticated

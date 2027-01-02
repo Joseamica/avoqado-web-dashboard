@@ -44,6 +44,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useAccess } from '@/hooks/use-access'
 import { useTerminalWaitsForDocuments } from '@/hooks/use-terminal-waits-for-documents'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { isTerminalOnline } from '@/lib/terminal-status'
 import { useDebounce } from '@/hooks/useDebounce'
 import { paymentProviderAPI, type MerchantAccount } from '@/services/paymentProvider.service'
@@ -853,8 +854,8 @@ export default function Tpvs() {
               </Tooltip>
             )}
 
-            {/* Link to org-level TPV config — only OWNER/SUPERADMIN (they have access to org settings page) */}
-            {venue?.organizationId && (user?.role === StaffRole.OWNER || isSuperadmin) && (
+            {/* Link to org-level TPV config — only who can open the org settings page */}
+            {venue?.organizationId && isOrganizationOwner(user, venue.organizationId) && (
               <Button size="sm" variant="outline" className="h-9" asChild>
                 <Link to={`/organizations/${venue.organizationId}/settings`}>
                   <Settings2 className="w-4 h-4 mr-1.5" />

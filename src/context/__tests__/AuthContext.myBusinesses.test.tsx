@@ -71,9 +71,11 @@ const sucursal = (name: string, organizationId: string, negocio: string) => ({
   status: 'ACTIVE',
 })
 const VENUES = [sucursal('Centro', 'a', 'Negocio Norte'), sucursal('Lago', 'a', 'Negocio Norte'), sucursal('Puerto', 'b', 'Negocio Sur')]
+/** Su registro de dueña del negocio: la ficha OWNER de una sucursal sola no lo es (hz:0817eb11:D2). */
+const duenaDe = (...ids: string[]) => ({ organizationMemberships: ids.map(organizationId => ({ organizationId, role: 'OWNER' })) })
 const sesion = (panel: object, role = 'OWNER') => ({
   authenticated: true,
-  user: { id: 'u1', role, email: 'a@b.c', emailVerified: true, onboardingCompleted: true, venues: VENUES, ...panel },
+  user: { id: 'u1', role, email: 'a@b.c', emailVerified: true, onboardingCompleted: true, venues: VENUES, ...duenaDe('a', 'b'), ...panel },
 })
 const ALL = { businessPanel: { entry: { kind: 'ALL' }, organizations: [] } }
 
@@ -489,7 +491,7 @@ describe('abrir una sucursal desde ahí', () => {
 
 describe('/my-businesses para quien lleva varias sin ser su dueño', () => {
   const deGerente = VENUES.slice(0, 2).map(v => ({ ...v, role: 'MANAGER' }))
-  const gerente = (campo: object) => sesion({ venues: deGerente, ...campo }, 'MANAGER')
+  const gerente = (campo: object) => sesion({ venues: deGerente, ...duenaDe(), ...campo }, 'MANAGER')
   const pestana = (user: object) => {
     const t = (llave: string) => i18n.t(llave)
     return resolveRouteDocumentTitle('/my-businesses', { sidebarT: t, organizationT: t, commonT: t, menuT: t } as never, user as never)
@@ -545,12 +547,27 @@ describe('/my-businesses para quien lleva varias sin ser su dueño', () => {
   it('dueño de un negocio y gerente en otro: «Todas donde trabajo», y en el menú sólo el suyo', async () => {
     const venues = [...VENUES.slice(0, 2), { ...VENUES[2], role: 'MANAGER' }]
     const businessPanel = { entry: { kind: 'ORGANIZATION', organizationId: 'a' }, organizations: [{ id: 'a', name: 'Negocio Norte' }] }
-    const deLosDos = sesion({ venues, businessPanel, zonePanel: { venues: 3 } })
+    const deLosDos = sesion({ venues, ...duenaDe('a'), businessPanel, zonePanel: { venues: 3 } })
     h.getAuthStatus.mockResolvedValue(deLosDos)
     pintar(['/my-businesses'])
     expect(await screen.findByText(/PANEL ALL/)).toBeInTheDocument()
     expect(renglonesDelMenu('Todas donde trabajo')).toEqual(['Inicio', 'Negocio Norte'])
     expect(screen.getByRole('button', { name: /Todas donde trabajo/ })).toHaveTextContent('3 sucursales')
     expect(pestana(deLosDos.user)).toBe('Todas donde trabajo')
+  })
+
+  it('dueña de dos sucursales de un negocio ajeno: «Todas mis sucursales», sin renglón del negocio', async () => {
+    const venues = VENUES.slice(0, 2)
+    const socia = sesion({
+      venues,
+      ...duenaDe(),
+      businessPanel: { entry: { kind: 'ALL' }, organizations: [{ id: 'a', name: 'Negocio Norte' }] },
+    })
+    h.getAuthStatus.mockResolvedValue(socia)
+    pintar(['/my-businesses'])
+    expect(await screen.findByText(/PANEL ALL/)).toBeInTheDocument()
+    expect(renglonesDelMenu('Todas mis sucursales')).toEqual(['Inicio'])
+    expect(screen.getByRole('button', { name: /Todas mis sucursales/ })).toHaveTextContent(/^Todas mis sucursales2 sucursales$/)
+    expect(pestana(socia.user)).toBe('Todas mis sucursales')
   })
 })

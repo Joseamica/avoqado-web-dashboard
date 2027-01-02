@@ -52,6 +52,7 @@ export interface MockUser {
   organizationId: string
   venues: MockSessionVenue[]
   role: StaffRole
+  organizationMemberships: { organizationId: string; organizationName: string; role: string; masterCatalogVisible: boolean }[]
   createdAt: string
   lastLogin: string | null
 }
@@ -135,6 +136,9 @@ export function createMockUser(role: StaffRole, venues: MockSessionVenue[], over
     role: v.role === StaffRole.OWNER ? role : v.role, // only re-assign if still default
   }))
 
+  // Como el SERVIDOR: quien es dueña trae su registro OWNER en cada negocio. La de UNA sucursal, con `organizationMemberships: []`.
+  const negocios = new Map(venues.map(v => [v.organizationId, v.organization.name]))
+
   return {
     id: 'user-test-001',
     firstName: 'Test',
@@ -146,6 +150,12 @@ export function createMockUser(role: StaffRole, venues: MockSessionVenue[], over
     organizationId: DEFAULT_ORG.id,
     venues: venuesWithRole,
     role, // highest role across all assignments
+    organizationMemberships: [...negocios].map(([organizationId, organizationName]) => ({
+      organizationId,
+      organizationName,
+      role: role === StaffRole.OWNER ? 'OWNER' : 'MEMBER',
+      masterCatalogVisible: false,
+    })),
     createdAt: '2024-01-01T00:00:00.000Z',
     lastLogin: '2026-02-16T12:00:00.000Z',
     ...overrides,

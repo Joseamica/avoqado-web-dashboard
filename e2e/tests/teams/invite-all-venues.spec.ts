@@ -202,7 +202,7 @@ test.describe('Invite to All Venues checkbox', () => {
   })
 
   test('10 — Dueña de una tienda (no de la organización): sin Propietario ni casilla, con el aviso', async ({ page }) => {
-    await setupApiMocks(page, { userRole: StaffRole.OWNER })
+    await setupApiMocks(page, { userRole: StaffRole.OWNER, userOverrides: { organizationMemberships: [] } })
     await openInviteModal(page)
 
     await page.locator('[role="dialog"]').locator('[role="combobox"]').click()

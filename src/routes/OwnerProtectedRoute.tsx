@@ -11,12 +11,7 @@ import { useTranslation } from 'react-i18next'
  *
  * Only allows access to:
  * - SUPERADMIN (can access any organization)
- * - OWNER (can only access the organizations in `negociosPropios`)
- *
- * Validates that:
- * 1. User is authenticated
- * 2. User has OWNER or SUPERADMIN role
- * 3. For OWNER: the requested organization is one of theirs
+ * - The owner of the organization (`negociosPropios`), whatever her role in each branch. A branch OWNER is not enough.
  */
 export const OwnerProtectedRoute = () => {
   const { user, isAuthenticated, allVenues, isLoading } = useAuth()
@@ -41,7 +36,7 @@ export const OwnerProtectedRoute = () => {
   }
 
   const isSuperAdmin = user.role === StaffRole.SUPERADMIN
-  const isOwner = user.role === StaffRole.OWNER
+  const propios = negociosPropios(user)
 
   // Service-course configuration uses the canonical organization membership.
   // A branch OWNER is not necessarily the owner of its organization.
@@ -52,7 +47,7 @@ export const OwnerProtectedRoute = () => {
         const org = v.organization as (typeof v.organization & { slug?: string }) | undefined
         return v.organizationId === params.orgSlug || org?.slug === params.orgSlug
       })?.organizationId
-    const ownsTarget = !!targetOrgId && user.organizationMemberships?.some(m => m.organizationId === targetOrgId && m.role === 'OWNER')
+    const ownsTarget = !!targetOrgId && propios.has(targetOrgId)
     if (isSuperAdmin || ownsTarget) return <Outlet />
     return (
       <div className="container mx-auto py-8">
@@ -65,8 +60,8 @@ export const OwnerProtectedRoute = () => {
     )
   }
 
-  // Must be OWNER or SUPERADMIN
-  if (!isOwner && !isSuperAdmin) {
+  // Must own a business or be SUPERADMIN
+  if (!propios.size && !isSuperAdmin) {
     return (
       <div className="container py-8 mx-auto">
         <Alert variant="destructive" className="mb-4">
@@ -97,7 +92,6 @@ export const OwnerProtectedRoute = () => {
     return orgWithSlug?.slug === orgIdentifier
   }
 
-  const propios = negociosPropios(user, allVenues)
   const ownerVenue = allVenues.find(v => propios.has(v.organizationId))
   const ownerOrgSlug = ownerVenue
     ? ((ownerVenue.organization as (typeof ownerVenue.organization & { slug?: string }) | undefined)?.slug ?? null)

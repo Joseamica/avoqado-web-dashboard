@@ -45,7 +45,7 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
   const { t } = useTranslation('sidebar')
   const { user, isLoading } = useAuth()
   const { isMobile, setOpenMobile } = useSidebar()
-  const { negocios, otras } = useMyBusinesses()
+  const { negocios, otras, suyas } = useMyBusinesses()
   const abrirSucursal = useOpenVenue()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -56,13 +56,12 @@ export function BusinessSwitcher({ children, className, orgId, venueSlug, onVenu
   const entry = user?.businessPanel?.entry
   // Con un solo negocio, «Todas mis sucursales» ya es su renglón.
   const sinRenglon = negocios.length === 1 && entry?.kind === 'ORGANIZATION'
-  const suyas = negocios.reduce((n, negocio) => n + negocio.venues.length, 0)
   const deArriba = [
     // Con otro negocio que todavía no vende no sale: contaría las de los dos y abriría sólo uno.
     sinRenglon && {
       to: `/organizations/${entry.organizationId}`,
       name: t('businesses:title.one'),
-      count: suyas,
+      count: negocios[0].venues.length,
       tour: 'all-business-venues',
     },
     (entry?.kind === 'ALL' || user?.zonePanel) && {

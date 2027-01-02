@@ -39,15 +39,21 @@ beforeEach(() => {
   m.get.mockReset().mockResolvedValue({ data: { id: 'a', name: 'Negocio Norte' } })
 })
 
-it('entra al que el SERVIDOR dice que es suyo, con su nombre, aunque ahí su ficha sea de ADMIN', async () => {
-  m.user = { role: 'OWNER', businessPanel: { entry: null, organizations: [{ id: 'a', name: 'Negocio Norte' }] } }
+it('entra a su negocio, con su nombre, aunque ahí su ficha sea de ADMIN', async () => {
+  m.user = { role: 'OWNER', organizationMemberships: [{ organizationId: 'a', role: 'OWNER' }] }
   montar()
   expect(screen.getByText('Su negocio')).toBeInTheDocument()
   expect(await screen.findByRole('link', { name: 'Negocio Norte' })).toBeInTheDocument()
 })
 
-it('con el SERVIDOR de antes manda su ficha: ADMIN no entra', () => {
-  m.user = { role: 'OWNER' }
+// hz:0817eb11:D2: ser dueña de una sucursal no abre el negocio, aunque el SERVIDOR lo nombre en `businessPanel` (ahí van sus sucursales).
+it.each(['ADMIN', 'OWNER'])('sin ser dueña del negocio no entra, con ficha %s en su sucursal', role => {
+  m.allVenues = [{ id: '1', organizationId: 'a', role }]
+  m.user = {
+    role: 'OWNER',
+    organizationMemberships: [{ organizationId: 'a', role: 'MEMBER' }],
+    businessPanel: { entry: null, organizations: [{ id: 'a', name: 'Negocio Norte' }] },
+  }
   montar()
   expect(screen.queryByText('Su negocio')).not.toBeInTheDocument()
   expect(screen.getByText('accessDenied.title')).toBeInTheDocument()
