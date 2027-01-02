@@ -28,18 +28,20 @@ import { LoGanadoCard } from './components/LoGanadoCard'
 import { puntosPorGasto, tieneHastaDosDecimales } from './puntosPorGasto'
 
 // ─── Schema ─────────────────────────────────────────────────────────────────
+/** Un campo borrado llega como NaN: sin este texto, zod lo decía en inglés o nadie lo decía (hz:nube0000:na8af7da). Son llaves de textos. */
+const numero = (aviso = 'settings.writeANumber') => z.number({ invalid_type_error: aviso })
+
 const schema = z.object({
 	active: z.boolean(),
 	// Encargo 08cc59: acepta centésimas (0.01 = 1 punto por cada $100), como el SERVIDOR (Decimal(5,2): hasta 999.99).
-	pointsPerDollar: z
-		.number()
+	pointsPerDollar: numero()
 		.min(0)
 		.max(999.99, 'settings.earning.pointsPerDollar.tooBig')
 		.refine(tieneHastaDosDecimales, 'settings.earning.pointsPerDollar.twoDecimals'),
-	pointsPerVisit: z.number().min(0),
-	redemptionRate: z.number().min(0),
-	minPointsRedeem: z.number().min(0),
-	pointsExpireDays: z.number().min(1).nullable(),
+	pointsPerVisit: numero().min(0, 'settings.writeANumber'),
+	redemptionRate: numero().min(0, 'settings.writeANumber'),
+	minPointsRedeem: numero().min(0, 'settings.writeANumber'),
+	pointsExpireDays: numero('settings.expiration.days.writeDays').min(1, 'settings.expiration.days.writeDays').nullable(),
 })
 
 type FormData = z.infer<typeof schema>
@@ -121,8 +123,9 @@ function FieldRow({
 			<div className="flex items-center gap-2">
 				{prefix}
 				<div className="relative flex-1">
+					{/* `scroll-mb`: al enfocar el campo con error, su aviso queda arriba de la barra fija de «Guardar», no tapado por ella. */}
 					<Input
-						className={cn('h-9 w-full', suffix && 'pr-24')}
+						className={cn('h-9 w-full scroll-mb-40', suffix && 'pr-24')}
 						{...inputProps}
 					/>
 					{suffix && (
@@ -457,7 +460,7 @@ function AjustesDelPrograma() {
 									label={t('settings.earning.pointsPerVisit.label')}
 									description={t('settings.earning.pointsPerVisit.description')}
 									suffix={t('settings.earning.pointsPerVisit.suffix')}
-									error={errors.pointsPerVisit?.message}
+									error={errors.pointsPerVisit?.message ? t(errors.pointsPerVisit.message) : undefined}
 									inputProps={{ type: 'number', min: '0', ...register('pointsPerVisit', { valueAsNumber: true }) }}
 								/>
 							</div>
@@ -476,7 +479,7 @@ function AjustesDelPrograma() {
 									label={t('settings.redemption.redemptionRate.label')}
 									description={t('settings.redemption.redemptionRate.description')}
 									suffix={t('settings.redemption.redemptionRate.suffix')}
-									error={errors.redemptionRate?.message}
+									error={errors.redemptionRate?.message ? t(errors.redemptionRate.message) : undefined}
 									prefix={<span className="text-sm text-muted-foreground">$</span>}
 									hint={
 										watchedRedemptionRate > 0 ? (
@@ -497,7 +500,7 @@ function AjustesDelPrograma() {
 									label={t('settings.redemption.minPointsRedeem.label')}
 									description={t('settings.redemption.minPointsRedeem.description')}
 									suffix={t('settings.redemption.minPointsRedeem.suffix')}
-									error={errors.minPointsRedeem?.message}
+									error={errors.minPointsRedeem?.message ? t(errors.minPointsRedeem.message) : undefined}
 									inputProps={{ type: 'number', min: '0', ...register('minPointsRedeem', { valueAsNumber: true }) }}
 								/>
 							</div>
@@ -536,6 +539,7 @@ function AjustesDelPrograma() {
 										label={t('settings.expiration.days.label')}
 										description={t('settings.expiration.days.description')}
 										suffix={t('settings.expiration.days.suffix')}
+										error={errors.pointsExpireDays?.message ? t(errors.pointsExpireDays.message) : undefined}
 										inputProps={{ type: 'number', min: '1', ...register('pointsExpireDays', { valueAsNumber: true }) }}
 									/>
 									{watchedExpireDays ? (
@@ -624,7 +628,7 @@ function AjustesDelPrograma() {
 							</div>
 
 							{/* Expiration note */}
-							{enableExpiration && watchedExpireDays && (
+							{enableExpiration && (watchedExpireDays ?? 0) > 0 && (
 								<div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
 									<Clock className="h-3 w-3 shrink-0" />
 									<span>

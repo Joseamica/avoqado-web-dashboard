@@ -28,6 +28,7 @@
     }
   },
   "settings": {
+    "writeANumber": "Enter a number.",
     "title": "Loyalty Settings",
     "status": {
       "label": "Points Program",
@@ -75,6 +76,7 @@
         "description": "Points expire for customers who go that many days without any points activity"
       },
       "days": {
+        "writeDays": "Enter how many days, 1 or more. If you don’t want points to expire, turn expiration off.",
         "label": "Days Until Expiration",
         "description": "Days without points activity (earning, redeeming or an adjustment) before all points expire",
         "suffix": "days",

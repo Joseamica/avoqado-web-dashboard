@@ -69,6 +69,7 @@ interface PromoterRow {
   avatar?: string
   storeName: string
   storeId: string
+  zona: string // La de SU sucursal: la hora de una checada es la de allá, no la del negocio abierto (hz:nube0000:na082885)
   checkInTime?: string
   checkInLocation?: { lat: number; lng: number }
   checkInPhotoUrl?: string
@@ -242,11 +243,11 @@ export default function PromotersAuditPage() {
     { value: 'pending_checkout', label: 'Pendiente de salida' }, // Check-in sin check-out en el mismo registro
   ]
 
-  const formatTime = (value?: string | null) => {
+  const formatTime = (value: string | null | undefined, zona: string) => {
     if (!value) return undefined
     const date = new Date(value)
     if (Number.isNaN(date.getTime())) return undefined
-    return date.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: venueTimezone })
+    return date.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: zona })
   }
 
   const getEntryDate = (entry: TimeEntryData) => {
@@ -256,7 +257,7 @@ export default function PromotersAuditPage() {
     return Number.isNaN(date.getTime()) ? null : date
   }
 
-  const isEntryInDateFilter = (entry: TimeEntryData) => {
+  const isEntryInDateFilter = (entry: TimeEntryData, zona: string) => {
     if (!dateFilter) return true
     const entryDate = getEntryDate(entry)
     if (!entryDate) return false
@@ -287,7 +288,7 @@ export default function PromotersAuditPage() {
       case 'between':
       case 'on': {
         // Codex D6 r1: se comparan DÍAS del negocio, no la medianoche UTC de `new Date('YYYY-MM-DD')`.
-        const dia = diaDelNegocio(entryDate.toISOString(), venueTimezone)
+        const dia = diaDelNegocio(entryDate.toISOString(), zona)
         return dia !== null && diaEnElFiltro(dia, dateFilter)
       }
       default:
@@ -309,16 +310,17 @@ export default function PromotersAuditPage() {
 
     return attendanceData.staff.map((staffMember: any) => {
       const allTimeEntries = staffMember.allTimeEntries || []
+      const zona = staffMember.venueTimezone ?? venueTimezone // un SERVIDOR viejo no la manda
 
       // Get most recent check-in time from allTimeEntries (first entry)
       const mostRecentEntry = allTimeEntries.length > 0 ? allTimeEntries[0] : null
 
-      const checkInTime = formatTime(mostRecentEntry?.clockInTime)
+      const checkInTime = formatTime(mostRecentEntry?.clockInTime, zona)
 
       // Find the most recent entry that has a checkout time
       // (current entry might be in progress with no checkout yet)
       const entryWithCheckout = allTimeEntries.find((entry: any) => entry.clockOutTime)
-      const checkOutTime = formatTime(entryWithCheckout?.clockOutTime)
+      const checkOutTime = formatTime(entryWithCheckout?.clockOutTime, zona)
 
       return {
         id: staffMember.id,
@@ -326,6 +328,7 @@ export default function PromotersAuditPage() {
         avatar: staffMember.avatar || undefined,
         storeName: staffMember.venueName,
         storeId: staffMember.venueId,
+        zona,
         checkInTime,
         checkInLocation: mostRecentEntry?.clockInLocation || undefined,
         checkInPhotoUrl: mostRecentEntry?.checkInPhotoUrl || undefined,
@@ -343,14 +346,14 @@ export default function PromotersAuditPage() {
         allTimeEntries,
       }
     })
-  }, [attendanceData])
+  }, [attendanceData, venueTimezone])
 
   const dateFilteredPromoters = useMemo(() => {
     if (!dateFilter) return promoters
 
     const ventasDelFiltro = ventasSonDelFiltro(dateFilter.operator)
     return promoters.reduce<PromoterRow[]>((acc, promoter) => {
-      const filteredEntries = (promoter.allTimeEntries || []).filter(isEntryInDateFilter)
+      const filteredEntries = (promoter.allTimeEntries || []).filter(entry => isEntryInDateFilter(entry, promoter.zona))
       if (!seQuedaConElFiltro(filteredEntries.length, promoter.sales, ventasDelFiltro, promoter.salesAtArrival ?? promoter.sales))
         return acc
       if (filteredEntries.length === 0) {
@@ -375,10 +378,10 @@ export default function PromotersAuditPage() {
       acc.push({
         ...promoter,
         allTimeEntries: sortedEntries,
-        checkInTime: formatTime(mostRecentEntry?.clockInTime),
+        checkInTime: formatTime(mostRecentEntry?.clockInTime, promoter.zona),
         checkInLocation: mostRecentEntry?.clockInLocation || undefined,
         checkInPhotoUrl: mostRecentEntry?.checkInPhotoUrl || undefined,
-        checkOutTime: formatTime(entryWithCheckout?.clockOutTime),
+        checkOutTime: formatTime(entryWithCheckout?.clockOutTime, promoter.zona),
         checkOutLocation: entryWithCheckout?.clockOutLocation || undefined,
         checkOutPhotoUrl: entryWithCheckout?.checkOutPhotoUrl || undefined,
       })
@@ -828,7 +831,7 @@ export default function PromotersAuditPage() {
           open={locationModalOpen}
           onOpenChange={setLocationModalOpen}
           venueId={selectedPromoterForMap.storeId}
-          timezone={venueTimezone}
+          timezone={selectedPromoterForMap.zona}
           promoter={selectedPromoterForMap}
         />
       )}
