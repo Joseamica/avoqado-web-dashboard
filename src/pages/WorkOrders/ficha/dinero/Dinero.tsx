@@ -173,6 +173,7 @@ function Movimiento({
           .filter(Boolean)
           .join(' · ')}
       </p>
+      {m.note && <p className="mt-1 whitespace-pre-wrap break-words text-xs">{m.note}</p>}
     </li>
   )
 }

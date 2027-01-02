@@ -256,6 +256,8 @@ export interface MovimientoVista {
   register: string | null
   /** Lo anotó una persona; `false`: lo cobró la terminal. */
   manual: boolean
+  /** La que escribió quien lo anotó. Es del negocio: no va en la liga del cliente. */
+  note?: string
   /** Se anotó mal y se corrigió; `false` en una devolución: el cliente sí recibió dinero. */
   correction: boolean
   /** El cobro del que salió, en toda devolución y en toda corrección. */

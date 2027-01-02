@@ -211,6 +211,18 @@ describe('Dinero · los movimientos', () => {
     expect(screen.getByText(/− \$50\.00 de propina/)).toBeInTheDocument()
   })
 
+  it('la nota del abono se lee en su renglón tal cual la escribieron; sin nota, nada', () => {
+    const note = `Transferencia de la hermana,\nref. ${'0123456789'.repeat(12)}`
+    const { unmount } = pintar(conMovimiento({ note }))
+    const nota = within(movimientos()[0]).getByText((_, el) => el?.textContent === note && el.tagName === 'P')
+    expect(nota).toHaveClass('whitespace-pre-wrap', 'break-words')
+    expect(nota.className).not.toMatch(/truncate|line-clamp/)
+    unmount()
+
+    pintar(conMovimiento({}))
+    expect(movimientos()[0].children).toHaveLength(2)
+  })
+
   it('una corrección lo dice, y no se confunde con dinero regresado', () => {
     pintar(corregido)
     const [deMas, deMenos] = movimientos()
