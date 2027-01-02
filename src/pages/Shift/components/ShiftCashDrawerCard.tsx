@@ -1,9 +1,12 @@
+import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Currency } from '@/utils/currency'
 import { useVenueDateTime } from '@/utils/datetime'
 import { Banknote } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { LlegoDespues, type LoQueLlegoDespues } from './LlegoDespues'
+import { useCorteDeCaja } from './useCorteDeCaja'
 
 /**
  * Fase 5 de la unificación de caja: el arqueo del CAJÓN que cubrió este turno.
@@ -32,6 +35,8 @@ export interface ShiftCashDrawer {
 export function ShiftCashDrawerCard({ drawer }: { drawer: ShiftCashDrawer | null | undefined }) {
   const { t } = useTranslation('shifts')
   const { formatDateTime } = useVenueDateTime()
+  // Lo que llegó después de firmar viene con la sesión de la caja, no con el turno. Con la caja abierta todavía no hay corte.
+  const corte = useCorteDeCaja<LoQueLlegoDespues & { id: string }>(drawer?.status === 'CLOSED' ? drawer.sessionId : null)
   if (!drawer) return null
 
   const result = (() => {
@@ -57,8 +62,8 @@ export function ShiftCashDrawerCard({ drawer }: { drawer: ShiftCashDrawer | null
           {drawer.deviceName ?? '—'} · {drawer.openedByName} · {formatDateTime(drawer.openedAt)}
         </p>
       </CardHeader>
-      <CardContent>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+      <CardContent className="space-y-3">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
           <div>
             <dt className="text-xs text-muted-foreground">{t('drawer.starting')}</dt>
             <dd className="tabular-nums">{Currency(drawer.startingAmount)}</dd>
@@ -71,11 +76,14 @@ export function ShiftCashDrawerCard({ drawer }: { drawer: ShiftCashDrawer | null
             <dt className="text-xs text-muted-foreground">{t('drawer.col.counted')}</dt>
             <dd className="tabular-nums">{drawer.counted && drawer.actualAmount !== null ? Currency(drawer.actualAmount) : '—'}</dd>
           </div>
-          <div>
+          {/* En su propio renglón: la tarjeta es angosta también en la computadora, y el importe se salía de ella. */}
+          <div className="col-span-2">
             <dt className="text-xs text-muted-foreground">{t('drawer.col.result')}</dt>
             <dd>{result}</dd>
           </div>
         </dl>
+        <AvisoDeCarga query={corte} hayDatos={corte.data !== undefined} />
+        {corte.data && <LlegoDespues sessionId={drawer.sessionId} datos={corte.data} />}
       </CardContent>
     </Card>
   )

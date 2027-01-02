@@ -9,6 +9,7 @@
 import api from '@/api'
 import { CardRefundNotices } from './components/CardRefundNotices'
 import { CorreoDelTicket } from './components/CorreoDelTicket'
+import { EncargoDelCobro } from './components/EncargoDelCobro'
 import { ExchangeLinksCard } from './components/ExchangeLinksCard'
 import { AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { detalleNoCargo, falloDeCarga } from '@/lib/falloDeCarga'
@@ -393,7 +394,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           <DropdownMenuContent align="end">
             {/* Lo mismo que pide la ruta del SERVIDOR (una venta de la máquina de efectivo se devuelve con billetes de la caja): sin ese
                 permiso, la ventana se llenaba para acabar en un 403 (hz:866db0a4:D7). */}
-            {can(payment.cashMachineRef ? 'payments:refund-to-cash' : 'payments:refund') && (
+            {!payment.workOrder && can(payment.cashMachineRef ? 'payments:refund-to-cash' : 'payments:refund') && (
               <DropdownMenuItem
                 disabled={
                   pagoFallido ||
@@ -415,6 +416,15 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
                 {t('detail.actions.issueRefund', { defaultValue: 'Emitir reembolso' })}
               </DropdownMenuItem>
             )}
+            {/* El abono de un encargo se devuelve en su ficha, que pregunta si vuelve a deberse. Quien no la puede abrir lee dónde es. */}
+            {payment.workOrder &&
+              (can('work-orders:read') ? (
+                <DropdownMenuItem asChild>
+                  <Link to={`${fullBasePath}/work-orders/${payment.workOrder.id}`}>{t('detail.actions.viewWorkOrder')}</Link>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem disabled>{t('detail.actions.refundInWorkOrder')}</DropdownMenuItem>
+              ))}
             {linkedCustomer ? (
               <DropdownMenuItem onClick={() => abrirFichaDelCliente(linkedCustomer)}>
                 {t('detail.actions.editCustomer', { defaultValue: 'Editar cliente' })}
@@ -496,6 +506,7 @@ export function PaymentDrawerContent({ paymentId, onClose, venueTimezone }: Paym
           </div>
 
           <div className="space-y-1.5 text-sm text-muted-foreground">
+            <EncargoDelCobro de={payment} className="block" />
             <InfoLine
               label={pagoFallido ? t('detail.failed.venue') : t('detail.fields.chargedAt', { defaultValue: 'Cobrado en' })}
               value={venue?.name ?? '-'}

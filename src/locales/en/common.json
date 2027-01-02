@@ -298,7 +298,9 @@
     "noSabemos_one": "We don't know whether your change was saved ({{hora}})",
     "noSabemos_other": "We don't know whether {{count}} changes were saved ({{hora}})",
     "noSabemosDescripcion_one": "Check it before doing it again. If you don't see it, finish what you're typing and reload.",
-    "noSabemosDescripcion_other": "Check them before doing them again. If you don't see them, finish what you're typing and reload."
+    "noSabemosDescripcion_other": "Check them before doing them again. If you don't see them, finish what you're typing and reload.",
+    "noSabemosSeRepite_one": "If you still have it on screen, try again there: it won't be done twice. If not, check first whether it was saved.",
+    "noSabemosSeRepite_other": "If you still have them on screen, try again there: they won't be done twice. If not, check first whether they were saved."
   },
   "errors": {
     "languageNotChanged": "We couldn't change the language",

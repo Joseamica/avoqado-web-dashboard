@@ -1172,6 +1172,10 @@ export interface Order extends ConContactoOculto {
   facturada?: boolean
   /** La cancelación de su factura está pedida: sólo el servidor (preguntándole al PAC) sabe si ya se puede volver a facturar. */
   facturaEnCancelacion?: boolean
+  /** Es la cuenta de un encargo: su folio («E-0142-2») se lee completo. */
+  workOrderId?: string | null
+  /** La cuenta de un encargo que facturó su contador por fuera. */
+  invoicedOutsideAt?: string | null
   /** Cargos del comercio de un pedido de app (bolsa, envío propio), en pesos; la factura los timbra aparte. Llega como texto. */
   deliveryFeeAmount?: number | string
   /** Cargo por servicio de la cuenta, en pesos; suma al total. */
@@ -1211,6 +1215,8 @@ export interface Payment {
   device?: { id: string; name: string | null } | null
   /** Folio de la máquina de efectivo que recibió los billetes; null = no se cobró ahí. Opcional: servidor viejo. */
   cashMachineRef?: string | null
+  /** De qué encargo es el abono; sin el campo no es de ninguno. */
+  workOrder?: { id: string; folio: string } | null
   id: string
   venueId: string
   venue?: Venue

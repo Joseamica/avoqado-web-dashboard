@@ -165,6 +165,11 @@ export function OrderDrawerContent({ orderId, onClose }: Props) {
                 {t('payLater.badge', { defaultValue: 'Por cobrar' })}
               </Badge>
             )}
+            {order.invoicedOutsideAt && (
+              <Badge variant="outline" className="text-xs px-1.5 py-0.5">
+                {t('invoicedOutside')}
+              </Badge>
+            )}
             {isRefunded && (
               <Badge
                 variant="outline"

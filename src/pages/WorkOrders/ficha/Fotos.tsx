@@ -33,11 +33,17 @@ export function Fotos({ ficha: { photos, pending, agreed, draft }, releer }: { f
 
 function Foto({ url, alt, releer }: { url: string; alt: string; releer: () => void }) {
   const { t } = useTranslation('workOrders')
-  const [rota, setRota] = useState('')
-  // Vencida se vuelve a pedir una vez, no sin fin. Si abre, la próxima vez que venza tiene otra.
-  const yaSePidio = useRef(false)
+  // La que ya se ve se queda: cada lectura trae otra liga, y parpadearía. Sólo se cambia si falló, o si no había.
+  const [puesta, setPuesta] = useState(url)
+  const [fallo, setFallo] = useState<'busca otra' | 'ya no'>()
+  if (url && url !== puesta && (!puesta || fallo === 'busca otra')) {
+    setPuesta(url)
+    setFallo(undefined)
+  }
+  // Vencida se busca otra una vez, no sin fin. Si abre, la próxima vez que venza tiene otra.
+  const yaSeBusco = useRef(false)
   const marco = 'aspect-square w-full rounded-lg border border-input'
-  if (!url || rota === url)
+  if (!puesta || fallo)
     return (
       <div className={`${marco} flex flex-col items-center justify-center gap-2 bg-muted p-2 text-center text-muted-foreground`}>
         <ImageOff className="h-6 w-6" aria-hidden="true" />
@@ -46,16 +52,16 @@ function Foto({ url, alt, releer }: { url: string; alt: string; releer: () => vo
     )
   return (
     <img
-      src={url}
+      src={puesta}
       alt={alt}
       loading="lazy"
       className={`${marco} bg-muted object-cover`}
-      onLoad={() => (yaSePidio.current = false)}
+      onLoad={() => (yaSeBusco.current = false)}
       onError={() => {
-        setRota(url)
-        if (yaSePidio.current) return
-        yaSePidio.current = true
-        releer()
+        setFallo(yaSeBusco.current ? 'ya no' : 'busca otra')
+        if (yaSeBusco.current) return
+        yaSeBusco.current = true
+        if (url === puesta) releer()
       }}
     />
   )

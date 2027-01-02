@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { onlineManager } from '@tanstack/react-query'
+import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Loader2, MoreHorizontal } from 'lucide-react'
 import { Actualizando, AvisoDeCarga } from '@/components/AvisoDeCarga'
 import { DatoOculto } from '@/components/ContactoOculto'
@@ -13,10 +13,9 @@ import { useBreadcrumb } from '@/context/BreadcrumbContext'
 import { useAccess } from '@/hooks/use-access'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
-import { useWorkOrderAction, useWorkOrderDetail, useWorkOrderSettings } from '@/hooks/use-work-orders'
+import { useWorkOrderAction, useWorkOrderDetail, useWorkOrderSettings, workOrderKeys } from '@/hooks/use-work-orders'
 import { esNoEncontrado } from '@/lib/falloDeCarga'
-import { conTope } from '@/lib/lecturaVieja'
-import { motivoDelError } from '@/lib/motivoDelError'
+import { conTope, marcarViejas } from '@/lib/lecturaVieja'
 import { cambioLaCuenta, sinRespuestaClara } from '@/lib/sinRespuestaClara'
 import {
   approveWorkOrder,
@@ -29,17 +28,21 @@ import {
 } from '@/services/workOrder.service'
 import type { AjustesVista, FichaVista } from '@/types/workOrder'
 import { useVenueDateTime } from '@/utils/datetime'
-import { accionesDe, estadoDe, mensajeDe, pasoDe, type Accion } from './acciones'
+import { accionesDe, estadoDe, fueLaNuestra, mensajeDe, pasoDe, type Accion } from './acciones'
 import { PaginaNoDisponible } from './components/PaginaNoDisponible'
 import { CotizadorModal } from './cotizador/CotizadorModal'
 import { CancelarDialog } from './ficha/CancelarDialog'
 import { Cotizaciones } from './ficha/Cotizaciones'
+import { Dinero } from './ficha/dinero/Dinero'
+import { EnLaTerminal } from './ficha/dinero/Terminal'
+import { VentanasDeDinero, type DineroAbierto } from './ficha/dinero/VentanasDeDinero'
 import { FechaDialog } from './ficha/FechaDialog'
 import { Fotos } from './ficha/Fotos'
 import { Historial } from './ficha/Historial'
 import { MandarDialog } from './ficha/MandarDialog'
 import { Piezas } from './ficha/Piezas'
 import { PreguntaDialog } from './ficha/PreguntaDialog'
+import { motivoDelNo } from './motivoDelNo'
 import { useDias } from './useDias'
 
 /** La ficha de un encargo. Se abre aunque la función esté apagada en la sucursal: lo que ya existe se termina. */
@@ -65,7 +68,7 @@ const Cargando = () => {
 /** Lo que se le pide al SERVIDOR. Su nombre es su llave en `doing`, `done`, `failed` y `unknown`. */
 type Que = Extract<Accion['tipo'], 'send' | 'approve' | 'discard' | 'newLink' | 'moveDate' | 'cancel'> | 'movePiece'
 /** `ficha`: la que la persona leyó al abrirla; su versión es la que se manda. `cambio`: ya se dijo que hay una más nueva y falta leerla. */
-type Abierta = { accion: Exclude<Accion, { tipo: 'send' | 'renew' | 'edit' }>; ficha: FichaVista; vez: number; cambio?: boolean }
+type Abierta = { accion: Exclude<Accion, { tipo: 'send' | 'renew' | 'edit' | 'money' }>; ficha: FichaVista; vez: number; cambio?: boolean }
 type Mandar = Extract<Accion, { tipo: 'share' }>
 
 function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes: AjustesVista }) {
@@ -76,6 +79,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const { formatDate } = useVenueDateTime()
   const { entrega } = useDias()
   const { setCustomSegment, clearCustomSegment } = useBreadcrumb()
+  const qc = useQueryClient()
   const query = useWorkOrderDetail(venueId, id)
   const accion = useWorkOrderAction(venueId)
   const ficha = query.data
@@ -84,6 +88,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const [ventana, setVentana] = useState<Abierta | null>(null)
   // Aparte de `ventana`, que se queda para que su texto no cambie mientras se desvanece.
   const [abierta, setAbierta] = useState(false)
+  const [dinero, setDinero] = useState<DineroAbierto | null>(null)
   const [haciendo, setHaciendo] = useState<Que | 'share' | null>(null)
   const [revisando, setRevisando] = useState(false)
   /** `pieza`: la que no se pudo mover; se dice junto a ella. */
@@ -131,17 +136,20 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     else setFallo({ titulo: t('detail.changed'), detalle: pasoDe(antes, leida.data, t) })
   }
 
-  // La lista manda aquí con `mandar` al crear y mandar un encargo. Se borra de la dirección antes de abrir: al recargar o volver con «Atrás» ya no está.
+  // La lista manda aquí con `mandar` al crear y mandar un encargo, o con `fallo` si se guardó y no se mandó. Se borra de la dirección antes de abrir: al
+  // recargar o volver con «Atrás» ya no está.
   const { pathname, search, state } = useLocation()
   const navigate = useNavigate()
   const alLlegar = useRef(revisarYAbrir)
   alLlegar.current = revisarYAbrir
   const mandar = state?.mandar === true
+  const noSeMando = state?.fallo
   useEffect(() => {
-    if (!mandar || !ficha) return
+    if (!(mandar || noSeMando) || !ficha) return
     navigate(pathname + search, { replace: true, state: null })
-    void alLlegar.current(ficha, 'sendAgain')
-  }, [mandar, ficha, navigate, pathname, search])
+    if (noSeMando) setFallo(noSeMando)
+    else void alLlegar.current(ficha, 'sendAgain')
+  }, [mandar, noSeMando, ficha, navigate, pathname, search])
 
   const volver = (
     <Link
@@ -172,9 +180,8 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const cerrar = () => setAbierta(false)
 
   /**
-   * Una acción a la vez, y se dice cómo terminó aunque la persona ya se haya ido. `quedo`: cómo se ve la ficha si sí entró. Sin respuesta no se dice que
-   * falló: se vuelve a leer y, si ya se ve hecha, se sigue como si nada. Que se vea hecha no basta: pudo hacerla otra persona, y con otro importe. Sólo
-   * fue la nuestra si desde la versión que se mandó, `desde`, no pasó nada más. `null`: mover una pieza no la cambia. `pieza`: sólo al mover una.
+   * Una acción a la vez, y se dice cómo terminó aunque la persona ya se haya ido. Sin respuesta no se dice que falló: se vuelve a leer y, si ya se ve
+   * hecha y fue la nuestra (`desde` y `quedo`: ver `fueLaNuestra`), se sigue como si nada. `pieza`: sólo al mover una.
    */
   const hacer = async (
     que: Que,
@@ -190,8 +197,6 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     setMoviendo(pieza?.id)
     const conFolio = { ...pieza, folio: ficha.folio }
     const seQueda = que === 'moveDate' || que === 'cancel'
-    const fueLaNuestra = (f: FichaVista) =>
-      quedo(f) && (desde === null || (f.version === desde + 1 && (que === 'cancel' || f.status !== 'CANCELLED')))
     const listo = (nueva: FichaVista) => {
       const daLiga = que === 'send' || que === 'newLink'
       if (sigueAqui.current && daLiga) return abrirMandar(nueva)
@@ -210,14 +215,14 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
       if (sinRespuestaClara(error) && !cambioLaCuenta(error)) {
         setRevisando(true)
         const leida = await conTope(query.refetch({ cancelRefetch: false }))
-        if (leida?.isSuccess && fueLaNuestra(leida.data)) listo(leida.data)
+        if (leida?.isSuccess && fueLaNuestra(leida.data, { desde, quedo, cancela: que === 'cancel' })) listo(leida.data)
         else noQuedo(t(`detail.unknown.${que}`, conFolio), t(sigueAqui.current ? 'detail.checkHere' : 'detail.checkThere'))
       } else {
         const cambio = (error as { response?: { data?: { code?: unknown } } }).response?.data?.code === 'WORK_ORDER_CHANGED'
         // Si entró otra persona en este navegador tampoco se sabe, y no se averigua: la lectura ya sería a su nombre.
         noQuedo(
           t(`detail.${cambioLaCuenta(error) ? 'unknown' : 'failed'}.${que}`, conFolio),
-          cambio ? t('detail.changed') : motivoDelError(error),
+          cambio ? t('detail.changed') : motivoDelNo(error, t, sigueAqui.current, can),
         )
         if (cambio && seQueda) setVentana(v => v && { ...v, cambio })
       }
@@ -242,6 +247,12 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   }
 
   const acciones = accionesDe(ficha, can)
+  const pedirDinero = (cual: DineroAbierto) => {
+    setFallo(null)
+    // Lo que mueve dinero parte de lo que hay ahora: hasta que llegue una lectura buena, su ventana no manda nada.
+    marcarViejas(qc, { queryKey: workOrderKeys.detail(venueId, id) })
+    setDinero(cual)
+  }
   const tocar = (a: Accion) => {
     if (a.tipo === 'send')
       return void hacer(
@@ -251,6 +262,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         f => !f.draft && f.pending?.number === a.version,
       )
     if (a.tipo === 'share') return void revisarYAbrir(ficha, a.texto)
+    if (a.tipo === 'money') return pedirDinero({ accion: a.accion })
     if (a.tipo !== 'renew' && a.tipo !== 'edit') return abrir(a, ficha)
     setFallo(null)
     setEditando(true)
@@ -294,13 +306,33 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
   const boton = (a: Accion, variant?: 'outline') => {
     const mandando = (a.tipo === 'send' || a.tipo === 'share') && haciendo === a.tipo
     return (
-      <Button key={a.texto} variant={variant} disabled={apagado} onClick={() => tocar(a)} data-tour={`work-order-${a.tipo}`}>
+      <Button
+        key={a.texto}
+        // Deshacer no es lo que sigue, aunque sea lo único que haya.
+        variant={a.texto === 'undoDelivery' ? 'outline' : variant}
+        disabled={apagado}
+        onClick={() => tocar(a)}
+        data-tour={`work-order-${a.tipo === 'money' ? a.texto : a.tipo}`}
+      >
         {mandando && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
         {mandando ? espera : t(`detail.actions.${a.texto}`)}
       </Button>
     )
   }
-  const [fuerte, segunda, ...demas] = acciones
+  // Lo recibido antes y la factura del contador casi nunca hacen falta: siempre van en «⋯», aunque sean lo único.
+  const [fuerte, segunda] = acciones.filter(a => a.texto !== 'receivedBefore' && a.texto !== 'invoicedOutside')
+  const demas = acciones.filter(a => a !== fuerte && a !== segunda)
+  // Cada cuenta pagada ya es una venta: aquí se llega a ella, también cuando no queda nada más que hacer.
+  const ventas = can('orders:read') ? (ficha.money?.accounts.filter(c => c.state === 'PAID') ?? []) : []
+  const opcion = (a: Accion) => (
+    <DropdownMenuItem
+      key={a.texto}
+      className={a.texto === 'cancel' ? 'text-destructive focus:text-destructive' : undefined}
+      onSelect={() => tocar(a)}
+    >
+      {t(`detail.actions.${a.texto}`)}
+    </DropdownMenuItem>
+  )
   const aviso: ReactNode = fallo && (
     <Alert variant="destructive">
       <AlertTitle className="line-clamp-none">{fallo.titulo}</AlertTitle>
@@ -308,10 +340,11 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
     </Alert>
   )
   // También dentro de las ventanas con algo escrito: tapan la página, y su botón se apaga mientras no se lea bien.
+  // «Actualizando…» sale también al volver a la pestaña: ahí nada se apaga, pero la cifra puede ser de antes.
   const lectura = (
     <>
       <AvisoDeCarga query={query} hayDatos deUnRegistro textoConDatos={t('detail.stale')} />
-      <Actualizando query={query} />
+      <Actualizando query={{ ...query, vieja: query.vieja || query.isRefetching }} />
     </>
   )
   const avisos = (
@@ -353,34 +386,36 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
                 .join(' · ')}
             </div>
           </div>
-          {fuerte && (
+          {acciones.length + ventas.length > 0 && (
             <div className="flex flex-wrap gap-2 md:shrink-0 md:justify-end">
-              {boton(fuerte)}
-              {boton(segunda, 'outline')}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    disabled={apagado}
-                    aria-label={t('detail.actions.more')}
-                    data-tour="work-order-more-actions"
-                  >
-                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {demas.map(a => (
-                    <DropdownMenuItem
-                      key={a.texto}
-                      className={a.tipo === 'cancel' ? 'text-destructive focus:text-destructive' : undefined}
-                      onSelect={() => tocar(a)}
+              {fuerte && boton(fuerte)}
+              {segunda && boton(segunda, 'outline')}
+              {demas.length + ventas.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      disabled={apagado}
+                      aria-label={t('detail.actions.more')}
+                      data-tour="work-order-more-actions"
                     >
-                      {t(`detail.actions.${a.texto}`)}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                      <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {demas.filter(a => a.texto !== 'cancel').map(opcion)}
+                    {ventas.map(({ orderId, folio }) => (
+                      <DropdownMenuItem key={orderId} asChild>
+                        <Link to={`${fullBasePath}/orders/${orderId}`}>
+                          {ventas.length > 1 ? t('detail.actions.viewSaleOf', { folio }) : t('detail.actions.viewSale')}
+                        </Link>
+                      </DropdownMenuItem>
+                    ))}
+                    {demas.filter(a => a.texto === 'cancel').map(opcion)}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           )}
         </div>
@@ -388,6 +423,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
 
       {lectura}
       {!abierta && !conAviso && aviso}
+      <EnLaTerminal venueId={venueId} ficha={ficha} apagado={apagado} onQuitar={() => pedirDinero({ accion: 'TERMINAL_REMOVE' })} />
 
       {ficha.status === 'CANCELLED' && (
         <section className="rounded-2xl border border-input bg-card p-4 text-sm md:p-6">
@@ -396,6 +432,12 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         </section>
       )}
       {agreed && <Entrega ficha={ficha} acordada={agreed} />}
+      <Dinero
+        ficha={ficha}
+        apagado={apagado}
+        alPedir={(movimiento, accion) => pedirDinero({ accion, movimiento })}
+        alCorregirLoDeAntes={() => pedirDinero({ accion: 'RECEIVED_BEFORE' })}
+      />
       {ficha.items.length > 0 && (
         <Piezas
           items={ficha.items}
@@ -454,6 +496,17 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
           }
         />
       )}
+      <VentanasDeDinero
+        venueId={venueId}
+        abierta={dinero}
+        ficha={ficha}
+        vieja={query.vieja}
+        lectura={lectura}
+        motivo={motivo}
+        onMotivo={setMotivo}
+        alCerrar={() => setDinero(null)}
+        alPedir={pedirDinero}
+      />
       <CotizadorModal
         venueId={venueId}
         ficha={ficha}
@@ -462,6 +515,7 @@ function Ficha({ venueId, id, ajustes }: { venueId: string; id: string; ajustes:
         onGuardada={(guardada, siguiente) => {
           setEditando(false)
           if (siguiente === 'mandar') abrirMandar(guardada)
+          else if (siguiente) setFallo(siguiente)
         }}
       />
     </div>

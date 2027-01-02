@@ -263,6 +263,13 @@ describe('Tablero · lo que se lee', () => {
     expect(await opcionesDe('Mesa')).toEqual(['Listo'])
   })
 
+  it('«Falta el anticipo», sólo en la que lo dice el SERVIDOR', async () => {
+    piezas = { Mesa: { en: 's1', depositMissing: true }, Silla: { en: 's1', depositMissing: false }, Banco: { en: 's2' } }
+    pintar()
+    await abierto()
+    expect(screen.getAllByText('Falta el anticipo').map(p => p.closest('li')!.textContent)).toEqual([expect.stringContaining('Mesa')])
+  })
+
   it('lo aprobado se mueve; lo que sólo está cotizado, no', async () => {
     pintar()
     await abierto()
@@ -788,6 +795,42 @@ describe('Tablero · «Cargar más»', () => {
     fireEvent.click(enlace())
     await act(() => router.navigate('/encargos#tablero')) // por el menú: es una visita nueva
     expect(enlace()).not.toHaveFocus()
+  })
+})
+
+describe('Tablero · al volver a la pestaña que ya estaba abierta', () => {
+  const volver = () => {
+    vi.setSystemTime(Date.now() + 31_000)
+    act(() => void window.dispatchEvent(new Event('visibilitychange')))
+  }
+
+  it('se vuelve a leer: lo que otra persona movió ya sale en su columna', async () => {
+    pintar()
+    await abierto()
+    piezas.Mesa = { en: 'ready' }
+    volver()
+    await waitFor(() => expect(tarjetas('Listo')).toContain('Mesa'))
+    expect(tarjetas('Por empezar')).toEqual(['Silla'])
+  })
+
+  it('con «Cargar más» ya tocado no desaparece ninguna, llegue primero el tablero o lo demás', async () => {
+    piezas = Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`P${String(i).padStart(2, '0')}`, { en: 's1' }]))
+    pintar()
+    await abierto()
+    fireEvent.click(within(col('Por empezar')).getByRole('button', { name: 'Cargar más' }))
+    await waitFor(() => expect(tarjetas('Por empezar')).toHaveLength(40))
+    // Otra persona agrega una: P19 se recorre a la segunda página, que todavía no llega.
+    const lenta = aplazada()
+    srv.getWorkOrderColumn.mockImplementation(async (...a: Parameters<typeof pagina>) => (await lenta.promesa, pagina(...a)))
+    piezas = { Nueva: { en: 's1' }, ...piezas }
+    volver()
+    await waitFor(() => expect(srv.getWorkOrderBoard).toHaveBeenCalledTimes(2))
+    await reposo()
+    expect(tarjetas('Por empezar')).toContain('P19')
+    lenta.listo()
+    await waitFor(() => expect(tarjetas('Por empezar')).toContain('Nueva'))
+    expect(tarjetas('Por empezar')).toContain('P19')
+    expect(srv.getWorkOrderBoard).toHaveBeenCalledTimes(2)
   })
 })
 

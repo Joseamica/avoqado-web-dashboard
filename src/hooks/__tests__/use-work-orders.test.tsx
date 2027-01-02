@@ -7,10 +7,10 @@ import type { FichaVista } from '@/types/workOrder'
 
 vi.mock('@/api', () => ({ default: {} }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: () => true, isLoading: false }) }))
-const getWorkOrder = vi.hoisted(() => vi.fn())
-vi.mock('@/services/workOrder.service', async original => ({ ...(await original<object>()), getWorkOrder }))
+const { getWorkOrder, getCashRegisters } = vi.hoisted(() => ({ getWorkOrder: vi.fn(), getCashRegisters: vi.fn() }))
+vi.mock('@/services/workOrder.service', async original => ({ ...(await original<object>()), getWorkOrder, getCashRegisters }))
 
-import { useWorkOrderAction, useWorkOrderDetail, workOrderKeys as llaves } from '../use-work-orders'
+import { useCashRegisters, useWorkOrderAction, useWorkOrderDetail, workOrderKeys as llaves } from '../use-work-orders'
 
 const ficha = (cambio: Partial<FichaVista> = {}) => ({ id: 'w1', version: 1, ...cambio }) as FichaVista
 const LISTA = llaves.list('v1', { view: 'active' })
@@ -100,5 +100,46 @@ describe('useWorkOrderAction', () => {
     const falla = () => new Promise<FichaVista>((_, mal) => setTimeout(() => mal(new Error('sin red')), 20))
     expect(await seEntera((accion, avisar) => void accion.mutateAsync(falla).catch(avisar))).toBe(true)
     expect(await seEntera((accion, avisar) => accion.mutate(falla, { onError: avisar }))).toBe(false)
+  })
+})
+
+describe('useCashRegisters', () => {
+  const caja = (register: string) => ({
+    open: [{ register, name: register, openedAt: '2027-01-10T15:00:00.000Z', openedBy: 'María' }],
+    usesCash: true,
+  })
+  const abrir = (abierta: boolean) => {
+    const cliente = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+    return { cliente, ...renderHook(p => useCashRegisters('v1', p.abierta), { wrapper, initialProps: { abierta } }) }
+  }
+
+  it('con la ventana cerrada no se pide nada', async () => {
+    getCashRegisters.mockResolvedValue(caja('PRINCIPAL'))
+    abrir(false)
+    await act(() => new Promise(r => setTimeout(r, 20)))
+    expect(getCashRegisters).not.toHaveBeenCalled()
+  })
+
+  it('🔴 cada vez que se abre se pregunta de nuevo, y mientras tanto no ofrece la caja de antes: pudo cerrarse', async () => {
+    getCashRegisters
+      .mockResolvedValueOnce(caja('PRINCIPAL'))
+      .mockImplementationOnce(async () => (await new Promise(r => setTimeout(r, 20)), caja('BARRA')))
+    const { result, rerender } = abrir(true)
+    await waitFor(() => expect(result.current.data?.open[0].register).toBe('PRINCIPAL'))
+    rerender({ abierta: false })
+    rerender({ abierta: true })
+    expect(result.current.data).toBeUndefined()
+    await waitFor(() => expect(result.current.data?.open[0].register).toBe('BARRA'))
+  })
+
+  it('con la ventana abierta, una acción que falla la vuelve a pedir: la caja pudo cerrarse entre escoger y guardar', async () => {
+    getCashRegisters.mockResolvedValueOnce(caja('PRINCIPAL')).mockResolvedValue(caja('BARRA'))
+    const cliente = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={cliente}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => ({ cajas: useCashRegisters('v1', true), accion: useWorkOrderAction('v1') }), { wrapper })
+    await waitFor(() => expect(result.current.cajas.data?.open[0].register).toBe('PRINCIPAL'))
+    await act(() => result.current.accion.mutateAsync(() => Promise.reject(new Error('caja'))).catch(() => undefined))
+    await waitFor(() => expect(result.current.cajas.data?.open[0].register).toBe('BARRA'))
   })
 })

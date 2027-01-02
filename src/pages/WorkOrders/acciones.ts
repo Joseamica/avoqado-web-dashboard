@@ -5,7 +5,7 @@
  * aprueba es siempre lo más nuevo; lo que se quita es todo lo que falta aprobar.
  */
 import type { TFunction } from 'i18next'
-import type { CotizacionVista, FichaVista } from '@/types/workOrder'
+import type { AccionDeDinero, CotizacionVista, DineroVista, FichaVista } from '@/types/workOrder'
 
 /** El mensaje que acompaña a la liga: una cotización por aprobar, un cambio a lo ya aprobado, el encargo aprobado o el aviso de que está listo. */
 export type Mensaje = 'quote' | 'change' | 'order' | 'ready'
@@ -21,11 +21,84 @@ export type Accion =
   | { tipo: 'approve'; texto: 'approve'; version: number }
   | { tipo: 'discard'; texto: 'discardDraft' | 'discardChange'; quita: number[]; queda: number }
   | SinVersion<'renew' | 'moveDate' | 'edit' | 'newLink' | 'cancel'>
+  /** Abre su ventana en `VentanasDeDinero`. */
+  | { tipo: 'money'; accion: keyof typeof DE_DINERO; texto: (typeof DE_DINERO)[keyof typeof DE_DINERO] }
+  /** Ésta no viene en `actions`: la dicen sus cuentas. */
+  | { tipo: 'money'; accion: 'INVOICED_OUTSIDE'; texto: 'invoicedOutside' }
 type SinVersion<T extends string> = T extends string ? { tipo: T; texto: T } : never
 
-/** En orden: la primera es el botón fuerte. */
+/** `CANCEL` abre la ventana de siempre, y `TERMINAL_REMOVE` va en su banda. */
+const DE_DINERO = {
+  COLLECT: 'collect',
+  TERMINAL: 'terminal',
+  DELIVER: 'deliver',
+  DELIVER_OWING: 'deliver',
+  UNDO_DELIVERY: 'undoDelivery',
+  FORGIVE: 'forgive',
+  CANCEL_WITH_MONEY: 'cancel',
+  RECEIVED_BEFORE: 'receivedBefore',
+} as const satisfies Partial<Record<AccionDeDinero, string>>
+
+/** En orden: la primera es el botón fuerte, lo que sigue. Las de dinero las dice el SERVIDOR en `actions`; sin `actions` (uno de antes) no hay ninguna. */
 export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolean): Accion[] {
-  if (!puede('work-orders:manage') || (ficha.status !== 'QUOTED' && ficha.status !== 'ACCEPTED')) return []
+  const { status, pending, draft, items, actions, money } = ficha
+  const cotiza = puede('work-orders:manage') && (status === 'QUOTED' || status === 'ACCEPTED')
+  const cotizacion = cotiza ? deLaCotizacion(ficha) : []
+  const cancelar: Accion = { tipo: 'cancel', texto: 'cancel' }
+  if (!actions) return cotiza ? [...cotizacion, cancelar] : []
+
+  const boton = (accion: keyof typeof DE_DINERO): Accion => ({ tipo: 'money', accion, texto: DE_DINERO[accion] })
+  const deDinero = (...cuales: (keyof typeof DE_DINERO)[]) => cuales.filter(a => actions.includes(a)).map(boton)
+  // Lo que no vino sólo por el permiso se queda, después de lo que sí se puede, y su ventana lo explica. Si falta por otra cosa, no sale.
+  const enMarcha = cotiza && status === 'ACCEPTED' && !!money && !money.atTerminal
+  const entregar = deDinero('DELIVER', 'DELIVER_OWING')
+  const explica = !entregar.length && enMarcha && faltaPermisoDeFiar(ficha, puede) ? [boton('DELIVER_OWING')] : []
+  // Ninguna terminal sirve, pero alguna serviría si se actualiza: su ventana lo dice.
+  if (status === 'ACCEPTED' && actions.includes('COLLECT') && money && !money.terminal.any && money.terminal.needsUpdate > 0)
+    explica.push(boton('TERMINAL'))
+  const alFinal = actions.includes('CANCEL') ? [cancelar] : deDinero('CANCEL_WITH_MONEY')
+  // Sin un solo cobro no hay nada que devolver, aunque ya tenga cuenta.
+  if (!alFinal.length && enMarcha && money.movements.length > 0 && !puede('work-orders:refund')) alFinal.push(boton('CANCEL_WITH_MONEY'))
+
+  const porAprobar = pending || draft
+  const listo = estaListo(items)
+  const cobrar = listo ? deDinero('TERMINAL', 'COLLECT') : deDinero('COLLECT', 'TERMINAL')
+  const [antes, despues] = porAprobar ? [[], [...cobrar, ...entregar]] : listo ? [[...cobrar, ...entregar], []] : [cobrar, entregar]
+  return [
+    ...antes,
+    ...cotizacion.slice(0, 2),
+    ...despues,
+    ...cotizacion.slice(2),
+    ...deDinero('UNDO_DELIVERY', 'FORGIVE'),
+    ...explica,
+    // Con algo recibido, se corrige en su renglón de «Dinero».
+    ...(ficha.receivedBefore ? [] : deDinero('RECEIVED_BEFORE')),
+    ...(conFacturaPorFuera(money) ? [{ tipo: 'money', accion: 'INVOICED_OUTSIDE', texto: 'invoicedOutside' } as const] : []),
+    ...alFinal,
+  ]
+}
+
+/** Alguna cuenta se puede marcar como facturada por el contador, o ya lo está. Sin facturación no hay ninguna. */
+export const conFacturaPorFuera = (money: FichaVista['money']) => !!money?.accounts.some(c => c.canMarkInvoiced || c.invoicedOutsideAt)
+
+const estaListo = (items: Pick<FichaVista['items'][number], 'ready'>[]) => items.length > 0 && items.every(p => p.ready)
+
+/** Debe y lo único que falta para entregarlo así o perdonarlo es el permiso: no espera en la terminal ni tiene un cambio por aprobar. */
+export const faltaPermisoDeFiar = ({ money, pending, draft }: FichaVista, puede: (permiso: string) => boolean) =>
+  !!money && money.remaining > 0 && !money.atTerminal && !pending && !draft && !puede('work-orders:credit')
+
+/**
+ * Perdonar o cancelar cierra la cuenta que sigue abierta: ¿lo que tenía recibido cuenta como venta de hoy? `rest`: sólo eso, porque la otra ya se pagó.
+ * `already`: ya se había contado, el día que se pagó. Es su llave en `detail.money.sale`.
+ */
+export function ventaAlCerrar({ accounts }: Pick<DineroVista, 'accounts'>) {
+  const antes = accounts.some(a => a.state === 'PAID')
+  if (accounts.some(a => a.state === 'OPEN' && a.total > a.remaining)) return antes ? 'rest' : 'today'
+  return antes ? 'already' : undefined
+}
+
+/** Mandar, aprobar, editar y lo que toca a sus versiones. */
+function deLaCotizacion(ficha: FichaVista): Accion[] {
   const { agreed, pending, draft } = ficha
   const porAprobar = draft ?? pending
   const acciones: Accion[] = []
@@ -36,7 +109,7 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
     acciones.push({ tipo: 'send', texto: pending ? 'sendNew' : agreed ? 'sendChange' : 'sendQuote', version: draft.number })
   else if (!draft && pending && !pending.expired) acciones.push({ tipo: 'share', texto: 'sendAgain', mensaje: mensajeDe(ficha) })
   else if (!porAprobar) {
-    const listo = ficha.items.length > 0 && ficha.items.every(p => p.ready)
+    const listo = estaListo(ficha.items)
     acciones.push({ tipo: 'share', ...(listo ? { texto: 'notifyReady', mensaje: 'ready' } : { texto: 'sendLink', mensaje: 'order' }) })
   }
 
@@ -54,8 +127,22 @@ export function accionesDe(ficha: FichaVista, puede: (permiso: string) => boolea
       quita: quita.flatMap(v => (v ? [v.number] : [])),
       queda: queda.number,
     })
-  acciones.push({ tipo: 'cancel', texto: 'cancel' })
   return acciones
+}
+
+/**
+ * Se perdió la respuesta de una acción y se volvió a leer la ficha: ¿lo que se ve fue lo nuestro? Que se vea hecha (`quedo`) no basta: pudo hacerla otra
+ * persona, y con otro importe. Sólo fue la nuestra si la versión que se mandó, `desde`, subió una vez y nada más. `null`: mover una pieza no la sube.
+ * Abonar, regresar y corregir tampoco: `quedo` mira lo que se pidió (cuánto se perdonó), no algo a lo que también lleva un abono (que falte $0).
+ * `cancela`: lo que se pidió fue cancelarlo; en lo demás, un cancelado es que alguien lo canceló.
+ */
+export const fueLaNuestra = (f: FichaVista, { desde, quedo, cancela }: Pedido) =>
+  quedo(f) && (desde === null || (f.version === desde + 1 && (cancela || f.status !== 'CANCELLED')))
+interface Pedido {
+  desde: number | null
+  /** Cómo se ve la ficha si sí entró. */
+  quedo: (f: FichaVista) => boolean
+  cancela?: boolean
 }
 
 /** Lo que hace falta para saber en qué va: la lista lo arma con su renglón, sin tener la ficha. */
@@ -72,7 +159,7 @@ export function estadoDe({ status, agreed, pending, draft, items }: ParaSuEstado
   if (status === 'DELIVERED') return 'delivered'
   if (agreed) {
     if (pending || draft) return 'changePending'
-    return items.length > 0 && items.every(p => p.ready) ? 'ready' : 'approved'
+    return estaListo(items) ? 'ready' : 'approved'
   }
   if (!pending) return 'draft'
   return pending.expired ? 'expired' : 'sent'

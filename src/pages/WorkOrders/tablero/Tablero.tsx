@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigationType } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { Actualizando, AvisoDeCarga, BotonReintentar } from '@/components/AvisoDeCarga'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -60,7 +60,8 @@ export function Tablero({ venueId, ajustes, onCrear }: { venueId: string; ajuste
   const query = useWorkOrderBoard(venueId)
   const paginas = useLecturasViejas([...workOrderKeys.all(venueId), 'column'])
   // El tablero y lo de «Cargar más» llegan por separado: a medio releer, una tarjeta saldría dos veces o ninguna. Se cambia todo junto, al final.
-  const releyendo = query.vieja || !!paginas.vieja
+  const otraPagina = useIsFetching({ queryKey: [...workOrderKeys.all(venueId), 'column'] }) > 0
+  const releyendo = query.vieja || query.isRefetching || !!paginas.vieja || otraPagina
   const datos = useQuieto(query.data, releyendo)
   const accion = useWorkOrderAction(venueId)
   const [movidas, setMovidas] = useState<Record<string, Movida>>({})
@@ -376,6 +377,7 @@ function Tarjeta({
       )}
       {!cotizada && varias && <p className="text-muted-foreground">{t('list.board.rest', { n: c.pieces - 1 })}</p>}
       {c.changePending && <p className="text-muted-foreground">{t('list.changePending')}</p>}
+      {c.depositMissing && <p className="text-muted-foreground">{t('list.depositMissing')}</p>}
       <EntregaDelEncargo de={c} />
       {onMover && c.itemId && (
         <div className="relative z-10 mt-1 w-fit">

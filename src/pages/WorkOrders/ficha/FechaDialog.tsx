@@ -6,6 +6,8 @@ import { Label } from '@/components/ui/label'
 import { Ventana } from '@/pages/Reservations/components/Ventana'
 import type { FichaVista } from '@/types/workOrder'
 import { useDias } from '../useDias'
+import { aMedias } from './dinero/campos'
+import { CampoDeDia } from './dinero/DiaDePago'
 
 interface Props {
   ficha: FichaVista
@@ -18,9 +20,6 @@ interface Props {
   aviso: ReactNode
   onAceptar: (promisedOn: string | null, promisedTime: string | null) => void
 }
-
-/** A medias o que no existe (31/02), el campo vale '' como si estuviera vacío; con el año a medias (0202) vale un día de hace siglos. */
-const aMedias = (campo: HTMLInputElement | null) => !!campo && (campo.validity.badInput || campo.validity.rangeUnderflow)
 
 /**
  * Mover la entrega de un encargo aprobado, o dejarlo sin fecha: eso sólo con su botón, nunca por un campo vacío. Si no se pudo guardar, lo escrito sigue
@@ -55,25 +54,19 @@ export function FechaDialog({ ficha, apagada, aviso, onAceptar, ...ventana }: Pr
     >
       {aviso}
       <div className="grid gap-4 sm:grid-cols-2" onKeyUp={revisar} onBlur={revisar}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="work-order-day">{t('detail.date.day')}</Label>
-          <Input
-            id="work-order-day"
-            ref={campoDia}
-            type="date"
-            min="2000-01-01"
-            max="9999-12-31"
-            value={dia}
-            onChange={e => {
-              setDia(e.target.value)
-              revisar()
-            }}
-            disabled={ocupado}
-            aria-invalid={faltaElDia || incompleto.dia}
-            aria-describedby="work-order-day-note"
-            data-tour="work-order-day"
-          />
-        </div>
+        <CampoDeDia
+          id="work-order-day"
+          etiqueta={t('detail.date.day')}
+          ref={campoDia}
+          value={dia}
+          onChange={e => {
+            setDia(e.target.value)
+            revisar()
+          }}
+          disabled={ocupado}
+          aria-invalid={faltaElDia || incompleto.dia}
+          aria-describedby="work-order-day-note"
+        />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="work-order-time">{t('detail.date.time')}</Label>
           <Input

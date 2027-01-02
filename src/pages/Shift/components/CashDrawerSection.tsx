@@ -18,6 +18,7 @@ import { CajonSinVenta } from './CajonSinVenta'
 import { EfectivoSinCorte } from './EfectivoSinCorte'
 import { LlegoDespues, type LoQueLlegoDespues } from './LlegoDespues'
 import { sesionDeLaUrl } from './cajaDespuesDelCorte'
+import { useCorteDeCaja } from './useCorteDeCaja'
 
 /**
  * LA CAJA FÍSICA — fase 1 de la unificación de caja (auditoría 27-ago).
@@ -103,21 +104,8 @@ export function CashDrawerSection() {
     enabled: !!venueId,
   })
 
-  // Si el id no existe o es de otra sucursal, el servidor contesta vacío y no se pinta nada (la pantalla carga normal). Un servidor
-  // anterior ignora `sesionId` y devuelve la más reciente: sólo vale si el id coincide, para no rotular otro corte.
-  const delAviso = useQuery({
-    queryKey: ['cash-drawer', 'sesion-del-aviso', venueId, sesionPedida],
-    queryFn: async () => {
-      const r = await api.get<DrawerSessions>(`/api/v1/dashboard/venues/${venueId}/cash-drawer/sessions`, {
-        params: { page: 1, pageSize: 1, sesionId: sesionPedida },
-      })
-      const s = r.data.sessions[0]
-      return s?.id === sesionPedida ? s : null
-    },
-    enabled: !!venueId && !!sesionPedida,
-    retry: 1,
-    refetchOnWindowFocus: false,
-  })
+  // Si no hay ese corte no se pinta nada: la pantalla carga normal.
+  const delAviso = useCorteDeCaja<DrawerSession>(sesionPedida)
   const open = status.data?.open ?? null
   const anomalies = status.data?.anomalies ?? []
   // El recuadro sale arriba con los datos de SU consulta en cuanto contesta (sin esperar al historial), y mientras se ve, el

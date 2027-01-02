@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import {
@@ -11,11 +11,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import type { FichaVista } from '@/types/workOrder'
-
-const MAX = 500
+import { Currency } from '@/utils/currency'
+import { CampoDeMotivo, ID_DEL_MOTIVO } from './CampoDeMotivo'
+import { useMotivo } from './useMotivo'
+import { enfocar } from './dinero/campos'
 
 interface Props {
   ficha: FichaVista
@@ -31,25 +31,17 @@ interface Props {
   onAceptar: (motivo: string) => void
 }
 
-/** Cancelar, con su motivo. Si no se pudo, lo escrito sigue aquí. No usa `Ventana`: junto a «Cancelar encargo», la salida no puede decir «Cancelar». */
+/** Cancelar uno sin dinero, con su motivo. Si no se pudo, lo escrito sigue aquí. No usa `Ventana`: junto a «Cancelar encargo», la salida no puede decir «Cancelar». */
 export function CancelarDialog(props: Props) {
   const { ficha, motivo, onMotivo, abierta, onCerrar, ocupado, esperando, apagada, aviso, onAceptar } = props
   const { t } = useTranslation('workOrders')
-  const [revisado, setRevisado] = useState(false)
-  const campo = useRef<HTMLTextAreaElement>(null)
-  const limpio = motivo.trim()
-  const error = !limpio
-    ? t('detail.cancel.required')
-    : limpio.length > MAX
-      ? t('detail.cancel.tooLong', { max: MAX, n: limpio.length })
-      : null
-  const visible = revisado && error
+  const { motivo: limpio, error, vale } = useMotivo(motivo, t('detail.cancel.required'))
   return (
     <AlertDialog open={abierta} onOpenChange={abrir => !abrir && !ocupado && onCerrar()}>
       <AlertDialogContent
         onOpenAutoFocus={e => {
           e.preventDefault()
-          campo.current?.focus()
+          enfocar(ID_DEL_MOTIVO)
         }}
       >
         <AlertDialogHeader>
@@ -60,25 +52,16 @@ export function CancelarDialog(props: Props) {
           </AlertDialogDescription>
         </AlertDialogHeader>
         {aviso}
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="work-order-reason">{t('detail.cancel.reason')}</Label>
-          <Textarea
-            id="work-order-reason"
-            ref={campo}
-            rows={3}
-            value={motivo}
-            onChange={e => onMotivo(e.target.value)}
-            disabled={ocupado}
-            aria-invalid={!!visible}
-            aria-describedby={visible ? 'work-order-reason-error' : undefined}
-            data-tour="work-order-reason"
-          />
-          {visible && (
-            <p id="work-order-reason-error" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </div>
+        {!!ficha.receivedBefore && (
+          <p className="text-sm text-muted-foreground">{t('detail.money.cancel.before', { amount: Currency(ficha.receivedBefore) })}</p>
+        )}
+        <CampoDeMotivo
+          etiqueta={t('detail.cancel.reason')}
+          value={motivo}
+          onChange={e => onMotivo(e.target.value)}
+          disabled={ocupado}
+          error={error}
+        />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={ocupado}>{t('detail.cancel.back')}</AlertDialogCancel>
           <AlertDialogAction
@@ -86,9 +69,7 @@ export function CancelarDialog(props: Props) {
             disabled={ocupado || apagada}
             onClick={e => {
               e.preventDefault()
-              if (!error) return onAceptar(limpio)
-              setRevisado(true)
-              campo.current?.focus()
+              if (vale()) onAceptar(limpio)
             }}
             data-tour="work-order-cancel-confirm"
           >

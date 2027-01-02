@@ -94,7 +94,10 @@ function Encargos({ venueId, ajustes }: { venueId: string; ajustes: AjustesVista
         onClose={() => setCreando(false)}
         onGuardada={({ id }, siguiente) => {
           setCreando(false)
-          navigate(`${fullBasePath}/work-orders/${id}`, siguiente === 'mandar' ? { state: { mandar: true } } : undefined)
+          navigate(
+            `${fullBasePath}/work-orders/${id}`,
+            siguiente && { state: siguiente === 'mandar' ? { mandar: true } : { fallo: siguiente } },
+          )
         }}
       />
     </div>

@@ -34,9 +34,11 @@ import { StatusPulse } from '@/components/ui/status-pulse'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useTerminology } from '@/hooks/use-terminology'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { describeOrderMutationError } from '@/pages/Order/orderMutationError'
+import { LoQueDebe } from '@/pages/WorkOrders/components/LoQueDebe'
 import api from '@/api'
 import customerService from '@/services/customer.service'
 import { Currency } from '@/utils/currency'
@@ -55,7 +57,7 @@ import {
 import DataTable from '@/components/data-table'
 import { type ColumnDef } from '@tanstack/react-table'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 interface AgingOrder {
@@ -72,6 +74,10 @@ interface AgingOrder {
     name: string
     phone: string | null
   }) | null
+  /** Es la cuenta de un encargo: se cobra en su ficha, no aquí. El SERVIDOR sólo lo manda en ésas. */
+  workOrderId?: string
+  /** El día en que quedó de pagar el encargo. */
+  dueOn?: string | null
 }
 
 interface AgingSummary {
@@ -157,7 +163,8 @@ const buscarCuentas = (texto: string, cuentas: AgingOrder[], hallados?: Set<stri
 
 export default function PayLaterAging() {
   const { t } = useTranslation('reports')
-  const { venueId } = useCurrentVenue()
+  const { term } = useTerminology()
+  const { venueId, fullBasePath } = useCurrentVenue()
   const { formatDate } = useVenueDateTime()
   const { toast } = useToast()
   const navigate = useNavigate()
@@ -288,6 +295,9 @@ export default function PayLaterAging() {
     ].sort((a, b) => b.daysOld - a.daysOld)
   }, [data])
 
+  // Un negocio sin mesas no ve esa columna: su palabra («Caja» en una tienda) junto al dinero se leía como la caja de efectivo.
+  const hayMesas = allOrders.some(o => o.tableName)
+
   // Apply the active bucket filter (driven by clicking a summary tile)
   const visibleOrders = useMemo(() => {
     if (!selectedBucket) return allOrders
@@ -366,7 +376,21 @@ export default function PayLaterAging() {
       {
         accessorKey: 'orderNumber',
         header: t('payLaterAging.columns.order'),
-        cell: ({ row }) => <span className="font-mono text-sm">{row.original.orderNumber}</span>,
+        cell: ({ row: { original: o } }) =>
+          o.workOrderId ? (
+            <div className="text-sm">
+              {can('work-orders:read') ? (
+                <Link to={`${fullBasePath}/work-orders/${o.workOrderId}`} className="whitespace-nowrap font-mono underline underline-offset-4 hover:no-underline">
+                  {o.orderNumber}
+                </Link>
+              ) : (
+                <span className="whitespace-nowrap font-mono">{o.orderNumber}</span>
+              )}
+              {o.dueOn && <LoQueDebe dueOn={o.dueOn} className="text-xs" />}
+            </div>
+          ) : (
+            <span className="font-mono text-sm">{o.orderNumber}</span>
+          ),
       },
       {
         accessorKey: 'customer',
@@ -382,11 +406,15 @@ export default function PayLaterAging() {
           </div>
         ),
       },
-      {
-        accessorKey: 'tableName',
-        header: t('payLaterAging.columns.table'),
-        cell: ({ row }) => <span className="text-muted-foreground">{row.original.tableName || '—'}</span>,
-      },
+      ...(hayMesas
+        ? [
+            {
+              accessorKey: 'tableName',
+              header: term('table'),
+              cell: ({ row }) => <span className="text-muted-foreground">{row.original.tableName || '—'}</span>,
+            } satisfies ColumnDef<AgingOrder>,
+          ]
+        : []),
       {
         accessorKey: 'daysOld',
         header: t('payLaterAging.columns.aging'),
@@ -450,21 +478,30 @@ export default function PayLaterAging() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => navigate(`../orders/${row.original.id}`)}>
-                <Eye className="mr-2 h-4 w-4" />
-                {t('payLaterAging.rowActions.viewOrder')}
-              </DropdownMenuItem>
+              {row.original.workOrderId && can('work-orders:read') ? (
+                <DropdownMenuItem onClick={() => navigate(`${fullBasePath}/work-orders/${row.original.workOrderId}`)}>
+                  <Eye className="mr-2 h-4 w-4" />
+                  {t('payLaterAging.rowActions.viewWorkOrder')}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={() => navigate(`../orders/${row.original.id}`)}>
+                  <Eye className="mr-2 h-4 w-4" />
+                  {t('payLaterAging.rowActions.viewOrder')}
+                </DropdownMenuItem>
+              )}
               {row.original.customerId && (
                 <DropdownMenuItem onClick={() => navigate(`../customers/${row.original.customerId}`)}>
                   <User className="mr-2 h-4 w-4" />
                   {t('payLaterAging.rowActions.viewCustomer')}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => handleSettleClick(row.original)}>
-                <CheckCircle className="mr-2 h-4 w-4" />
-                {t('payLaterAging.rowActions.settle')}
-              </DropdownMenuItem>
-              {can('orders:cancel-unpaid') && row.original.paidAmount === 0 && !row.original.tableName && (
+              {!row.original.workOrderId && (
+                <DropdownMenuItem onClick={() => handleSettleClick(row.original)}>
+                  <CheckCircle className="mr-2 h-4 w-4" />
+                  {t('payLaterAging.rowActions.settle')}
+                </DropdownMenuItem>
+              )}
+              {!row.original.workOrderId && can('orders:cancel-unpaid') && row.original.paidAmount === 0 && !row.original.tableName && (
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive"
                   onClick={() => {
@@ -481,7 +518,7 @@ export default function PayLaterAging() {
         ),
       },
     ],
-    [formatDate, navigate, t, daysLabel, can]
+    [formatDate, navigate, t, term, hayMesas, daysLabel, can, fullBasePath]
   )
 
   const sinDatos = data === undefined
@@ -648,7 +685,7 @@ export default function PayLaterAging() {
               enableSearch={true}
               searchValue={texto}
               onSearchChange={setTexto}
-              searchPlaceholder={t('payLaterAging.searchPlaceholder')}
+              searchPlaceholder={t(`payLaterAging.searchPlaceholder${hayMesas ? '' : 'NoTable'}`, { table: term('table').toLowerCase() })}
               tableId="pay-later-aging:main"
               stickyFirstColumn={true}
             />

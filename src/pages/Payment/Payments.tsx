@@ -64,12 +64,14 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
+import { EncargoDelCobro } from './components/EncargoDelCobro'
 import { PaymentDrawerContent } from './PaymentDrawerContent'
 import { aBancos } from './aBancos'
 import { ManualPaymentDialog } from '@/components/ManualPaymentDialog/ManualPaymentDialog'
 import { PaymentSourceBadge } from '@/components/PaymentSourceBadge'
 import { ChannelBadge } from '@/components/delivery/ChannelBadge'
 import { useAccess } from '@/hooks/use-access'
+import { useEncargosEnElMenu } from '@/hooks/use-work-orders'
 import { useTerminology } from '@/hooks/use-terminology'
 import {
   clientFilterParams,
@@ -131,6 +133,7 @@ export default function Payments() {
   const { term } = useTerminology() // «Mesero» en un restaurante, «Vendedor» en una tienda, «Especialista» en un salón
   const { toast } = useToast()
   const { venueId } = useCurrentVenue()
+  const { enElMenu } = useEncargosEnElMenu(venueId, { refetchOnMount: false, retryOnMount: false }) // el menú ya los leyó
   const { can } = useAccess()
   const canCreateManualPayment = can('payment:create-manual')
   // Single-step: button opens the full ManualPaymentDialog which includes an
@@ -993,6 +996,7 @@ export default function Payments() {
               <div className="flex flex-col text-muted-foreground">
                 <span className="text-sm font-medium line-through">{Currency(Math.abs(Number(value) || 0))}</span>
                 <span className="text-xs">{t(isRefund ? 'types.refundFailed' : 'statuses.failed')}</span>
+                <EncargoDelCobro de={row.original} className="text-xs" />
               </div>
             )
           return (
@@ -1007,6 +1011,7 @@ export default function Payments() {
                   {t('types.refund')}
                 </span>
               )}
+              <EncargoDelCobro de={row.original} className="text-xs" />
             </div>
           )
         },
@@ -1080,9 +1085,10 @@ export default function Payments() {
       { id: 'totalAmount', label: t('columns.total'), defaultSelected: true },
       // De fábrica: sin él, un cobro que falló se lee como bueno (hz:2949dded:D4).
       { id: 'status', label: t('columns.status', { defaultValue: 'Estatus' }), defaultSelected: true },
+      ...(enElMenu ? [{ id: 'workOrder', label: t('columns.workOrder'), defaultSelected: false }] : []),
       { id: 'paymentId', label: 'ID', defaultSelected: false },
     ],
-    [t, term],
+    [t, term, enElMenu],
   )
 
   // Filters to forward to the export endpoint — mirrors the listing query params.
