@@ -480,7 +480,7 @@
     },
     "cancelOrder": {
       "dialogTitle": "Cancel bill {{order}}?",
-      "dialogDesc": "Use it for an account that will never be paid, for example one opened by mistake. It leaves Accounts Receivable and can't be undone.",
+      "dialogDesc": "Use it for a bill that will never be paid, for example one opened by mistake. It leaves Accounts Receivable and can't be undone.",
       "reasonLabel": "Reason",
       "reasonPlaceholder": "E.g. opened by mistake, the customer never came...",
       "reasonHelp": "It is saved in the activity log with your name.",
