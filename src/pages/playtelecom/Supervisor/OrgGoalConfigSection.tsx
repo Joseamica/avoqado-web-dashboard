@@ -57,7 +57,7 @@ export default function OrgGoalConfigSection() {
   // OWNER is already verified by OwnerProtectedRoute, so we allow if isOwner.
   const hasPermission = can('goals:org-manage') || isOwner
   // Las metas de la org valen para TODAS las tiendas: el servidor sólo deja cambiarlas al dueño de la ORGANIZACIÓN
-  // (hz:f65dda20:D1). La dueña de una sola tienda también entra aquí, así que se pregunta lo mismo que el servidor.
+  // (hz:f65dda20:D1), así que aquí se pregunta lo mismo que el servidor.
   const soloLectura = !isOrganizationOwner(user, orgId)
 
   const [dialogOpen, setDialogOpen] = useState(false)

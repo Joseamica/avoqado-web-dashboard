@@ -248,7 +248,14 @@ describe('OrgSidebar', () => {
   const duena = (businessPanel?: object, primera: object = {}) =>
     mockedUseAuth.mockReturnValue({
       ...rutasDeSucursal,
-      user: { role: 'OWNER', firstName: 'Test', lastName: 'User', email: 'test@test.com', businessPanel },
+      user: {
+        role: 'OWNER',
+        firstName: 'Test',
+        lastName: 'User',
+        email: 'test@test.com',
+        organizationMemberships: [ORG_ID, 'org-otro'].map(organizationId => ({ organizationId, role: 'OWNER' })),
+        businessPanel,
+      },
       allVenues: [
         { ...makeNonWLVenue(ORG_ID), ...primera },
         { ...makeNonWLVenue('org-otro'), id: 'venue-beta', name: 'Tienda Beta', slug: 'venue-beta', organization: { id: 'org-otro', name: 'Otro Negocio' } },

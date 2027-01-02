@@ -60,7 +60,7 @@ async function setupOwnerWithInventory(page: Page) {
 /** Dueña de UNA tienda, sin ser dueña de la organización: ve las categorías, no las cambia. */
 async function setupStoreOwnerOnly(page: Page) {
   const venues = [PLAYTELECOM_VENUE_ALPHA, PLAYTELECOM_VENUE_BETA]
-  await setupApiMocks(page, { userRole: StaffRole.OWNER, venues })
+  await setupApiMocks(page, { userRole: StaffRole.OWNER, venues, userOverrides: { organizationMemberships: [] } })
   await setupInventoryMocks(page)
 }
 
@@ -223,13 +223,12 @@ test.describe('Org-Level Categories', () => {
     await expect(page.getByText(/No hay categorías a nivel organización/i)).toBeVisible({ timeout: 10_000 })
   })
 
-  test('7 — Dueña de una tienda (no de la organización) ve las categorías en sólo lectura, con el aviso', async ({ page }) => {
+  test('7 — A la dueña de una tienda (no de la organización) no le sale la pestaña, tampoco por la liga', async ({ page }) => {
     await setupStoreOwnerOnly(page)
-    await navigateToOrganizacionalTab(page)
+    await page.goto(`/venues/${PLAYTELECOM_VENUE_ALPHA.slug}/playtelecom/tpv-config#organizacional`)
 
-    await expect(page.getByText('SIM Prepago').first()).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByText(/Sólo el dueño de la organización puede cambiar estas categorías|Only the organization owner can change these categories/i)).toBeVisible()
-    await expect(page.getByRole('button', { name: /Nueva Categoría/i })).toBeDisabled()
-    await expect(page.locator('[data-testid="delete-org-category"]').first()).toBeDisabled()
+    await expect(page.getByRole('tab', { name: 'General' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('tab', { name: 'Organizacional' })).toHaveCount(0)
+    await expect(page.getByRole('tabpanel')).toBeVisible() // cae en una pestaña, no en blanco
   })
 })

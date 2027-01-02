@@ -1053,7 +1053,8 @@ describe('la dirección guarda lo que el dueño estaba viendo', () => {
   it('antes de la primera respuesta, el día sale de la zona de sus sucursales, aunque ahí sus fichas sean de ADMIN', async () => {
     vi.setSystemTime(new Date('2027-01-16T09:30:00Z')) // 4:30 a. m. en Cancún; en Ciudad de México todavía es viernes 15
     m.sesion = DE_LA_SESION.map(v => ({ ...v, role: 'ADMIN', timezone: 'America/Cancun' }))
-    m.user = { role: 'OWNER', businessPanel: { entry: null, organizations: panel().organizations } }
+    const organizationMemberships = panel().organizations.map(o => ({ organizationId: o.id, role: 'OWNER' }))
+    m.user = { role: 'OWNER', organizationMemberships, businessPanel: { entry: null, organizations: panel().organizations } }
     enCamino()
     montar()
     expect(screen.getByRole('button', { name: /^Fecha/ })).toHaveTextContent('16 ene')
@@ -1350,6 +1351,19 @@ describe('quien ve sucursales que no son suyas', () => {
     expect(tabla().getByRole('link', { name: 'Centro' })).toHaveAttribute('href', '/venues/centro/home')
     // Todas son de gerente: no hay de cuáles distinguirlas.
     expect(tabla().queryByText(/Tu puesto/)).not.toBeInTheDocument()
+  })
+
+  it('dueña de dos sucursales de un negocio ajeno: igual, ya se ven', async () => {
+    entra([ficha(CENTRO, { role: 'OWNER' }), ficha(JARDIN, { role: 'OWNER' })], {
+      role: 'OWNER',
+      zonePanel: undefined,
+      businessPanel: { entry: { kind: 'ALL' }, organizations: SOLO_NORTE.organizations },
+    })
+    await abrir({ ...SOLO_NORTE, managed: undefined })
+    expect(screen.getByRole('heading', { level: 1, name: 'Todas mis sucursales' })).toBeInTheDocument()
+    expect(tabla().getByRole('heading', { name: 'Tus sucursales' })).toBeInTheDocument()
+    expect(tabla().queryByRole('tab')).not.toBeInTheDocument()
+    expect(tabla().getByRole('link', { name: 'Centro' })).toBeInTheDocument()
   })
 
   it('de dos negocios: se agrupan, pero no dice que son suyos', async () => {

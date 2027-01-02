@@ -54,9 +54,11 @@ const MARCA_BLANCA = {
 }
 const CENTRO = sucursal('centro', 'OWNER')
 const LAGO = sucursal('lago', 'OWNER')
+/** Su registro de dueña del negocio: la ficha OWNER de una sucursal sola no lo es (hz:0817eb11:D2). */
+const duenaDe = (...ids: string[]) => ({ organizationMemberships: ids.map(organizationId => ({ organizationId, role: 'OWNER' })) })
 const panel = (entry: object | null) => ({ businessPanel: { entry, organizations: [] } })
 const TODOS = panel({ kind: 'ALL' })
-const UNO = panel({ kind: 'ORGANIZATION', organizationId: 'a' })
+const UNO = { ...panel({ kind: 'ORGANIZATION', organizationId: 'a' }), ...duenaDe('a') }
 
 const sesion = (user: object, allVenues: object[] = []) => ({
   authenticated: true,
@@ -145,6 +147,8 @@ describe('A dónde llega al entrar', () => {
   it.each<[string, object, string, string?]>([
     ['dueño con varios negocios', sesion(TODOS), '/my-businesses'],
     ['dueño con varias sucursales de un solo negocio', sesion(UNO), '/organizations/a'],
+    ['dueña de varias sucursales de un negocio ajeno', sesion(TODOS), '/my-businesses'],
+    ['…con el SERVIDOR anterior, que la manda al negocio', sesion({ ...UNO, ...duenaDe() }), '/venues/lago/home'],
     ['dueño con una sola que ya vende, abriendo otra', sesion({ ...panel(null), venues: [CENTRO, ALTA] }), '/venues/centro/home'],
     ['dueño de una sola sucursal', sesion({ venues: [CENTRO] }), '/venues/centro/home'],
     ['gerente en una, cajera en otra', sesion({ role: 'MANAGER', venues: PUESTOS }), '/venues/gerencia/home'],
@@ -221,7 +225,7 @@ describe('A dónde llega al entrar', () => {
       { id: 'a', name: 'Negocio Norte' },
       { id: 'b', name: 'Negocio Sur' },
     ]
-    const suya = sesion({ venues, businessPanel: { ...UNO.businessPanel, organizations } })
+    const suya = sesion({ venues, ...duenaDe('a', 'b'), businessPanel: { ...UNO.businessPanel, organizations } })
     await llegaA(await conContrasena(suya), '/organizations/a')
     for (const ruta of ['/', '/organizations/a', '/organizations/b']) {
       document.body.innerHTML = ''
@@ -232,9 +236,11 @@ describe('A dónde llega al entrar', () => {
     await llegaA(pintar('/organizations/c'), '/organizations/b')
   })
 
-  it('un negocio que ya no es suyo no la deja dando vueltas: cae en el suyo', async () => {
-    h.getAuthStatus.mockResolvedValue(sesion(panel({ kind: 'ORGANIZATION', organizationId: 'ajeno' })))
-    await llegaA(pintar('/'), '/organizations/a')
+  it('un negocio que ya no es suyo no la deja dando vueltas: cae en su sucursal, y por la liga, en el suyo', async () => {
+    h.getAuthStatus.mockResolvedValue(sesion({ ...panel({ kind: 'ORGANIZATION', organizationId: 'ajeno' }), ...duenaDe('a') }))
+    await llegaA(pintar('/'), '/venues/lago/home')
+    document.body.innerHTML = ''
+    await llegaA(pintar('/organizations/ajeno'), '/organizations/a')
   })
 })
 

@@ -76,12 +76,18 @@ function IrASuSucursal() {
 function Panel({ scope, onOpenVenue }: Props) {
   const { t, i18n } = useTranslation('businesses')
   const { user, allVenues } = useAuth()
-  // Donde es dueño, según la sesión; el SUPERADMIN, en todas, y quien ve juntas otras que no son suyas, también donde ve los reportes.
-  const propios = negociosPropios(user, allVenues)
+  // Las suyas, según la sesión; el SUPERADMIN, todas, y quien ve juntas otras que no son suyas, también donde ve los reportes.
+  const propios = negociosPropios(user)
   const conReportes =
     user?.zonePanel === undefined ? [] : user.venues.filter(v => concede(v.permissions ?? [], 'reports:read')).map(v => v.id)
   const enSesion = allVenues
-    .filter(v => user?.role === StaffRole.SUPERADMIN || propios.has(v.organizationId) || conReportes.includes(v.id))
+    .filter(
+      v =>
+        user?.role === StaffRole.SUPERADMIN ||
+        v.role === StaffRole.OWNER ||
+        propios.has(v.organizationId) ||
+        conReportes.includes(v.id),
+    )
     .filter(v => scope.kind === 'ALL' || v.organizationId === scope.organizationId)
   const [vista, escribirVista] = useVistaDelPanel(enSesion.map(v => v.timezone))
   // Lo que pide «Ver cuáles»: las del aviso, arriba y con su hora. Dura hasta que se cambia el orden o la fecha.
@@ -201,8 +207,8 @@ function Panel({ scope, onOpenVenue }: Props) {
               <Cuerpo
                 panel={panel}
                 deOtroDia={deOtroDia}
-                // Quien lleva varias de un solo negocio las ve de entrada, no detrás de un renglón cerrado.
-                porNegocio={scope.kind === 'ALL' && !(panel.managed && deUnSoloNegocio(panel))}
+                // Si todas son de un solo negocio se ven de entrada, no detrás de un renglón cerrado.
+                porNegocio={scope.kind === 'ALL' && !deUnSoloNegocio(panel)}
                 vista={vista}
                 onVista={cambiarVista}
                 avisadasArriba={avisadasArriba}
