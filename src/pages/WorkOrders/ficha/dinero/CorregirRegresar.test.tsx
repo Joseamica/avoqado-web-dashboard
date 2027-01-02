@@ -274,6 +274,11 @@ const EFECTIVO_300 = /Efectivo, \$300\.00/
 const DUDA = 'No sabemos si se anotó. Intenta otra vez: no se anota dos veces.'
 const YA_NO = 'Este encargo cambió y esto ya no se puede hacer. Cierra y revisa cómo quedó.'
 const CAMBIÓ = 'Este encargo cambió mientras lo tenías abierto.'
+/** Regresa a la pestaña que ya estaba abierta: la ficha se lee otra vez, sola. */
+async function volver() {
+  act(() => void window.dispatchEvent(new Event('visibilitychange')))
+  await pasan(50)
+}
 
 /** Un solo abono en efectivo, sin pagarse completo. */
 const conUno = (amount: number, mas: Partial<FichaVista> = {}): FichaVista => {
@@ -1508,6 +1513,35 @@ describe.each<[Que, FichaVista, RegExp, () => void]>([
     await mandar()
     expect(arriba()).toEqual([expect.stringMatching(/^Este encargo cambió mientras lo tenías abierto\./)])
     expect(confirmar()).toBeEnabled()
+  })
+})
+
+describe('al volver a la pestaña que ya estaba abierta, con algo escrito', () => {
+  it('🔴 otra persona ya regresó una parte: lo avisa, y no se borra ni se manda nada', async () => {
+    await abrir('Le regreso dinero', listoYDebe, EFECTIVO_300)
+    escribir('100')
+    fireEvent.click(como('Transferencia Bancaria'))
+    regresar('p1', 100) // quizá es la misma devolución: sin el aviso, saldría dos veces
+    await volver()
+    expect(escrituras).toEqual([])
+    expect(importe()).toHaveValue('100')
+    expect(como('Transferencia Bancaria')).toBeChecked()
+    expect(ventana().getByText('De este abono ahora puedes regresar $200.00.')).toBeInTheDocument()
+    await mandar()
+    expect(escrituras.map(e => e.cuerpo)).toEqual([expect.objectContaining({ amount: 100, seenRefundable: 200 })])
+    cerrada()
+  })
+  it('🔴 otra persona ya lo corrigió: lo avisa, y no se borra ni se manda nada', async () => {
+    await abrir('Lo anoté mal', listoYDebe, EFECTIVO_300)
+    escribir('100')
+    corregir('p1', 250)
+    await volver()
+    expect(escrituras).toEqual([])
+    expect(importe()).toHaveValue('100')
+    expect(ventana().getByText('Ahora dice $250.00.')).toBeInTheDocument()
+    await mandar()
+    expect(escrituras.map(e => e.cuerpo)).toEqual([expect.objectContaining({ actualAmount: 100, seenAmount: 250 })])
+    cerrada()
   })
 })
 

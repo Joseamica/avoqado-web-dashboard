@@ -37,7 +37,8 @@ export const workOrderKeys = {
 export const WORK_ORDERS_PAGE_SIZE = 20
 /** Pasos del historial por página. */
 const PASOS = 50
-const LISTAS = { staleTime: 30_000, retry: false, refetchOnWindowFocus: false } as const
+/** Al volver a la pestaña se releen, como la ficha: mientras tanto pudieron pagar en la caja. Aquí, sólo si ya pasaron 30 s. */
+const LISTAS = { staleTime: 30_000, retry: false, refetchOnWindowFocus: true } as const
 
 /** Sin `work-orders:read` no sale ni una petición. Con los permisos en camino la lectura cuenta como cargando: apagada parecería vacía. */
 function useLectura(venueId: string | undefined) {
@@ -166,7 +167,7 @@ export function useWorkOrderDetail(venueId: string | undefined, id: string | und
         ...lectura,
         enabled: enabled && !!id,
         retry: false,
-        refetchOnWindowFocus: false,
+        refetchOnWindowFocus: true,
       }),
     ),
     lectura.queryKey,
@@ -278,7 +279,7 @@ const LLEGO_TARDE = 1_000
  *
  * La ficha que contesta el SERVIDOR queda en `detail`; listas, tablero, historial y ajustes se vuelven a pedir, porque `hasLive` cambia al crear o
  * cancelar. Si falla, también la ficha: pudo hacerse, o alguien más la cambió. Si contestó tarde se vuelve a leer de fondo, porque es de entonces y
- * otra persona pudo cambiarla. No se hace siempre: cada lectura trae otras ligas y las fotos parpadearían. Subir una foto no la contesta: eso lo lleva
+ * otra persona pudo cambiarla. No se hace siempre: la que acaba de contestar ya es la de ahora. Subir una foto no la contesta: eso lo lleva
  * `useGuardado`.
  */
 export function useWorkOrderAction(venueId: string) {

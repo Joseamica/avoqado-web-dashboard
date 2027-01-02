@@ -1918,6 +1918,16 @@ describe('Ficha · las fotos', () => {
     expect(srv.getWorkOrder).toHaveBeenCalledTimes(2)
   })
 
+  it('al volver a la pestaña se relee, y la que ya se ve no cambia de liga: no parpadea', async () => {
+    await abrir(conFotos(foto('f1', 'https://fotos.example.test/f1?v=1')))
+    guardado = conFotos(foto('f1', 'https://fotos.example.test/f1?v=2'), foto('f2', 'https://fotos.example.test/f2?v=2'))
+    const antes = img(1)
+    act(() => void window.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(img(2)).toHaveAttribute('src', 'https://fotos.example.test/f2?v=2'))
+    expect(img(1)).toBe(antes)
+    expect(img(1)).toHaveAttribute('src', 'https://fotos.example.test/f1?v=1')
+  })
+
   it('la que sí abrió y vence más tarde tiene otra oportunidad', async () => {
     await abrir(conFotos(foto('f1', 'https://fotos.example.test/f1?v=1')))
     guardado = conFotos(foto('f1', 'https://fotos.example.test/f1?v=2'))

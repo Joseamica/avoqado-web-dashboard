@@ -14,7 +14,7 @@ import { comoSeEscribe, enfocar } from './campos'
 import { DiaDePago, ID_DEL_DIA } from './DiaDePago'
 import { EnQueQuedo } from './EnQueQuedo'
 import { useDiaDePago } from './useDiaDePago'
-import { useEnvioDeDinero } from './useEnvioDeDinero'
+import { useEnvioDeDinero, useLoMandado } from './useEnvioDeDinero'
 import type { PropsDeMovimiento } from './VentanasDeDinero'
 
 const IMPORTE = 'work-order-correct-amount'
@@ -72,6 +72,7 @@ export function CorregirDialog({
   // Mientras se manda, la ficha ya puede traer lo recién corregido: contra eso no se queja.
   const alDia = !vieja && !enviando
   const yaNo = alDia && !movimiento.correctable
+  const vista = useLoMandado(dice, envio)
   const diferencia = cuanto === null ? 0 : cuanto - dice
   const tope = aCentavos(dice + money.remaining)
   const pideDia = diferencia < 0 && ficha.status === 'DELIVERED'
@@ -134,7 +135,8 @@ export function CorregirDialog({
           lectura={lectura}
           enSuCampo={tipo === 'importe' || (tipo === 'fecha' && (pideDia || !esElMandado))}
           yaNo={yaNo}
-          ahora={t('detail.money.before.now', { amount: Currency(dice) })}
+          cifra={vista}
+          ahora={t('detail.money.before.now', { amount: Currency(vista) })}
           terminal={{ espera: !!money.atTerminal, onQuitar: onQuitarDeLaTerminal }}
           recuerdo={
             enDuda && (

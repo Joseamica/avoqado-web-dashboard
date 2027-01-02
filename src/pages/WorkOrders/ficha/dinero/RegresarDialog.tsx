@@ -20,7 +20,7 @@ import { EnQueQuedo } from './EnQueQuedo'
 import { Opcion } from './Opcion'
 import { ID_DE_LA_CAJA, SelectorDeCaja, type Caja } from './SelectorDeCaja'
 import { useDiaDePago } from './useDiaDePago'
-import { useEnvioDeDinero } from './useEnvioDeDinero'
+import { useEnvioDeDinero, useLoMandado } from './useEnvioDeDinero'
 import type { PropsDeMovimiento } from './VentanasDeDinero'
 
 const IMPORTE = 'work-order-refund-amount'
@@ -107,6 +107,7 @@ export function RegresarDialog({
   // Mientras se manda, la ficha ya puede traer lo recién regresado: contra eso no se queja.
   const alDia = !vieja && !enviando
   const yaNo = alDia && refundWays.length === 0
+  const vista = useLoMandado(refundable, envio)
   // Primero sale la venta, pero la terminal pudo repartir en proporción lo que ya regresó: se quita la propina que de verdad queda.
   // Sólo se adelanta: lo que vale lo contesta el SERVIDOR.
   const quedaDeVenta = aCentavos(refundable - (tip - devoluciones.reduce((suma, m) => suma + m.tip, 0)))
@@ -216,7 +217,8 @@ export function RegresarDialog({
             (tipo === 'fecha' && pideDia)
           }
           yaNo={yaNo}
-          ahora={t('detail.money.refund.nowLeft', { amount: Currency(refundable) })}
+          cifra={vista}
+          ahora={t('detail.money.refund.nowLeft', { amount: Currency(vista) })}
           terminal={{ espera: !!money.atTerminal, onQuitar: onQuitarDeLaTerminal }}
           recuerdo={
             enDuda && (

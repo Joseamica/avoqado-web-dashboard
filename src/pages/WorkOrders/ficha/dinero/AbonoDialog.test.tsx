@@ -213,6 +213,11 @@ async function dejarEnDuda(paso: 'pierde' | 'no-llega', cuanto = '300') {
   await mandar('Anotar abono', YA_AVERIGUO)
 }
 const DUDA = 'No sabemos si se anotó. Intenta otra vez: no se anota dos veces.'
+/** Regresa a la pestaña que ya estaba abierta: la ficha se lee otra vez, sola. */
+async function volver(ms = 50) {
+  act(() => void window.dispatchEvent(new Event('visibilitychange')))
+  await pasan(ms)
+}
 
 beforeEach(async () => {
   await i18next.use(initReactI18next).init({
@@ -882,6 +887,104 @@ describe('Anotar abono · se cerró en duda y se vuelve a abrir', () => {
     fireEvent.click(boton('Cancelar'))
     tocarAbono()
   }
+})
+
+describe('al volver a la pestaña que ya estaba abierta', () => {
+  const dinero = () => screen.getByRole('region', { name: 'Dinero' })
+
+  it('🔴 mientras tanto se cobró en la caja: dice «Pagado completo» y ya no ofrece cobrarlo', async () => {
+    await entrar(listoYDebe)
+    expect(dinero()).toHaveTextContent('Falta$700.00')
+    recibir(700)
+    await volver()
+    expect(dinero()).toHaveTextContent('Pagado completo')
+    expect(screen.queryByRole('button', { name: 'Anotar abono' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Entregar' })).toBeEnabled()
+  })
+
+  it('🔴 con un abono a medio escribir: no se borra ni se manda nada, y avisa que ahora falta otra cosa', async () => {
+    cajas = { open: [CAJA, BARRA], usesCash: true }
+    await abrir()
+    escribir('300')
+    forma('Efectivo')
+    fireEvent.click(ventana().getByRole('radio', { name: /Barra/ }))
+    lecturas = []
+    expect(ventana().queryByText('Ahora falta $400.00.')).toBeNull()
+    recibir(300) // quizá es el mismo que va a anotar: sin el aviso, quedaría dos veces
+    await volver()
+    expect(lecturas).toContain('w1')
+    expect(escrituras).toEqual([])
+    expect(importe()).toHaveValue('300')
+    expect(ventana().getByRole('radio', { name: 'Efectivo' })).toBeChecked()
+    expect(ventana().getByRole('radio', { name: /Barra/ })).toBeChecked()
+    expect(ventana().getByText('Ahora falta $400.00.')).toBeInTheDocument()
+    await mandar()
+    expect(escrituras.map(e => e.cuerpo)).toEqual([
+      expect.objectContaining({ amount: 300, cashRegister: 'caja-2', expectedRemaining: 400 }),
+    ])
+    cerrada()
+  })
+
+  it('🔴 no cambia la llave: lo que se vuelve a mandar sigue siendo el mismo abono', async () => {
+    await abrir()
+    guion = [{ status: 403, code: 'FORBIDDEN', message: 'No tienes permiso.' }]
+    escribir('300')
+    forma('Efectivo')
+    await mandar()
+    await volver()
+    expect(escrituras).toHaveLength(1)
+    await mandar()
+    expect(escrituras[1]).toEqual(escrituras[0])
+  })
+
+  it('🔴 en duda, aunque al releer ya aparezca: sigue preguntando y manda exactamente lo mismo; queda uno', async () => {
+    await abrir()
+    await dejarEnDuda('pierde')
+    lecturas = []
+    await volver()
+    expect(lecturas).toContain('w1')
+    expect(escrituras).toHaveLength(1)
+    expect(arriba()).toEqual([DUDA])
+    expect(ventana().getByText('$300.00 · Efectivo · Caja principal')).toBeInTheDocument()
+    expect(ventana().queryByText(/Ahora falta/)).toBeNull()
+    expect(boton('Intentar otra vez')).toBeEnabled()
+    await mandar('Intentar otra vez')
+    cerrada()
+    expect(escrituras[1]).toEqual(escrituras[0])
+    expect(ficha.money!.received).toBe(600)
+  })
+
+  it('🔴 con el abono en camino, y al releer ya viene: no sale otro ni dice que cambió, que es el suyo', async () => {
+    await abrir()
+    escribir('300')
+    forma('Efectivo')
+    demora = 3_000
+    await mandar('Anotar abono', 100)
+    demora = 10
+    await volver()
+    expect(ventana().getByText('Falta $400.00')).toBeInTheDocument()
+    expect(ventana().queryByText(/Ahora falta/)).toBeNull()
+    expect(boton('Anotando…')).toBeDisabled()
+    await pasan(3_000)
+    cerrada()
+    expect(escrituras).toHaveLength(1)
+  })
+
+  it('si no se pudo releer, lo escrito sigue y no deja mandar contra lo de antes; «Reintentar» lo arregla', async () => {
+    await abrir()
+    escribir('300')
+    forma('Transferencia Bancaria')
+    hayLecturas = false
+    await volver(5_000)
+    expect(importe()).toHaveValue('300')
+    expect(boton('Anotar abono')).toBeDisabled()
+    hayLecturas = true
+    fireEvent.click(boton('Reintentar'))
+    await pasan(50)
+    await mandar()
+    cerrada()
+    expect(escrituras).toHaveLength(1)
+  })
 })
 
 describe('Recibido antes de usar Avoqado', () => {

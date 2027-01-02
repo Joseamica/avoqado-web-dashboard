@@ -344,6 +344,47 @@ describe('Lista · páginas', () => {
   })
 })
 
+describe('Lista · al volver a la pestaña que ya estaba abierta', () => {
+  const volver = async (despuesDe: number) => {
+    vi.setSystemTime(Date.now() + despuesDe)
+    act(() => void window.dispatchEvent(new Event('visibilitychange')))
+    await reposo()
+  }
+
+  it('se vuelve a leer: el que pagó en la caja deja de estar en «Por cobrar»', async () => {
+    encargos = [encargo(1, { remaining: 500 })]
+    srv.listWorkOrders.mockImplementation(async (v: string, p: Peticion) => contestar(v, { ...p, view: 'all' }))
+    pintar('/encargos?view=owed')
+    await screen.findByText('E-0001')
+    encargos = []
+    await volver(31_000)
+    expect(screen.queryByText('E-0001')).toBeNull()
+    expect(srv.listWorkOrders).toHaveBeenCalledTimes(2)
+  })
+
+  it('no se pierde la búsqueda a medio escribir ni lo que ya se había cargado', async () => {
+    encargos = Array.from({ length: 30 }, (_, i) => encargo(30 - i))
+    pintar()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cargar más' }))
+    await waitFor(() => expect(renglones()).toHaveLength(30))
+    buscarDesdeCero('mes')
+    vi.setSystemTime(Date.now() + 31_000)
+    act(() => void window.dispatchEvent(new Event('visibilitychange')))
+    expect(buscador()).toHaveValue('mes')
+    expect(renglones()).toHaveLength(30)
+    await waitFor(() => expect(ultimaPedida()).toMatchObject({ q: 'mes', page: 1 }))
+    expect(buscador()).toHaveValue('mes')
+  })
+
+  it('ir y venir en menos de 30 s no la vuelve a pedir', async () => {
+    pintar()
+    await screen.findAllByRole('listitem')
+    await volver(10_000)
+    await volver(10_000)
+    expect(srv.listWorkOrders).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('Lista · con el SERVIDOR colgado', () => {
   it('al abrir: a los 30 s dice que no se pudo y deja reintentar', async () => {
     reloj()

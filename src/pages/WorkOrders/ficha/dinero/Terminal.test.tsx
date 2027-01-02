@@ -538,8 +538,23 @@ describe('mientras espera en la terminal', () => {
     await pasan(30_000)
     expect(lecturas).toBe(1)
     act(() => focusManager.setFocused(true))
+    await pasan(100)
+    expect(lecturas).toBe(2) // en cuanto vuelve, sin esperar los 5 s
     await pasan(5_100)
-    expect(lecturas).toBe(2)
+    expect(lecturas).toBe(3)
+  })
+
+  it('🔴 pagaron con la pestaña escondida: al volver la banda se va y lo dice una vez', async () => {
+    await entra({ items: listoYDebe.items })
+    act(() => focusManager.setFocused(false))
+    pagan()
+    await pasan(30_000)
+    expect(banda()).toBeDefined()
+    act(() => focusManager.setFocused(true))
+    await pasan(100)
+    expect(banda()).toBeUndefined()
+    await pasan(10_000)
+    expect(avisos()).toEqual(['Quedó pagado: $700.00'])
   })
 
   it('sin esperar no se relee sola', async () => {

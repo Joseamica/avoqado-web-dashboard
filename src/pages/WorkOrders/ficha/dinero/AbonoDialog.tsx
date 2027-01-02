@@ -17,7 +17,7 @@ import { enfocar } from './campos'
 import { EnQueQuedo, type EnDuda } from './EnQueQuedo'
 import { Opcion } from './Opcion'
 import { ID_DE_LA_CAJA, SelectorDeCaja, type Caja } from './SelectorDeCaja'
-import { useEnvioDeDinero } from './useEnvioDeDinero'
+import { useEnvioDeDinero, useLoMandado } from './useEnvioDeDinero'
 
 const FORMAS = ['CASH', 'BANK_TRANSFER', 'CREDIT_CARD', 'DEBIT_CARD'] as const satisfies readonly AbonoInput['method'][]
 const IMPORTE = 'work-order-payment-amount'
@@ -82,6 +82,7 @@ export function AbonoDialog(props: Props) {
   // Mientras se manda, la ficha ya puede traer lo recién anotado: contra eso no se queja.
   const alDia = !vieja && !enviando
   const falta = money.remaining
+  const vista = useLoMandado(falta, envio)
   const liquida = !vieja && !!cuanto && cuanto === falta
   const total = money.accounts.find(a => a.state === 'OPEN')?.total ?? falta
   const deLaCaja = forma === 'CASH'
@@ -157,7 +158,8 @@ export function AbonoDialog(props: Props) {
           lectura={lectura}
           enSuCampo={tipo === 'importe' || tipo === 'caja'}
           yaNo={yaNo}
-          ahora={t('detail.money.payment.nowLeft', { amount: Currency(falta) })}
+          cifra={vista}
+          ahora={t('detail.money.payment.nowLeft', { amount: Currency(vista) })}
           terminal={{ espera: !!money.atTerminal, texto: t('detail.money.payment.atTerminal'), onQuitar: onQuitarDeLaTerminal }}
           recuerdo={
             enDuda && (

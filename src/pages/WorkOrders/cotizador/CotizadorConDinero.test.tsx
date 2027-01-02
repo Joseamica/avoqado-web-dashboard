@@ -235,6 +235,51 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('al volver a la pestaña que ya estaba abierta, con el Cotizador a medio escribir', () => {
+  const volver = async () => {
+    vi.setSystemTime(Date.now() + 31_000)
+    await act(async () => void window.dispatchEvent(new Event('visibilitychange')))
+  }
+
+  it('🔴 lo escrito sigue, y si otra persona lo cambió se guarda contra lo que se abrió: avisa y no le pisa lo suyo', async () => {
+    await editar(sinMandar)
+    escribir(precio(), '2000')
+    const { version } = guardado!
+    const suyo = { ...guardado!, version: version + 1, draft: { ...guardado!.draft!, terms: 'Lo que escribió otra persona' } }
+    guardado = suyo
+    await volver()
+    await waitFor(() => expect(srv.getWorkOrder).toHaveBeenCalledTimes(2))
+    await act(async () => undefined)
+    expect(precio()).toHaveValue('2000')
+    tocar('Guardar borrador')
+    expect(await cotizador().findByText('Este encargo cambió mientras lo editabas')).toBeInTheDocument()
+    expect(srv.saveWorkOrderDraft.mock.calls.map(([, , { expectedVersion }]) => expectedVersion)).toEqual([version])
+    expect(guardado).toBe(suyo)
+    expect(precio()).toHaveValue('2000')
+  })
+
+  it('🔴 mientras tanto pagó: lo escrito sigue, y el aviso del precio ya cuenta con lo que pagó', async () => {
+    await editar(sinCuenta)
+    escribir(precio(), '400')
+    const accounts = [{ ...conDosAbonos.money.accounts[0], total: 1000, remaining: 500, state: 'OPEN' as const }]
+    guardado = { ...guardado!, money: { ...guardado!.money!, received: 500, remaining: 500, accounts } }
+    await volver()
+    expect(await cotizador().findByText(/^Ya recibiste \$500\.00/)).toBeInTheDocument()
+    expect(precio()).toHaveValue('400')
+  })
+
+  it('uno nuevo: lo escrito y el cliente siguen', async () => {
+    await nueva()
+    await volver()
+    await waitFor(() => expect(srv.listWorkOrders).toHaveBeenCalledTimes(2))
+    expect(precio()).toHaveValue('10000')
+    expect(screen.getByLabelText('¿Qué es?')).toHaveValue('Mesa')
+    tocar('Guardar borrador')
+    await enLaFicha()
+    expect(srv.createWorkOrder).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('Recibido antes de usar Avoqado · al dar de alta', () => {
   it('🔴 sin permiso de devolver no sale, y no se manda', async () => {
     h.sin = ['work-orders:refund']
