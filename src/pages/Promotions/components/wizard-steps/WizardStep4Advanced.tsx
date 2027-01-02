@@ -1,6 +1,6 @@
 import { UseFormReturn } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Settings, Zap, Layers, Calculator, ShieldCheck, Info } from 'lucide-react'
+import { Settings, Layers, Calculator, ShieldCheck, Info } from 'lucide-react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
@@ -11,15 +11,17 @@ import { Textarea } from '@/components/ui/textarea'
 import { TapTooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { DiscountType } from '@/types/discount'
 
-interface WizardStep4AdvancedProps {
+import { DondeSePoneSolo, type DondeSePoneSoloProps } from '../DondeSePoneSolo'
+
+interface WizardStep4AdvancedProps extends Pick<DondeSePoneSoloProps, 'otrosPasos' | 'guardado'> {
   form: UseFormReturn<any>
   discountType: DiscountType
 }
 
-export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedProps) {
+export function WizardStep4Advanced({ form, discountType, otrosPasos, guardado }: WizardStep4AdvancedProps) {
   const { t } = useTranslation('promotions')
 
-  const watchIsAutomatic = form.watch('isAutomatic')
+  const sePoneSolo = form.watch('autoApplyInPos') || form.watch('isAutomatic')
 
   return (
     <div className="space-y-6">
@@ -34,51 +36,12 @@ export function WizardStep4Advanced({ form, discountType }: WizardStep4AdvancedP
         </div>
       </div>
 
-      {/* Automatic Discount */}
       <Card>
         <CardContent className="pt-6">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1 flex-1">
-              <div className="flex items-center gap-2">
-                <Zap className="h-4 w-4 text-yellow-500" />
-                <Label className="font-medium">{t('discounts.form.fields.isAutomatic')}</Label>
-                <TooltipProvider>
-                  <TapTooltip>
-                    <TooltipTrigger asChild>
-                      <Info className="h-4 w-4 text-muted-foreground cursor-help" />
-                    </TooltipTrigger>
-                    <TooltipContent className="max-w-sm" side="right">
-                      <div className="space-y-2">
-                        <p className="font-semibold">{t('discounts.wizard.hints.automatic.title')}</p>
-                        <p className="text-sm text-background/70">{t('discounts.wizard.hints.automatic.description')}</p>
-                        <div className="bg-yellow-50 dark:bg-yellow-950/30 p-2 rounded-md border border-yellow-200 dark:border-yellow-800">
-                          <p className="text-xs text-yellow-900 dark:text-yellow-100">
-                            <strong>{t('discounts.wizard.hints.automatic.example')}</strong>
-                          </p>
-                          <p className="text-xs text-yellow-800 dark:text-yellow-200 mt-1">
-                            {t('discounts.wizard.hints.automatic.exampleText')}
-                          </p>
-                        </div>
-                      </div>
-                    </TooltipContent>
-                  </TapTooltip>
-                </TooltipProvider>
-              </div>
-              <p className="text-sm text-muted-foreground">{t('discounts.form.hints.automatic')}</p>
-            </div>
-            <FormField
-              control={form.control}
-              name="isAutomatic"
-              render={({ field }) => (
-                <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
-                </FormControl>
-              )}
-            />
-          </div>
+          <DondeSePoneSolo form={form} otrosPasos={otrosPasos} guardado={guardado} />
 
-          {/* Priority - Only show when automatic is enabled */}
-          {watchIsAutomatic && (
+          {/* La prioridad decide cuál entra cuando varios se ponen solos, en la caja o en la tienda en línea. */}
+          {sePoneSolo && (
             <div className="mt-4 pt-4 border-t">
               <FormField
                 control={form.control}

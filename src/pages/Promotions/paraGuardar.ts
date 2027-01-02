@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import type { UseFormReturn } from 'react-hook-form'
 
 /**
  * D14 v2: cómo manda el panel el alcance y los límites de un descuento o cupón. Sólo la forma: si el valor vale lo decide el
@@ -18,11 +19,12 @@ export const categoriasParaGuardar = (scope: string, valores?: unknown[]): strin
 /**
  * Al editar, sólo se manda lo que la persona cambió frente a lo que abrió (Codex D14 v2 r1 #1 y r3): un formulario abierto antes
  * de que otra persona guardara no debe pisar con el valor viejo un campo que no se tocó. En lo que sí se cambió, gana el último
- * que guarda (decisión del 5-nov). Listas: mismo conjunto = igual; null y vacío = igual.
+ * que guarda (decisión del 5-nov). Listas: mismo conjunto = igual; null y vacío (también '' y []) = igual.
  */
+const conDato = (v: unknown) => (v === '' || (Array.isArray(v) && v.length === 0) ? null : (v ?? null))
 const igual = (nuevo: unknown, abierto: unknown) => {
-  const a = nuevo ?? null
-  const b = abierto ?? null
+  const a = conDato(nuevo)
+  const b = conDato(abierto)
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every(x => b.includes(x))
   return a === b
 }
@@ -70,7 +72,8 @@ type Abierto = { validFrom?: string | null; validUntil?: string | null }
  * - Editar: va SÓLO la fecha que la persona cambió, como lo demás del formulario (D14: «sólo lo que cambió»). La que no tocó no se
  *   reenvía: un formulario viejo no regresa una fecha que otra persona cambió en medio (Codex D37 r2 #1). Si el resultado queda al
  *   revés con lo que otro guardó, lo rechaza el SERVIDOR (regla única, familia C; r1 #3, r2 #2).
- * - Vaciar una fecha no la quita, como antes: en un cupón, quitarla lo haría heredar la fecha de su descuento (r1 #2).
+ * - Vaciar una fecha no la quita, como antes: en un cupón, quitarla lo haría heredar la fecha de su descuento (r1 #2). En un descuento
+ *   sí: `vigenciaDelDescuento`.
  */
 export function vigenciaDelFormulario(valores: Fechas, zona: string, abierto?: Abierto): Fechas {
   const una = (campo: keyof Fechas, borde: 'desde' | 'hasta') => {
@@ -81,3 +84,26 @@ export function vigenciaDelFormulario(valores: Fechas, zona: string, abierto?: A
   }
   return { validFrom: una('validFrom', 'desde'), validUntil: una('validUntil', 'hasta') }
 }
+
+/**
+ * Las fechas de un DESCUENTO al editarlo: vaciar una la quita (null). Antes se omitía: el panel decía «actualizado» y la caja seguía
+ * con la fecha vieja (hz:3d4be3d8:D3). Sólo si la caja de fecha enseñaba una: lo que no se pudo enseñar nadie lo vació.
+ */
+export function vigenciaDelDescuento(valores: Fechas, zona: string, abierto: Abierto): Abierto {
+  const cambio = vigenciaDelFormulario(valores, zona, abierto)
+  const una = (campo: keyof Fechas) => (!valores[campo] && vigenciaParaFormulario(abierto[campo], zona) ? null : cambio[campo])
+  return { validFrom: una('validFrom'), validUntil: una('validUntil') }
+}
+
+/** Las dos horas o ninguna: lo dice la que quedó vacía, y se quita al tocar cualquiera. */
+export const lasDosHorasONinguna = (form: UseFormReturn<any>, otra: 'timeFrom' | 'timeUntil', aviso: string) => ({
+  validate: (hora: string, valores: Record<string, unknown>) => !!hora || !valores[otra] || aviso,
+  onChange: () => form.clearErrors(['timeFrom', 'timeUntil']),
+})
+
+/** Un máximo de $0 no rebaja nada (menos de medio centavo se guarda como 0). Uno ya guardado en 0 que nadie tocó deja guardar lo demás. */
+export const maximoDeMasDeCero = (form: UseFormReturn<any>, aviso: string) => ({
+  validate: (maximo?: number | null) =>
+    maximo == null || maximo >= 0.005 || maximo === form.formState.defaultValues?.maxDiscountAmount || aviso,
+  onChange: () => form.clearErrors('maxDiscountAmount'),
+})

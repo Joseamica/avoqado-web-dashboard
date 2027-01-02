@@ -8,6 +8,8 @@ import { DIA_DE_NEGOCIO } from '@/lib/diasDeNegocio'
 
 /** El valor del filtro para «los que llegaron sin motivo». */
 export const SIN_MOTIVO = '__SIN_MOTIVO__'
+/** Y para los que se pusieron solos (hz:3d4be3d8:D3): nadie los escogió, por eso no llevan motivo. */
+export const AUTOMATICO = '__AUTOMATICO__'
 
 export interface AppliedDiscountRow {
   id: string
@@ -21,13 +23,16 @@ export interface AppliedDiscountRow {
   reasonComment: string | null
   appliedBy: string | null
   authorizedBy: string | null
+  /** Se puso solo. Ausente = el SERVIDOR todavía no lo dice. */
+  isAutomatic?: boolean
 }
 
 export interface AppliedDiscountsReport {
   from: string
   to: string
   totales: { count: number; amount: number }
-  porMotivo: Array<{ reason: string | null; count: number; amount: number }>
+  /** Con `reason: null` puede haber dos: los que alguien dio sin motivo y, con `isAutomatic`, los que se pusieron solos. */
+  porMotivo: Array<{ reason: string | null; isAutomatic?: boolean; count: number; amount: number }>
   motivosRecortados: boolean
   rows: AppliedDiscountRow[]
   pagination: { page: number; pageSize: number; total: number; totalPages: number }

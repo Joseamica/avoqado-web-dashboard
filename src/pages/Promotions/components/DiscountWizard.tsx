@@ -15,8 +15,16 @@ import type { CreateDiscountRequest, Discount, DiscountScope, DiscountType, Upda
 import { ChevronLeft, ChevronRight, Check, Loader2 } from 'lucide-react'
 
 import { useDiscountFormData } from '../hooks/useDiscountFormData'
-import { categoriasParaGuardar, descuentoQueCambio, limiteParaGuardar, vigenciaDelFormulario, vigenciaParaFormulario } from '../paraGuardar'
+import {
+  categoriasParaGuardar,
+  descuentoQueCambio,
+  limiteParaGuardar,
+  vigenciaDelDescuento,
+  vigenciaDelFormulario,
+  vigenciaParaFormulario,
+} from '../paraGuardar'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
+import { rechazoJuntoALaCasilla } from './motivoNoEntraSolo'
 import { WizardStep1BasicInfo } from './wizard-steps/WizardStep1BasicInfo'
 import { WizardStep2Scope } from './wizard-steps/WizardStep2Scope'
 import { WizardStep3Rules } from './wizard-steps/WizardStep3Rules'
@@ -38,7 +46,7 @@ interface Step1FormData {
   name: string
   description: string
   type: DiscountType
-  value: number
+  value: number | null // null = lo vació; sólo una cortesía sigue así
 }
 
 // Step 2: Scope & Targets
@@ -56,10 +64,11 @@ interface Step2FormData {
 
 // Step 3: Rules & Time
 interface Step3FormData {
-  minPurchaseAmount?: number
-  maxDiscountAmount?: number
-  maxTotalUses?: number
-  maxUsesPerCustomer?: number
+  // null = la persona vació el campo (con undefined, react-hook-form vuelve a enseñar el valor guardado).
+  minPurchaseAmount?: number | null
+  maxDiscountAmount?: number | null
+  maxTotalUses?: number | null
+  maxUsesPerCustomer?: number | null
   validFrom: string
   validUntil: string
   daysOfWeek: any[]
@@ -69,6 +78,7 @@ interface Step3FormData {
 
 // Step 4: Advanced
 interface Step4FormData {
+  autoApplyInPos?: boolean
   isAutomatic: boolean
   priority: number
   isStackable: boolean
@@ -141,6 +151,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
   // Step 4 Form
   const step4Form = useForm<Step4FormData>({
     defaultValues: {
+      autoApplyInPos: false,
       isAutomatic: false,
       priority: 0,
       isStackable: false,
@@ -194,6 +205,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         })
 
         step4Form.reset({
+          autoApplyInPos: editDiscount.autoApplyInPos,
           isAutomatic: editDiscount.isAutomatic,
           priority: editDiscount.priority,
           isStackable: editDiscount.isStackable,
@@ -237,6 +249,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         description: error.response?.data?.message || t('discounts.toasts.error'),
         variant: 'destructive',
       })
+      rechazoJuntoALaCasilla(step4Form, error)
     },
     onSettled: soltar,
   })
@@ -260,6 +273,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         description: error.response?.data?.message || t('discounts.toasts.error'),
         variant: 'destructive',
       })
+      rechazoJuntoALaCasilla(step4Form, error)
     },
     onSettled: soltar,
   })
@@ -267,8 +281,19 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
   // Calculate progress
   const progressPercentage = (currentStep / TOTAL_STEPS) * 100
 
+  const pasoRef = useRef<HTMLDivElement>(null)
+
+  /** Una fecha, hora o número a medio escribir llega vacío, y vacío lo quita: el navegador señala el campo y pide completarlo. */
+  const hayAlgoAMedias = () => {
+    const aMedias = Array.from(pasoRef.current?.querySelectorAll('input') ?? []).find(campo => campo.validity.badInput)
+    aMedias?.reportValidity()
+    return !!aMedias
+  }
+
   // Handle next step
   const handleNext = async () => {
+    if (hayAlgoAMedias()) return
+
     let isValid = false
 
     if (currentStep === 1) {
@@ -299,7 +324,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
 
   // Handle back
   const handleBack = () => {
-    if (currentStep > 1) {
+    if (currentStep > 1 && !hayAlgoAMedias()) {
       setCurrentStep(prev => (prev - 1) as WizardStep)
     }
   }
@@ -324,7 +349,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
       name: step1Data.name,
       description: step1Data.description || undefined,
       type: step1Data.type,
-      value: step1Data.value,
+      value: (step1Data.value ?? undefined) as number, // vacío (cortesía) no viaja: el SERVIDOR le pone 100 y rechaza null
       // Step 2
       scope: step2Data.scope,
       targetItemIds: step2Data.scope === 'ITEM' ? cleanMultiSelect(step2Data.targetItemIds) : undefined,
@@ -338,9 +363,9 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
       getItemIds: step2Data.scope === 'QUANTITY' ? cleanMultiSelect(step2Data.getItemIds) : undefined,
       // Step 3
       minPurchaseAmount: step3Data.minPurchaseAmount || undefined,
-      maxDiscountAmount: step3Data.maxDiscountAmount || undefined,
       // D14 v2: el número tal cual (antes `0 || undefined` volvía «ilimitado» un 0 sin decirlo); vacío al editar = null
       // (sin límite; antes se omitía y el límite viejo se quedaba). Si 0 vale lo decide el SERVIDOR frente a lo guardado.
+      maxDiscountAmount: step3Data.maxDiscountAmount ?? undefined,
       maxTotalUses: step3Data.maxTotalUses ?? undefined,
       maxUsesPerCustomer: step3Data.maxUsesPerCustomer ?? undefined,
       ...vigenciaDelFormulario(step3Data, venueTimezone),
@@ -348,6 +373,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
       timeFrom: step3Data.timeFrom || undefined,
       timeUntil: step3Data.timeUntil || undefined,
       // Step 4
+      autoApplyInPos: step4Values.autoApplyInPos,
       isAutomatic: step4Values.isAutomatic,
       priority: step4Values.priority,
       isStackable: step4Values.isStackable,
@@ -359,23 +385,48 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
     }
 
     // Use update or create mutation based on mode
-    enVuelo.current = true
-    if (isEditMode) {
+    if (editDiscount) {
       // Sólo lo que cambió frente a lo abierto (alcance, categorías, límites y lo demás): un campo sin tocar no pisa lo que otra
       // persona guardó en medio (Codex D14 v2 r1 #1 y r3).
-      // D37: las fechas, aparte: va sólo la que la persona cambió, ya en el día del negocio (`vigenciaDelFormulario`).
-      updateDiscountMutation.mutate({
-        ...descuentoQueCambio(
-          {
-            ...completeData,
-            maxTotalUses: limiteParaGuardar(step3Data.maxTotalUses, true),
-            maxUsesPerCustomer: limiteParaGuardar(step3Data.maxUsesPerCustomer, true),
-          },
-          editDiscount,
-        ),
-        ...vigenciaDelFormulario(step3Data, venueTimezone, editDiscount),
-      })
+      // D37: las fechas, aparte: va sólo la que la persona cambió, ya en el día del negocio (`vigenciaDelDescuento`).
+      const alEditar = {
+        ...completeData,
+        // Quitarle el alcance «Grupo de clientes» le quita también el grupo: si no, seguiría limitado a él sin que se vea.
+        ...(editDiscount.scope === 'CUSTOMER_GROUP' && step2Data.scope !== 'CUSTOMER_GROUP' && { customerGroupId: null }),
+        // Vaciar un campo lo quita: null, y los días []. Omitirlo dejaba el horario viejo con un «actualizado» (hz:3d4be3d8:D3).
+        description: step1Data.description || null,
+        // Sin productos elegidos es «todos»; en un 2×1, «cualquiera».
+        ...(step2Data.scope === 'ITEM' && { targetItemIds: cleanMultiSelect(step2Data.targetItemIds) ?? [] }),
+        ...(step2Data.scope === 'QUANTITY' && {
+          buyItemIds: cleanMultiSelect(step2Data.buyItemIds) ?? [],
+          getItemIds: cleanMultiSelect(step2Data.getItemIds) ?? [],
+        }),
+        daysOfWeek: cleanDaysOfWeek(step3Data.daysOfWeek) ?? [],
+        timeFrom: step3Data.timeFrom || null,
+        timeUntil: step3Data.timeUntil || null,
+        // El 0 va tal cual; en el máximo, el paso 3 sólo deja pasar el que ya estaba guardado (`maximoDeMasDeCero`).
+        minPurchaseAmount: limiteParaGuardar(step3Data.minPurchaseAmount, true),
+        maxDiscountAmount: limiteParaGuardar(step3Data.maxDiscountAmount, true),
+        maxTotalUses: limiteParaGuardar(step3Data.maxTotalUses, true),
+        maxUsesPerCustomer: limiteParaGuardar(step3Data.maxUsesPerCustomer, true),
+      }
+      const cambio: UpdateDiscountRequest = {
+        ...descuentoQueCambio(alEditar, editDiscount),
+        ...vigenciaDelDescuento(step3Data, venueTimezone, editDiscount),
+      }
+      // Quien prende «Caja» o «Activo» dice qué regla está viendo: si otra persona ya la cambió, el SERVIDOR contesta 409 y no enciende
+      // otra cosa (hz:3d4be3d8:D3).
+      if (cambio.autoApplyInPos || cambio.active) cambio.expectedFingerprint = editDiscount.fingerprint
+      // Lo que va undefined no viaja: sin nada que mandar no se anuncia un cambio.
+      if (Object.values(cambio).every(valor => valor === undefined)) {
+        toast({ title: t('discounts.toasts.noChanges') })
+        onOpenChange(false)
+        return
+      }
+      enVuelo.current = true
+      updateDiscountMutation.mutate(cambio)
     } else {
+      enVuelo.current = true
       createDiscountMutation.mutate(completeData)
     }
   }
@@ -433,7 +484,7 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
         </div>
 
         {/* Step Content */}
-        <div className="py-4">
+        <div ref={pasoRef} className="py-4">
           {currentStep === 1 && (
             <Form {...step1Form}>
               <WizardStep1BasicInfo form={step1Form} />
@@ -465,6 +516,8 @@ export function DiscountWizard({ open, onOpenChange, venueId, editDiscount, onSu
               <WizardStep4Advanced
                 form={step4Form}
                 discountType={step1Data?.type || 'PERCENTAGE'}
+                otrosPasos={{ ...step1Data, ...step2Data, ...step3Data }}
+                guardado={editDiscount}
               />
             </Form>
           )}

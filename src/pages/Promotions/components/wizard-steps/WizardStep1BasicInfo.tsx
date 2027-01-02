@@ -215,7 +215,7 @@ export function WizardStep1BasicInfo({ form }: WizardStep1BasicInfoProps) {
                     ref={field.ref}
                     onBlur={field.onBlur}
                     value={field.value ?? ''}
-                    onChange={e => field.onChange(e.target.value === '' ? undefined : parseFloat(e.target.value))}
+                    onChange={e => field.onChange(e.target.value === '' ? null : parseFloat(e.target.value))}
                     className="pr-12"
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-medium">

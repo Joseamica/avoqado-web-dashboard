@@ -134,10 +134,12 @@ export function toDetailRows(
     Object.entries(v)
       .map(([k, x]) => `${labelOf(k) ?? k}: ${textOf(k, x)}`)
       .join(' · ')
-  // Un renglón de una lista (`ingredients`, `comandas`, `items` de cocina). Su id interno no le dice nada a una persona y no se pinta.
+  // Un renglón de una lista (`ingredients`, `comandas`, `items` de cocina). Su id interno no le dice nada a una persona y no se pinta. Lo
+  // suyo va primero y lo anidado (`hoy`) al final: la base ordena las llaves por su largo y lo ponía antes del nombre.
   const renglon = (v: object) =>
     Object.entries(v)
       .filter(([k, x]) => !isOpaqueIdString(named(k, x)))
+      .sort(([, a], [, b]) => Number(esPlano(a)) - Number(esPlano(b)))
       .map(([k, x]) => (esPlano(x) ? `${labelOf(k) ?? k} (${plano(x)})` : `${labelOf(k) ?? k}: ${textOf(k, x)}`))
       .join(' · ')
   const textOf = (key: string, value: unknown): string => {
@@ -205,6 +207,7 @@ const EN_OTRA_PANTALLA: Record<string, string> = {
   userRole: 'organization:terminals.staffAccess.roles.*',
   authorizerRole: 'organization:terminals.staffAccess.roles.*',
   requesterRole: 'organization:terminals.staffAccess.roles.*',
+  source: 'orders:drawer.sources.*',
   // Las funciones se llaman como en «Tu plan». Los planes (`PLAN_PRO`) van en `detailValues`.
   featureCode: 'billing:hybrid.featureNames.*',
 }

@@ -14,6 +14,7 @@
       "searchPlaceholder": "Search discounts...",
       "emptyState": "No discounts found",
       "emptyStateDesc": "Create your first discount to start offering promotions",
+      "autoApply": "Applied by itself: {{places}}",
       "columns": {
         "name": "Name",
         "type": "Type",
@@ -56,9 +57,10 @@
         "timeRange": "Time Range"
       },
       "empty": {
-        "targets": "All items",
+        "targets": "All products",
         "noLimit": "No limit",
-        "always": "Always valid",
+        "noStart": "No start date",
+        "noEnd": "No end date",
         "allDays": "All days",
         "allDay": "All day"
       },
@@ -102,7 +104,8 @@
         "daysOfWeek": "Days of Week",
         "timeFrom": "Start Time",
         "timeUntil": "End Time",
-        "isAutomatic": "Automatic Application",
+        "autoApplyInPos": "Register",
+        "isAutomatic": "Online store",
         "priority": "Priority",
         "isStackable": "Stackable",
         "applyBeforeTax": "Apply Before Tax",
@@ -135,8 +138,11 @@
         "valuePercentageRange": "Percentage must be between 0 and 100",
         "valuePositive": "Value must be positive",
         "scopeRequired": "Discount scope is required",
+        "customerGroupRequired": "Select a customer group.",
         "bogoRequired": "BOGO configuration is required for quantity scope",
-        "timeRangeInvalid": "End time must be after start time"
+        "timeRangeInvalid": "End time must be after start time",
+        "bothTimes": "Enter both times, or leave both empty.",
+        "maxDiscountPositive": "Enter more than $0, or leave it empty for no limit."
       },
       "types": {
         "PERCENTAGE": "Percentage",
@@ -172,10 +178,43 @@
         "6": "Sat"
       },
       "hints": {
-        "automatic": "In your online store it applies by itself to customers who sign in. At the register and on the payment terminal, your team picks it at checkout.",
+        "autoApplyInPos": "It is applied by itself when the product is added, on its days and hours. Your team can remove it.",
+        "automatic": "In your online store it applies by itself to customers who sign in.",
         "priority": "Higher priority discounts are applied first (default: 0)",
         "stackable": "When enabled, this discount can be combined with other discounts",
         "applyBeforeTax": "Apply the discount before calculating taxes"
+      },
+      "autoApply": {
+        "devices": {
+          "ready_one": "Ready on your register.",
+          "ready_other": "Ready on your {{count}} registers.",
+          "readySome": "Ready on {{count}} of your {{total}} registers.",
+          "missing": "Still to update: {{names}}. Meanwhile, your team picks it at checkout there.",
+          "terminals": "The card terminal doesn't apply it by itself yet: your team picks it there.",
+          "notYet": "It isn't applied by itself on {{names}} yet: your team picks it at checkout there.",
+          "none": "No register has connected in the last 30 days. Once one does, you'll see here whether it already does this.",
+          "andMore": "{{names}} and {{n}} more"
+        },
+        "title": "Where is it applied by itself?",
+        "help": "Where you don't turn it on, it isn't applied by itself.",
+        "allProducts": "With no products selected, it is applied by itself to all of them.",
+        "none": "Nowhere",
+        "turnedOff": "It was turned off. {{reason}} You can turn it back on now.",
+        "reasons": {
+          "APAGADO": "The discount is turned off.",
+          "TIPO": "For now only a percentage discount is applied by itself at the register: your team picks this one at checkout.",
+          "PORCENTAJE": "The percentage must be more than 0 and less than 100.",
+          "ALCANCE": "For now only a product or category discount is applied by itself at the register: your team picks this one at checkout.",
+          "COMPRA_MINIMA": "With a minimum purchase it isn't applied by itself at the register yet: your team picks it at checkout.",
+          "TOPE_DE_PESOS": "With a maximum amount it isn't applied by itself at the register yet: your team picks it at checkout.",
+          "TOPE_DE_USOS": "With a usage limit it isn't applied by itself at the register yet: your team picks it at checkout.",
+          "CANTIDAD_MINIMA": "With a minimum quantity it isn't applied by itself at the register yet: your team picks it at checkout.",
+          "GRUPO": "For a customer group it isn't applied by itself at the register yet: your team picks it at checkout.",
+          "APROBACION": "It needs a manager's approval, so it can't be applied by itself.",
+          "CUPON": "It has a coupon: it is applied with its code.",
+          "CLIENTES": "It is assigned to customers: it is applied when one of them is selected.",
+          "REFERIDOS": "It is a referral reward: it is applied when the reward is used."
+        }
       }
     },
     "bogo": {
@@ -214,13 +253,13 @@
     "stats": {
       "totalDiscounts": "Total Discounts",
       "activeDiscounts": "Active Discounts",
-      "automaticDiscounts": "Automatic",
       "totalRedemptions": "Total Redemptions",
       "totalSaved": "Total Saved"
     },
     "toasts": {
       "createSuccess": "Discount created successfully",
       "updateSuccess": "Discount updated successfully",
+      "noChanges": "There are no changes to save",
       "deleteSuccess": "Discount deleted successfully",
       "cloneSuccess": "Discount cloned successfully",
       "assignSuccess": "Discount assigned to customer",
@@ -258,7 +297,7 @@
       "step4": {
         "title": "Advanced Options",
         "header": "Fine-tune your discount",
-        "description": "Configure automatic application, stacking, and tax settings",
+        "description": "Choose where it is applied by itself, stacking, and tax settings",
         "stacking": "Stacking Options",
         "tax": "Tax Calculation",
         "comp": "Comp Settings",
@@ -307,15 +346,9 @@
           "daysHint": "Leave empty to apply all days",
           "timeHint": "Leave both empty to apply all hours"
         },
-        "automatic": {
-          "title": "Automatic Discounts",
-          "description": "In your online store it applies by itself, with no code, to customers who sign in and meet the conditions. At the register and on the payment terminal it is not applied by itself: your team picks it at checkout.",
-          "example": "Best for:",
-          "exampleText": "Happy hour deals, loyalty rewards, minimum purchase discounts"
-        },
         "priority": {
           "title": "Priority Order",
-          "description": "When multiple automatic discounts apply, higher priority discounts are applied first.",
+          "description": "When several discounts are applied by themselves at once, the one with the highest priority goes first. At the register only one is applied per product.",
           "example": "Priority 10 applies before Priority 5"
         },
         "stackable": {
