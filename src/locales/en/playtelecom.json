@@ -342,8 +342,13 @@
     "activityLog": "Activity Log",
     "noActivity": "No activity recorded",
     "ownerRoleHint": "They are an owner of the business and can enter every store. With another role they will only enter the stores checked below.",
-    "roleUnknown": "We couldn't confirm whether it was saved. Check their role and, if it hasn't changed, try again.",
-    "venuesUnknown": "We couldn't confirm whether the stores were saved. Open their profile again and check them."
+    "roleUnknown": "We couldn't confirm whether the role was saved. Check it and press “Save changes” again to finish.",
+    "venuesUnknown": "We couldn't confirm whether the stores were saved. Open their profile again and check their stores and role.",
+    "roleUpdated": "Role updated",
+    "roleUpdateError": "Couldn't update the role",
+    "venuesUpdated": "Stores updated",
+    "venuesUpdateError": "Couldn't update the stores",
+    "nothingToSave": "There are no changes to save"
   },
   "tpvConfig": {
     "title": "Configuration",

@@ -4,7 +4,7 @@
     "memberUpdatedDesc": "Se actualizó correctamente la información de {{firstName}} {{lastName}}.",
     "noChanges": "Sin cambios",
     "noChangesDesc": "No se detectaron cambios para guardar.",
-    "cannotChangeOwnerRole": "El rol de un Propietario no se cambia aquí: lo hace un Propietario del negocio en Gestión › Personal, dentro del negocio.",
+    "cannotChangeOwnerRole": "El rol de un Propietario no se cambia aquí: lo hace un Propietario del negocio, en Personal del negocio.",
     "cannotChangeSuperadminRole": "No puedes cambiar el rol de un Super Administrador.",
     "cannotDeactivateOwner": "No puedes desactivar al propietario de la sucursal.",
     "memberStatus": "Estado del miembro",
@@ -44,7 +44,8 @@
       "pinOcho": "Un PIN de 8 números no sirve: la terminal lo usa para el acceso de soporte. Usa 4 a 7, 9 o 10.",
       "pinOnlyDigits": "El PIN debe contener solo números",
       "pinUnavailable": "PIN no disponible. Por favor, elige otro diferente."
-    }
+    },
+    "goToBusinessTeam": "Ir a Personal del negocio"
   },
   "invite": {
     "soloDuenoDeLaOrg": "Para invitar a otro Propietario o dar acceso a todas las sucursales, pídeselo al dueño del negocio.",

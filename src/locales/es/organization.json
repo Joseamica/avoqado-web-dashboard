@@ -361,7 +361,9 @@
     "changeOwnerRoleVenues": "Con el rol nuevo sólo entrará a {{venues}}.",
     "changeOwnerRoleNoVenues": "No tiene ninguna sucursal activa, así que dejará de entrar al negocio.",
     "andMoreVenues": "{{n}} más",
-    "roleUnknown": "No se supo si se guardó. Revisa su rol y, si sigue igual, vuelve a intentarlo."
+    "roleUnknown": "No se supo si se guardó. Revisa su rol y, si sigue igual, vuelve a intentarlo.",
+    "roleUpdated": "Rol actualizado",
+    "roleUpdateError": "Error al actualizar rol"
   },
   "settings": {
     "title": "Ajustes de negocio",

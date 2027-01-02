@@ -361,7 +361,9 @@
     "changeOwnerRoleVenues": "With the new role they will only have access to {{venues}}.",
     "changeOwnerRoleNoVenues": "They have no active venue, so they will lose access to the business.",
     "andMoreVenues": "{{n}} more",
-    "roleUnknown": "We couldn't confirm whether it was saved. Check their role and, if it hasn't changed, try again."
+    "roleUnknown": "We couldn't confirm whether it was saved. Check their role and, if it hasn't changed, try again.",
+    "roleUpdated": "Role updated",
+    "roleUpdateError": "Couldn't update the role"
   },
   "settings": {
     "title": "Organization Settings",

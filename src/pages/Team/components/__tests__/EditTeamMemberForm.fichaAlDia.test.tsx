@@ -7,12 +7,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'es' } }),
   initReactI18next: { type: '3rdParty', init: () => {} },
 }))
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ staffInfo: { role: 'OWNER' } }) }))
+const sesion = vi.hoisted(() => ({ actual: { staffInfo: { role: 'OWNER' } } as Record<string, unknown> }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => sesion.actual }))
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ getDisplayName: (r: string) => r }) }))
 vi.mock('@/components/ui/select', () => import('@/test/nativeSelectShim'))
@@ -55,7 +57,9 @@ function montar(inicial = miembro) {
   const onSuccess = vi.fn()
   const arbol = (tm: any) => (
     <QueryClientProvider client={qc}>
-      <EditTeamMemberForm venueId="v1" teamMember={tm} onSuccess={onSuccess} />
+      <MemoryRouter>
+        <EditTeamMemberForm venueId="v1" teamMember={tm} onSuccess={onSuccess} />
+      </MemoryRouter>
     </QueryClientProvider>
   )
   const r = render(arbol(inicial))
@@ -202,4 +206,17 @@ it('hz:4ee4657b:D1 — a la dueña con puesto menor aquí no se le ofrece cambia
   montar({ ...miembro, role: 'MANAGER', effectiveRole: 'OWNER' })
   expect(screen.getByText('edit.cannotChangeOwnerRole')).toBeInTheDocument()
   expect(screen.getAllByRole('combobox')[0]).toBeDisabled()
+  expect(screen.queryByRole('link')).not.toBeInTheDocument() // quien mira no es dueña del negocio
+})
+
+it('hz:4ee4657b:D1 — a la dueña del negocio le da el botón que la lleva a cambiarlo (con una sucursal el menú no llega)', () => {
+  const antes = sesion.actual
+  sesion.actual = {
+    staffInfo: { role: 'OWNER' },
+    user: { role: 'OWNER', organizationMemberships: [{ organizationId: 'org-1', role: 'OWNER' }] },
+    activeVenue: { id: 'v1', organizationId: 'org-1' },
+  }
+  montar({ ...miembro, role: 'OWNER' })
+  expect(screen.getByRole('link', { name: 'edit.goToBusinessTeam' })).toHaveAttribute('href', '/organizations/org-1/team')
+  sesion.actual = antes
 })

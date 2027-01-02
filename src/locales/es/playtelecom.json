@@ -342,8 +342,13 @@
     "activityLog": "Registro de Actividad",
     "noActivity": "Sin actividad registrada",
     "ownerRoleHint": "Es Propietario del negocio y entra a todas las tiendas. Con otro rol sólo entrará a las tiendas marcadas abajo.",
-    "roleUnknown": "No se supo si se guardó. Revisa su rol y, si sigue igual, vuelve a intentarlo.",
-    "venuesUnknown": "No se supo si se guardaron las tiendas. Abre otra vez su ficha y revísalas."
+    "roleUnknown": "No se supo si se guardó el rol. Revísalo y toca «Guardar cambios» otra vez para terminar.",
+    "venuesUnknown": "No se supo si se guardaron las tiendas. Abre otra vez su ficha y revisa sus tiendas y su rol.",
+    "roleUpdated": "Rol actualizado",
+    "roleUpdateError": "Error al actualizar rol",
+    "venuesUpdated": "Tiendas actualizadas",
+    "venuesUpdateError": "Error al actualizar tiendas",
+    "nothingToSave": "No hay cambios por guardar"
   },
   "tpvConfig": {
     "title": "Configuración",

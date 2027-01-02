@@ -111,6 +111,7 @@ describe('Organización › Usuarios › el rol de una dueña del negocio', () =
     await elegir('MANAGER')
     await guardar()
     expect(m.rol).not.toHaveBeenCalled()
+    expect(m.avisos).toEqual(['No hay cambios por guardar'])
   })
 
   it('la invitada como Propietario que no ha aceptado no cuenta como dueña', async () => {

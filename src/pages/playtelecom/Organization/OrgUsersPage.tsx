@@ -314,7 +314,7 @@ export default function OrgUsersPage() {
       const enDuda = esRespuestaDudosa(error)
       const msg = enDuda
         ? t('playtelecom:users.roleUnknown', {
-            defaultValue: 'No se supo si se guardó. Revisa su rol y, si sigue igual, vuelve a intentarlo.',
+            defaultValue: 'No se supo si se guardó el rol. Revísalo y toca «Guardar cambios» otra vez para terminar.',
           })
         : error?.response?.data?.message || t('playtelecom:users.roleUpdateError', { defaultValue: 'Error al actualizar rol' })
       toast({ title: msg, variant: 'destructive' })
@@ -363,7 +363,7 @@ export default function OrgUsersPage() {
       if (esRespuestaDudosa(error)) {
         toast({
           title: t('playtelecom:users.venuesUnknown', {
-            defaultValue: 'No se supo si se guardaron las tiendas. Abre otra vez su ficha y revísalas.',
+            defaultValue: 'No se supo si se guardaron las tiendas. Abre otra vez su ficha y revisa sus tiendas y su rol.',
           }),
           variant: 'destructive',
         })
@@ -625,6 +625,11 @@ export default function OrgUsersPage() {
       (primeraTienda ? otroRol || editRole !== 'VIEWER' : rolTocado && otroRol) &&
       (editRole !== StaffRole.OWNER || esPropietarioDelNegocio(member))
     const hasVenueChanges = currentVenueIds.length !== editVenueIds.length || currentVenueIds.some(id => !editVenueIds.includes(id))
+    // «Guardar» prendido y nada distinto (el plan no dejó agregar la tienda, o lo dudoso sí había quedado): se dice, no se calla.
+    const cambiaCodigo = isWhiteLabelOrg && editEmployeeCode.trim() !== (member.employeeCode ?? '')
+    if (!cambiaRol && !hasVenueChanges && !editPin && !cambiaCodigo) {
+      toast({ title: t('playtelecom:users.nothingToSave', { defaultValue: 'No hay cambios por guardar' }) })
+    }
     const guardarRol = async () => {
       if (cambiaRol) await updateRoleMutation.mutateAsync({ staffId: selectedUserId, role: editRole })
     }
@@ -677,6 +682,8 @@ export default function OrgUsersPage() {
     editPin,
     editEmployeeCode,
     isWhiteLabelOrg,
+    toast,
+    t,
     updateRoleMutation,
     syncVenuesMutation,
     updatePinMutation,

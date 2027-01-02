@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -23,6 +24,7 @@ import teamService, { TeamMember, UpdateTeamMemberRequest } from '@/services/tea
 import permissionSetService from '@/services/permissionSet.service'
 import { motivoDelRechazo } from '@/lib/permissions/editorDePermisos'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { canViewSuperadminInfo, getRoleBadgeColor } from '@/utils/role-permissions'
 import { soloDigitosDePin } from '@/utils/pin'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
@@ -44,7 +46,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const { t: tCommon } = useTranslation()
   const { t: tPermisos } = useTranslation('settings')
   const { toast } = useToast()
-  const { staffInfo } = useAuth()
+  const { staffInfo, user, activeVenue } = useAuth()
   const { getDisplayName: getCustomRoleDisplayName } = useRoleConfig()
 
   const getRoleLabel = (role: StaffRole) => {
@@ -267,7 +269,15 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
         {(esDuena || teamMember.role === StaffRole.SUPERADMIN) && (
           <Alert>
             <Shield className="h-4 w-4" />
-            <AlertDescription>{esDuena ? t('edit.cannotChangeOwnerRole') : t('edit.cannotChangeSuperadminRole')}</AlertDescription>
+            <AlertDescription>
+              {esDuena ? t('edit.cannotChangeOwnerRole') : t('edit.cannotChangeSuperadminRole')}
+              {/* Con una sola sucursal, el menú no tiene cómo llegar al negocio: sin este botón no lo encontraría. */}
+              {esDuena && activeVenue?.organizationId && isOrganizationOwner(user, activeVenue.organizationId) && (
+                <Button variant="outline" size="sm" className="mt-3 flex w-fit" asChild>
+                  <Link to={`/organizations/${activeVenue.organizationId}/team`}>{t('edit.goToBusinessTeam')}</Link>
+                </Button>
+              )}
+            </AlertDescription>
           </Alert>
         )}
       </div>
