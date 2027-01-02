@@ -408,11 +408,11 @@
   },
   "payLaterAging": {
     "title": "Cuentas por cobrar",
-    "subtitle": "Órdenes \"Pagar Después\" agrupadas por antigüedad de vencimiento",
+    "subtitle": "Cuentas \"Pagar después\" agrupadas por antigüedad de vencimiento",
     "liveBadge": "Actualizado cada minuto",
     "totalLabel": "Total por cobrar",
-    "order": "{{count}} orden",
-    "orders": "{{count}} órdenes",
+    "order": "{{count}} cuenta",
+    "orders": "{{count}} cuentas",
     "atRisk": "{{amount}} en riesgo",
     "atRiskCaption": "{{pct}}% vencido +60 días",
     "day": "{{count}} día",
@@ -430,7 +430,7 @@
       "critical": "Críticas"
     },
     "columns": {
-      "order": "Orden",
+      "order": "Folio",
       "customer": "Cliente",
       "aging": "Antigüedad",
       "date": "Fecha",
@@ -441,33 +441,33 @@
     },
     "noName": "Sin nombre",
     "rowActions": {
-      "viewOrder": "Ver Orden",
+      "viewOrder": "Ver cuenta",
       "viewWorkOrder": "Ver encargo",
       "viewCustomer": "Ver Cliente",
-      "settle": "Liquidar Orden",
-      "cancel": "Cancelar orden"
+      "settle": "Liquidar cuenta",
+      "cancel": "Cancelar cuenta"
     },
-    "detailTitle": "Detalle de Órdenes",
+    "detailTitle": "Detalle de cuentas",
     "detailSubtitle": "Pendientes de pago, ordenadas de más a menos vencidas",
-    "searchPlaceholder": "Buscar por orden, cliente o {{table}}...",
-    "searchPlaceholderNoTable": "Buscar por orden o cliente...",
+    "searchPlaceholder": "Buscar por folio, cliente o {{table}}...",
+    "searchPlaceholderNoTable": "Buscar por folio o cliente...",
     "empty": {
       "title": "No tienes cuentas por cobrar",
-      "subtitle": "Todas las órdenes \"Pagar Después\" están liquidadas. ¡Bien hecho!"
+      "subtitle": "Todas las cuentas \"Pagar después\" están liquidadas. ¡Bien hecho!"
     },
     "error": {
       "title": "Error",
       "load": "Error al cargar el reporte de antigüedad: {{message}}"
     },
     "settle": {
-      "successTitle": "Orden Liquidada",
-      "successDesc": "La orden {{order}} ha sido marcada como pagada",
+      "successTitle": "Cuenta liquidada",
+      "successDesc": "La cuenta {{order}} quedó pagada",
       "errorTitle": "Error",
-      "errorDesc": "Error al liquidar la orden",
+      "errorDesc": "Error al liquidar la cuenta",
       "uncertainTitle": "No sabemos si se liquidó",
       "uncertainDesc": "Vuelve a intentar: si ya estaba liquidada, no se registra otra vez.",
-      "dialogTitle": "Liquidar Orden",
-      "dialogDesc": "Marcar la orden {{order}} como pagada",
+      "dialogTitle": "Liquidar cuenta",
+      "dialogDesc": "Marcar la cuenta {{order}} como pagada",
       "customer": "Cliente",
       "balance": "Saldo pendiente",
       "daysOverdue": "Días vencido",
@@ -475,22 +475,22 @@
       "notesPlaceholder": "Ej: Pago en efectivo, Transferencia bancaria...",
       "notesHelp": "Agrega detalles sobre cómo se recibió el pago",
       "cancel": "Cancelar",
-      "confirm": "Liquidar Orden",
+      "confirm": "Liquidar cuenta",
       "submitting": "Liquidando..."
     },
     "cancelOrder": {
-      "dialogTitle": "¿Cancelar la orden {{order}}?",
+      "dialogTitle": "¿Cancelar la cuenta {{order}}?",
       "dialogDesc": "Úsalo para una cuenta que nunca se va a cobrar, por ejemplo una abierta por error. Sale de Cuentas por cobrar y no se puede deshacer.",
       "reasonLabel": "Motivo",
       "reasonPlaceholder": "Ej: la abrí por error, el cliente nunca vino...",
       "reasonHelp": "Queda en la bitácora con tu nombre.",
       "back": "Regresar",
-      "confirm": "Cancelar orden",
+      "confirm": "Cancelar cuenta",
       "submitting": "Cancelando...",
-      "successTitle": "Orden cancelada",
-      "successDesc": "La orden {{order}} quedó cancelada.",
+      "successTitle": "Cuenta cancelada",
+      "successDesc": "La cuenta {{order}} quedó cancelada.",
       "alreadyTitle": "Ya estaba cancelada",
-      "alreadyDesc": "La orden {{order}} ya estaba cancelada.",
+      "alreadyDesc": "La cuenta {{order}} ya estaba cancelada.",
       "errorTitle": "No se canceló"
     }
   },

@@ -1,5 +1,5 @@
 /**
- * «Cancelar orden» en Cuentas por cobrar (Amaena, 30-oct): sólo con `orders:cancel-unpaid`, en una cuenta sin nada pagado y
+ * «Cancelar cuenta» en Cuentas por cobrar (Amaena, 30-oct): sólo con `orders:cancel-unpaid`, en una cuenta sin nada pagado y
  * que no es de mesa; pide el motivo y lo manda a la ruta del servidor. Un «ya estaba cancelada» (el reintento del cliente
  * HTTP) cuenta como hecho.
  */
@@ -96,7 +96,7 @@ beforeEach(() => {
   m.post.mockResolvedValue({ data: { success: true } })
 })
 
-describe('Cuentas por cobrar — Cancelar orden', () => {
+describe('Cuentas por cobrar — Cancelar cuenta', () => {
   it('pide el motivo y lo manda a la ruta del servidor; la lista se refresca', async () => {
     const user = userEvent.setup()
     const { invalidate } = montar()
@@ -167,7 +167,7 @@ describe('Cuentas por cobrar — Cancelar orden', () => {
     ['sin el permiso', () => (m.permissions = [])],
     ['con un abono', () => m.get.mockResolvedValue(reporte(cuenta({ paidAmount: 50 })))],
     ['de mesa', () => m.get.mockResolvedValue(reporte(cuenta({ tableName: '7' })))],
-  ])('%s no aparece «Cancelar orden»', async (_caso, preparar) => {
+  ])('%s no aparece «Cancelar cuenta»', async (_caso, preparar) => {
     preparar()
     const user = userEvent.setup()
     montar()
@@ -178,7 +178,7 @@ describe('Cuentas por cobrar — Cancelar orden', () => {
 })
 
 // hz:fefe1a4f:D4 — la ventana no se cierra mientras guarda, y lo marcado `repetible` no lo sigue el guardado seguro: necesita su plazo.
-it('«Liquidar Orden» se rinde a los 45 s si el SERVIDOR nunca contesta', async () => {
+it('«Liquidar cuenta» se rinde a los 45 s si el SERVIDOR nunca contesta', async () => {
   const user = userEvent.setup()
   montar()
   await abrirMenu(user)
@@ -189,7 +189,7 @@ it('«Liquidar Orden» se rinde a los 45 s si el SERVIDOR nunca contesta', async
   )
 })
 
-it('«Liquidar Orden» sin respuesta: no dice que falló, relee la lista y la ventana sigue con sus notas', async () => {
+it('«Liquidar cuenta» sin respuesta: no dice que falló, relee la lista y la ventana sigue con sus notas', async () => {
   m.post.mockRejectedValue(Object.assign(new Error('timeout of 45000ms exceeded'), { code: 'ECONNABORTED' }))
   const user = userEvent.setup()
   const { invalidate } = montar()
