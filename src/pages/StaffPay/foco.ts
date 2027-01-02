@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 
-const usable = (el: Element | null | undefined): el is HTMLElement =>
+export const usable = (el: Element | null | undefined): el is HTMLElement =>
   !!el && el !== document.body && el.isConnected && !el.matches(':disabled')
 
 /** Anillo de foco para los encabezados que reciben el foco por programa (`tabIndex -1`): se ve con teclado, no con ratón. */
