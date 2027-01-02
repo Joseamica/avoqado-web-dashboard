@@ -29,6 +29,10 @@ export interface Discount {
 
 	// Automatic application
 	isAutomatic: boolean
+	/** Se pone solo en la caja (hz:3d4be3d8:D3). Ausente = el SERVIDOR todavía no lo conoce. */
+	autoApplyInPos?: boolean
+	/** La versión de la regla que se abrió (sólo en el detalle). Ausente = el SERVIDOR todavía no la manda. */
+	fingerprint?: string
 	priority: number
 
 	// Rules
@@ -70,6 +74,11 @@ export interface Discount {
 	active: boolean
 	createdAt: string
 	updatedAt: string
+
+	source?: string | null
+	/** Sólo en el detalle. */
+	hasActiveCoupon?: boolean
+	hasAssignedCustomers?: boolean
 
 	/** Si cabe en una liga de pago (la lista del servidor lo calcula). */
 	paymentLinkCompatibility?: { ok: boolean; razon: string | null }
@@ -162,6 +171,7 @@ export interface CreateDiscountRequest {
 	targetModifierGroupIds?: string[]
 	customerGroupId?: string
 	isAutomatic?: boolean
+	autoApplyInPos?: boolean
 	priority?: number
 	minPurchaseAmount?: number
 	maxDiscountAmount?: number
@@ -187,10 +197,24 @@ export interface CreateDiscountRequest {
 	active?: boolean
 }
 
-// null en un límite de usos = sin límite (D14: vaciar el campo al editar).
-export type UpdateDiscountRequest = Omit<Partial<CreateDiscountRequest>, 'maxTotalUses' | 'maxUsesPerCustomer'> & {
-	maxTotalUses?: number | null
-	maxUsesPerCustomer?: number | null
+// Lo que al editar se quita con null (D14: vaciar un límite = sin límite); en el grupo de clientes = ya no es de un grupo.
+type SeQuitaConNull =
+	| 'description'
+	| 'customerGroupId'
+	| 'minPurchaseAmount'
+	| 'maxDiscountAmount'
+	| 'maxTotalUses'
+	| 'maxUsesPerCustomer'
+	| 'validFrom'
+	| 'validUntil'
+	| 'timeFrom'
+	| 'timeUntil'
+
+export type UpdateDiscountRequest = Omit<Partial<CreateDiscountRequest>, SeQuitaConNull> & {
+	[Campo in SeQuitaConNull]?: CreateDiscountRequest[Campo] | null
+} & {
+	/** La `fingerprint` del descuento que se abrió: si la regla ya es otra, 409. */
+	expectedFingerprint?: string
 }
 
 export interface CreateCouponRequest {

@@ -17,6 +17,7 @@ vi.mock('@/components/date-range-picker', () => ({ DateRangePicker: () => null }
 vi.mock('@/components/PageTitleWithInfo', () => ({ PageTitleWithInfo: ({ title }: { title: string }) => <h1>{title}</h1> }))
 vi.mock('@/services/reports/appliedDiscounts.service', () => ({
   SIN_MOTIVO: '__SIN_MOTIVO__',
+  AUTOMATICO: '__AUTOMATICO__',
   fetchAppliedDiscounts: (...a: unknown[]) => m.fetch(...a),
   appliedDiscountsKeys: { report: (f: unknown) => ['applied-discounts', f] },
 }))
@@ -113,6 +114,33 @@ describe('AppliedDiscounts', () => {
     await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'Queja del cliente', page: 1 })))
     fireEvent.click(screen.getByRole('button', { name: /Sin motivo/ }))
     await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ reason: '__SIN_MOTIVO__' })))
+  })
+
+  // hz:3d4be3d8:D3: el que se puso solo no lo escogió nadie, así que no le falta un motivo.
+  it('uno que se puso solo dice «Automático», aparte de los que alguien dio sin motivo, y se puede filtrar', async () => {
+    const [fila] = reporte().rows
+    m.fetch.mockResolvedValue(
+      reporte({
+        porMotivo: [
+          { reason: null, isAutomatic: true, count: 4, amount: 60 },
+          { reason: null, isAutomatic: false, count: 1, amount: 15 },
+        ],
+        rows: [
+          { ...fila, id: 'od-1', name: 'Martes', reason: null, reasonComment: null, appliedBy: null, isAutomatic: true },
+          { ...fila, id: 'od-2', name: 'A mano', reason: null, reasonComment: null, isAutomatic: false },
+          { ...fila, id: 'od-3', name: 'Con motivo', isAutomatic: true },
+        ],
+      }),
+    )
+    renderPage()
+    expect(await screen.findByRole('row', { name: /Martes Automático/ })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /A mano Sin motivo/ })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /Con motivo Queja del cliente/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Automático/ }))
+    await waitFor(() => expect(m.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ reason: '__AUTOMATICO__', page: 1 })))
+    expect(screen.getByRole('button', { name: /^Automático/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^Sin motivo/ })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('«Siguiente» pide la página 2 (el total nunca se trunca)', async () => {

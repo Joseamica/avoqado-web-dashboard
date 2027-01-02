@@ -2,7 +2,7 @@
  * Reporte «Descuentos» (encargo f998c8, founder «A», como el «Discount Reasons» de Toast): qué descuentos se dieron en el periodo,
  * cuánto y por qué. Arriba, el total y una tarjeta por motivo (exactos, del servidor); abajo, la lista paginada con su motivo,
  * comentario, quién lo aplicó y quién lo aprobó. Tocar un motivo filtra la lista; «Sin motivo» son los de apps viejas, la terminal
- * o de antes de prender «Pedir motivo».
+ * o de antes de prender «Pedir motivo», y «Automático» los que se pusieron solos.
  */
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,7 +21,7 @@ import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { Currency } from '@/utils/currency'
 import { getLast7Days, useVenueDateTime } from '@/utils/datetime'
 import { useAuth } from '@/context/AuthContext'
-import { appliedDiscountsKeys, fetchAppliedDiscounts, SIN_MOTIVO } from '@/services/reports/appliedDiscounts.service'
+import { appliedDiscountsKeys, AUTOMATICO, fetchAppliedDiscounts, SIN_MOTIVO } from '@/services/reports/appliedDiscounts.service'
 
 const GlassCard: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className }) => (
   <div className={cn('relative rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm shadow-sm', className)}>{children}</div>
@@ -58,10 +58,13 @@ export default function AppliedDiscounts() {
   const data = query.data
   const isLoading = data === undefined && !falloDeCarga(query)
 
-  const reasonLabel = (r: string | null) => r ?? t('appliedDiscounts.noReason', { defaultValue: 'Sin motivo' })
+  const reasonLabel = (d: { reason: string | null; isAutomatic?: boolean }) =>
+    d.reason ??
+    (d.isAutomatic
+      ? t('appliedDiscounts.automatic', { defaultValue: 'Automático' })
+      : t('appliedDiscounts.noReason', { defaultValue: 'Sin motivo' }))
 
-  const elegirMotivo = (r: string | null) => {
-    const valor = r ?? SIN_MOTIVO
+  const elegirMotivo = (valor: string) => {
     setReason(prev => (prev === valor ? undefined : valor))
     setPage(1)
   }
@@ -131,19 +134,20 @@ export default function AppliedDiscounts() {
                   <p className="text-sm font-medium mb-2">{t('appliedDiscounts.byReason', { defaultValue: 'Por motivo' })}</p>
                   <div className="flex flex-wrap gap-2">
                     {data.porMotivo.map(m => {
-                      const activo = reason === (m.reason ?? SIN_MOTIVO)
+                      const valor = m.reason ?? (m.isAutomatic ? AUTOMATICO : SIN_MOTIVO)
+                      const activo = reason === valor
                       return (
                         <button
                           type="button"
-                          key={m.reason ?? SIN_MOTIVO}
-                          onClick={() => elegirMotivo(m.reason)}
+                          key={valor}
+                          onClick={() => elegirMotivo(valor)}
                           aria-pressed={activo}
                           className={cn(
                             'rounded-full border px-3 py-1 text-sm transition-colors cursor-pointer',
                             activo ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-muted/40 hover:bg-muted',
                           )}
                         >
-                          <span className={cn(!m.reason && !activo && 'italic text-muted-foreground')}>{reasonLabel(m.reason)}</span>
+                          <span className={cn(!m.reason && !activo && 'italic text-muted-foreground')}>{reasonLabel(m)}</span>
                           <span className={cn('ml-1.5', activo ? 'text-primary-foreground/80' : 'text-muted-foreground')}>
                             {m.count} · {Currency(m.amount)}
                           </span>
@@ -200,7 +204,7 @@ export default function AppliedDiscounts() {
                     <td className="px-4 py-3 text-sm">{r.name}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col">
-                        <span className={cn('text-sm', !r.reason && 'italic text-muted-foreground')}>{reasonLabel(r.reason)}</span>
+                        <span className={cn('text-sm', !r.reason && 'italic text-muted-foreground')}>{reasonLabel(r)}</span>
                         {r.reasonComment && <span className="text-xs text-muted-foreground line-clamp-2">{r.reasonComment}</span>}
                       </div>
                     </td>

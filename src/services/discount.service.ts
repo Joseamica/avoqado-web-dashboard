@@ -1,4 +1,5 @@
 import api from '@/api'
+import type { ReceiptDevices } from '@/services/receiptLayout.service'
 import type {
 	Discount,
 	DiscountStats,
@@ -74,6 +75,13 @@ export const discountService = {
 	// Clone discount
 	async cloneDiscount(venueId: string, discountId: string): Promise<Discount> {
 		const response = await api.post(`/api/v1/dashboard/venues/${venueId}/discounts/${discountId}/clone`)
+		return response.data
+	},
+
+	// Qué cajas ya ponen solo un descuento (hz:3d4be3d8:D3). `deFondo`: es un aviso dentro del formulario; si falla, no saca a
+	// quien lo está llenando.
+	async getDiscountPosDevices(venueId: string): Promise<ReceiptDevices> {
+		const response = await api.get(`/api/v1/dashboard/venues/${venueId}/discounts/pos-devices`, { deFondo: true })
 		return response.data
 	},
 

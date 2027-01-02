@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import DataTable from '@/components/data-table'
 import { PermissionGate } from '@/components/PermissionGate'
 import { DiscountWizard } from './components/DiscountWizard'
+import { alcanceDelDescuento, diasYHorasDelDescuento, lugaresDondeSePoneSolo } from './components/motivoNoEntraSolo'
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -162,9 +163,6 @@ export default function Discounts() {
 	// Format validity period
 	const formatValidityPeriod = useCallback(
 		(discount: Discount) => {
-			if (!discount.validFrom && !discount.validUntil) {
-				return tCommon('validAlways')
-			}
 			if (discount.validFrom && discount.validUntil) {
 				const from = new Date(discount.validFrom).toLocaleDateString(getIntlLocale(i18n.language), { timeZone: venueTimezone })
 				const to = new Date(discount.validUntil).toLocaleDateString(getIntlLocale(i18n.language), { timeZone: venueTimezone })
@@ -176,9 +174,9 @@ export default function Discounts() {
 			if (discount.validUntil) {
 				return tCommon('validUntil', { date: new Date(discount.validUntil).toLocaleDateString(getIntlLocale(i18n.language), { timeZone: venueTimezone }) })
 			}
-			return tCommon('validAlways')
+			return ''
 		},
-		[i18n.language, venueTimezone, t]
+		[i18n.language, venueTimezone, tCommon]
 	)
 
 	// Get discount status
@@ -248,7 +246,7 @@ export default function Discounts() {
 				header: t('discounts.list.columns.scope'),
 				cell: ({ row }) => (
 					<span className="text-sm">
-						{t(`discounts.form.scopes.${row.original.scope}`)}
+						{alcanceDelDescuento(row.original, t)}
 					</span>
 				),
 			},
@@ -258,10 +256,10 @@ export default function Discounts() {
 				cell: ({ row }) => (
 					<div className="font-medium">
 						{formatDiscountValue(row.original)}
-						{row.original.isAutomatic && (
-							<Badge variant="secondary" className="ml-2 text-xs">
-								{t('discounts.stats.automaticDiscounts')}
-							</Badge>
+						{(row.original.autoApplyInPos || row.original.isAutomatic) && (
+							<div className="text-xs font-normal text-muted-foreground">
+								{t('discounts.list.autoApply', { places: lugaresDondeSePoneSolo(row.original, t) })}
+							</div>
 						)}
 					</div>
 				),
@@ -271,7 +269,7 @@ export default function Discounts() {
 				header: t('discounts.list.columns.validPeriod'),
 				cell: ({ row }) => (
 					<span className="text-sm text-muted-foreground">
-						{formatValidityPeriod(row.original)}
+						{[formatValidityPeriod(row.original), diasYHorasDelDescuento(row.original, t)].filter(Boolean).join(' · ') || tCommon('validAlways')}
 					</span>
 				),
 			},
@@ -281,8 +279,8 @@ export default function Discounts() {
 				cell: ({ row }) => (
 					<div className="text-center">
 						{row.original.maxTotalUses
-							? tCommon('usesFormat', { current: row.original.currentUses, max: row.original.maxTotalUses })
-							: tCommon('usesUnlimited', { current: row.original.currentUses })}
+							? tCommon('usesFormat', { current: row.original.currentUses, max: row.original.maxTotalUses, count: row.original.maxTotalUses })
+							: tCommon('usesUnlimited', { current: row.original.currentUses, count: row.original.currentUses })}
 					</div>
 				),
 			},

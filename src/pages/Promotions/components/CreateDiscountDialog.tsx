@@ -14,9 +14,13 @@ import type { CreateDiscountRequest, Discount } from '@/types/discount'
 import { DiscountType, DiscountScope } from '@/types'
 
 import { DiscountFormFields } from './DiscountFormFields'
+import { rechazoJuntoALaCasilla } from './motivoNoEntraSolo'
 import { useDiscountFormData } from '../hooks/useDiscountFormData'
 import { vigenciaDelFormulario } from '../paraGuardar'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
+
+/** El descuento nace para el cupón que se está creando, y con cupón no puede ponerse solo en la caja. */
+const PARA_UN_CUPON = { hasActiveCoupon: true }
 
 interface CreateDiscountDialogProps {
   venueId: string
@@ -50,6 +54,7 @@ export function CreateDiscountDialog({ venueId, open, onOpenChange, onSuccess }:
       targetItemIds: [],
       targetCategoryIds: [],
       customerGroupId: '',
+      autoApplyInPos: false,
       isAutomatic: false,
       priority: 0,
       minPurchaseAmount: undefined,
@@ -101,6 +106,7 @@ export function CreateDiscountDialog({ venueId, open, onOpenChange, onSuccess }:
         description: error.response?.data?.message || t('discounts.toasts.error'),
         variant: 'destructive',
       })
+      rechazoJuntoALaCasilla(form, error)
     },
     onSettled: () => {
       enVuelo.current = false
@@ -172,6 +178,7 @@ export function CreateDiscountDialog({ venueId, open, onOpenChange, onSuccess }:
               categoryOptions={categoryOptions}
               customerGroupOptions={customerGroupOptions}
               dayOptions={dayOptions}
+              guardado={PARA_UN_CUPON}
             />
 
             <DialogFooter>

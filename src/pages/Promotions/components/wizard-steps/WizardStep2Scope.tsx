@@ -214,9 +214,14 @@ export function WizardStep2Scope({ form, products, categoryOptions, customerGrou
         <FormField
           control={form.control}
           name="customerGroupId"
+          // Sin grupo, el SERVIDOR lo aplica a todos.
+          rules={{
+            required: t('discounts.form.validation.customerGroupRequired'),
+            onChange: () => form.clearErrors('customerGroupId'),
+          }}
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{t('discounts.form.fields.customerGroup')}</FormLabel>
+              <FormLabel>{t('discounts.form.fields.customerGroup')} *</FormLabel>
               <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
                   <SelectTrigger>

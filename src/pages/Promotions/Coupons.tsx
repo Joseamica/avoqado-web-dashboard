@@ -225,8 +225,8 @@ export default function Coupons() {
         cell: ({ row }) => (
           <div className="text-center">
             {row.original.maxUses
-              ? tCommon('usesFormat', { current: row.original.currentUses, max: row.original.maxUses })
-              : tCommon('usesUnlimited', { current: row.original.currentUses })}
+              ? tCommon('usesFormat', { current: row.original.currentUses, max: row.original.maxUses, count: row.original.maxUses })
+              : tCommon('usesUnlimited', { current: row.original.currentUses, count: row.original.currentUses })}
           </div>
         ),
       },

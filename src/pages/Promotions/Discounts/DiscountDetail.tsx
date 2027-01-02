@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import discountService from '@/services/discount.service'
 import type { Discount } from '@/types/discount'
 import { DiscountWizard } from '../components/DiscountWizard'
+import { alcanceDelDescuento, horasDelDescuento, lugaresDondeSePoneSolo } from '../components/motivoNoEntraSolo'
 import { useVenueDateTime, zonaValida } from '@/utils/datetime'
 import { useDiscountFormData } from '../hooks/useDiscountFormData'
 
@@ -71,18 +72,10 @@ function formatDiscountValue(discount: Discount, currencySymbol = '$'): string {
   }
 }
 
-// Format time range
-function formatTimeRange(timeFrom?: string, timeUntil?: string, t?: (key: string) => string): string {
-  if (!timeFrom && !timeUntil) {
-    return t?.('discounts.detail.empty.allDay') || 'Todo el día'
-  }
-  return `${timeFrom || '00:00'} - ${timeUntil || '23:59'}`
-}
-
 // Format date
-function formatDate(dateString?: string, t?: (key: string) => string, timeZone?: string): string {
+function formatDate(dateString: string | undefined, sinFecha: string, timeZone?: string): string {
   if (!dateString) {
-    return t?.('discounts.detail.empty.always') || 'Siempre'
+    return sinFecha
   }
   // D37: el día del negocio, no el de la computadora.
   return new Date(dateString).toLocaleDateString(undefined, { timeZone })
@@ -104,9 +97,10 @@ export default function DiscountDetail() {
   const discountQuery = useQuery({
     queryKey: ['discount', venueId, discountId],
     queryFn: () => discountService.getDiscount(venueId, discountId!),
-    enabled: !!venueId && !!discountId,
+    // Con el asistente abierto no se vuelve a leer, ni «Editar» lo abre a media lectura: al llegar borraría lo escrito (hz:3d4be3d8:D3).
+    enabled: !!venueId && !!discountId && !isEditWizardOpen,
   })
-  const { data: discount, isLoading } = discountQuery
+  const { data: discount, isLoading, isFetching } = discountQuery
 
   // Set breadcrumb to show discount name instead of ID
   useEffect(() => {
@@ -150,9 +144,10 @@ export default function DiscountDetail() {
     { id: 'config', label: t('discounts.detail.tabs.config') },
   ]
 
-  const handleEditSuccess = () => {
-    setIsEditWizardOpen(false)
-    queryClient.invalidateQueries({ queryKey: ['discount', venueId, discountId] })
+  // Al cerrar se vuelve a leer, también si no se pudo guardar: quien leyó «Alguien más lo cambió…» lo abre otra vez y ya ve lo de hoy.
+  const abrirOCerrar = (abierto: boolean) => {
+    setIsEditWizardOpen(abierto)
+    if (!abierto) queryClient.invalidateQueries({ queryKey: ['discount', venueId, discountId] })
   }
 
   if (isLoading) {
@@ -197,7 +192,7 @@ export default function DiscountDetail() {
             <Badge variant="outline">{t(`discounts.form.types.${discount.type}`)}</Badge>
           </div>
           <PermissionGate permission="discounts:update">
-            <Button onClick={() => setIsEditWizardOpen(true)}>
+            <Button onClick={() => setIsEditWizardOpen(true)} disabled={isFetching}>
               <Pencil className="mr-2 h-4 w-4" />
               {tCommon('edit')}
             </Button>
@@ -240,13 +235,7 @@ export default function DiscountDetail() {
       </div>
 
       {/* Edit Wizard Dialog */}
-      <DiscountWizard
-        open={isEditWizardOpen}
-        onOpenChange={setIsEditWizardOpen}
-        venueId={venueId}
-        editDiscount={discount}
-        onSuccess={handleEditSuccess}
-      />
+      <DiscountWizard open={isEditWizardOpen} onOpenChange={abrirOCerrar} venueId={venueId} editDiscount={discount} />
     </>
   )
 }
@@ -306,7 +295,7 @@ function ScopeTab({ discount, t, productNamesMap, categoryNamesMap, customerGrou
         <CardContent className="space-y-6">
           <InfoRow
             label={t('discounts.form.fields.scope')}
-            value={<Badge variant="outline">{t(`discounts.form.scopes.${discount.scope}`)}</Badge>}
+            value={<Badge variant="outline">{alcanceDelDescuento(discount, t)}</Badge>}
           />
 
           {/* Target Products */}
@@ -405,7 +394,7 @@ function RulesTab({ discount, t }: TabProps) {
           />
           <InfoRow
             label={t('discounts.form.fields.maxDiscountAmount')}
-            value={discount.maxDiscountAmount ? `$${discount.maxDiscountAmount.toFixed(2)}` : t('discounts.detail.empty.noLimit')}
+            value={discount.maxDiscountAmount != null ? `$${discount.maxDiscountAmount.toFixed(2)}` : t('discounts.detail.empty.noLimit')}
           />
           <InfoRow
             label={t('discounts.form.fields.maxTotalUses')}
@@ -424,10 +413,10 @@ function RulesTab({ discount, t }: TabProps) {
           <CardTitle>{t('discounts.detail.sections.timeRestrictions')}</CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-6">
-          <InfoRow label={t('discounts.form.fields.validFrom')} value={formatDate(discount.validFrom, t, venueTimezone)} />
-          <InfoRow label={t('discounts.form.fields.validUntil')} value={formatDate(discount.validUntil, t, venueTimezone)} />
+          <InfoRow label={t('discounts.form.fields.validFrom')} value={formatDate(discount.validFrom, t('discounts.detail.empty.noStart'), venueTimezone)} />
+          <InfoRow label={t('discounts.form.fields.validUntil')} value={formatDate(discount.validUntil, t('discounts.detail.empty.noEnd'), venueTimezone)} />
           <InfoRow label={t('discounts.form.fields.daysOfWeek')} value={<DaysOfWeekBadges days={discount.daysOfWeek} />} />
-          <InfoRow label={t('discounts.detail.fields.timeRange')} value={formatTimeRange(discount.timeFrom, discount.timeUntil, t)} />
+          <InfoRow label={t('discounts.detail.fields.timeRange')} value={horasDelDescuento(discount) || t('discounts.detail.empty.allDay')} />
         </CardContent>
       </Card>
     </div>
@@ -443,7 +432,10 @@ function ConfigTab({ discount, t }: TabProps) {
         <CardTitle>{t('discounts.detail.sections.advanced')}</CardTitle>
       </CardHeader>
       <CardContent className="grid grid-cols-2 gap-6">
-        <InfoRow label={t('discounts.form.fields.isAutomatic')} value={<BooleanBadge value={discount.isAutomatic} />} />
+        <InfoRow
+          label={t('discounts.form.autoApply.title')}
+          value={lugaresDondeSePoneSolo(discount, t) || t('discounts.form.autoApply.none')}
+        />
         <InfoRow label={t('discounts.form.fields.priority')} value={discount.priority} />
         <InfoRow label={t('discounts.form.fields.isStackable')} value={<BooleanBadge value={discount.isStackable} />} />
         <InfoRow label={t('discounts.form.fields.applyBeforeTax')} value={<BooleanBadge value={discount.applyBeforeTax} />} />

@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import i18n from '@/i18n'
 import { datosDe, detailValueOf, toDetailRows } from '../formatActivity'
+import ventasEn from '@/locales/en/orders.json'
+import ventasEs from '@/locales/es/orders.json'
 
 // hz:bbceb700:D11 — los nombres de los datos ya se leían en español (D8), pero los valores salían en código:
 // «Unidad: KILOGRAM», «Motivo: DROPPED», «Hecho sin internet: true».
@@ -107,14 +109,14 @@ describe('bitácora: los valores se leen sin códigos', () => {
       'Se aplica a: Productos Específicos; Usos totales máximos: 5 → —; Usos máximos: — → 50; Usos máximos por cliente: — → 1; ' +
         'Requiere aprobación: Sí; Se pone solo en la tienda en línea: No; Grupo de clientes: Frecuentes; Cantidad a comprar: 1 → 2; ' +
         'Cantidad a recibir: 1 → 2; Descuento en productos recibidos: 100 % → 50 %; Comprar de productos: 0 → 1 (+1); ' +
-        'Recibir de productos: 2 → 1 (−1); Acumulable: Sí; Aplicar antes de impuestos: No',
+        'Recibir de productos: 2 → 1 (−1); Se pone solo en la caja: Sí; Acumulable: Sí; Aplicar antes de impuestos: No',
     ],
     [
       'en',
       'Applies to: Specific Products; Maximum total uses: 5 → —; Maximum uses: — → 50; Maximum uses per customer: — → 1; ' +
         'Requires approval: Yes; Applies by itself in the online store: No; Customer group: Frecuentes; Buy quantity: 1 → 2; ' +
         'Get quantity: 1 → 2; Discount on get items: 100 % → 50 %; Buy from products: 0 → 1 (+1); ' +
-        'Get from products: 2 → 1 (−1); Stackable: Yes; Apply before tax: No',
+        'Get from products: 2 → 1 (−1); Applies by itself at the register: Yes; Stackable: Yes; Apply before tax: No',
     ],
   ])('un descuento cambiado dice qué cambió, sin nombres de programa (%s)', async (idioma, leido) => {
     await i18n.changeLanguage(idioma)
@@ -131,6 +133,7 @@ describe('bitácora: los valores se leen sin códigos', () => {
       getDiscountPercent: '100 % → 50 %',
       buyItemIds: '0 → 1 (+1)',
       getItemIds: '2 → 1 (−1)',
+      autoApplyInPos: true,
       isStackable: true,
       applyBeforeTax: false,
     }
@@ -173,6 +176,64 @@ describe('bitácora: los valores se leen sin códigos', () => {
     ).toBe(leido)
     expect(['PERCENTAGE', 'FIXED_AMOUNT', 'COMP'].map(type => filas('Discount', { type }).type)).toEqual(tipos)
     await i18n.changeLanguage('es')
+  })
+
+  // Como lo guarda la base: ordena las llaves por su largo, y «hoy» (cómo está ahora en el panel) queda antes que el descuento mismo.
+  it('un descuento automático sin comprobar dice de qué aparato vino y, por renglón, qué descuento, cuánto y por qué (hz:3d4be3d8:D3)', () => {
+    const leer = () =>
+      Object.fromEntries(
+        renglones('Order', {
+          source: 'AVOQADO_ANDROID',
+          enLaCola: true,
+          renglones: [
+            {
+              hoy: { name: 'Hora nueva', value: 15, active: false },
+              name: 'Hora feliz',
+              pesos: 10,
+              value: 20,
+              itemId: ID,
+              motivo: 'HORA',
+              addedAt: '2026-12-28T22:10:00.000Z',
+              emitidaEn: '2026-12-28T12:00:00.000Z',
+              discountId: ID,
+            },
+            { pesos: 0, itemId: ID, motivo: 'FIRMA' },
+          ],
+          orderNumber: '15',
+        }).map(r => [r.label, r.value]),
+      )
+    expect(leer()).toEqual({
+      Origen: 'Avoqado Android',
+      Folio: '15',
+      'Hecho sin internet': 'Sí',
+      Descuentos:
+        'Nombre: Hora feliz · Descuento (MXN): 10 · Valor: 20 · Motivo: Fuera de su fecha, día u hora · ' +
+        'Agregado el: 2026-12-28T22:10:00.000Z · Descuento enviado a la caja el: 2026-12-28T12:00:00.000Z · ' +
+        'En el panel (Nombre: Hora nueva · Valor: 15 · Activo: No); ' +
+        'Descuento (MXN): 0 · Motivo: La caja mandó un descuento que Avoqado no reconoce: la venta se guardó sin él',
+    })
+  })
+
+  it.each(['HORA', 'PRODUCTO_NO_PARTICIPA', 'DESCUENTO_CAMBIO', 'DESCUENTO_BORRADO', 'FIRMA'])('el motivo %s se lee en los dos idiomas', async motivo => {
+    for (const idioma of ['es', 'en']) {
+      await i18n.changeLanguage(idioma)
+      expect(filas('Order', { motivo }).motivo, idioma).not.toBe(motivo)
+    }
+    await i18n.changeLanguage('es')
+  })
+
+  it('de dónde vino una venta se lee como en su detalle, en los dos idiomas; lo que la bitácora ya nombraba no cambia', async () => {
+    const origen = (source: string) => filas('Order', { source }).source
+    for (const [idioma, venta] of [
+      ['es', ventasEs],
+      ['en', ventasEn],
+    ] as const) {
+      await i18n.changeLanguage(idioma)
+      const { TPV: _tpv, KIOSK: _kiosk, POS: _pos, ...sinNombrar } = venta.drawer.sources
+      expect(Object.fromEntries(Object.keys(sinNombrar).map(s => [s, origen(s)])), idioma).toEqual(sinNombrar)
+    }
+    await i18n.changeLanguage('es')
+    expect(['TPV', 'KIOSK', 'POS'].map(origen)).toEqual(['Terminal', 'Kiosco', 'Punto de venta'])
   })
 
   it('una lista que sólo trae ids dice cuántos son', () => {
