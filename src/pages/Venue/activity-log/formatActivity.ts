@@ -360,11 +360,17 @@ export function quienLoHizo(
   return typeof nombre === 'string' && nombre ? nombre : null
 }
 
+/** De un pago anotado a mano (`manualPayment.service.ts` del SERVIDOR), lo que a una persona no le dice nada. */
+const DEL_SISTEMA = ['orderId', 'shadowOrder', 'waiterId', 'sesionDeValesCerrada']
+
 /**
  * El `data` de una acción, listo para `toDetailRows`. Al mover una pieza de un encargo, `null` es «Listo», que no es una etapa del negocio
- * (`tablero.service.ts` del SERVIDOR), y saldría «—»: se dice con la palabra de la ficha. Y el dinero de un encargo va en pesos.
+ * (`tablero.service.ts` del SERVIDOR), y saldría «—»: se dice con la palabra de la ficha. Y el dinero de un encargo va en pesos. De un pago anotado
+ * a mano sale sólo lo que se escribió: un «IVA: 0.00» diría que no llevó.
  */
 export function datosDe({ action, data }: { action: string; data?: unknown }, t: (key: string) => string): unknown {
+  if (action === 'payment.manual.create' && data)
+    return Object.fromEntries(Object.entries(data).filter(([k, v]) => !DEL_SISTEMA.includes(k) && v !== null && v !== '0.00'))
   if (!action.startsWith('WORK_ORDER_') || !data) return data
   return Object.fromEntries(
     Object.entries(data).map(([k, v]) => {

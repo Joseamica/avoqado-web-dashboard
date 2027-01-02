@@ -772,6 +772,7 @@
       "LOYALTY_POINTS_ADJUSTED": "Points de fidélité ajustés",
       "LOYALTY_POINTS_REDEEMED": "Points de fidélité échangés",
       "MANUAL_PAYMENT_RECORDED": "Paiement manuel enregistré",
+      "payment.manual.create": "Paiement noté à la main",
       "MANUAL_SALE_RECORDED_VIA_MCP": "Vente manuelle enregistrée via l'assistant",
       "MASTER_LOGIN_FAILED": "Connexion maître échouée",
       "MASTER_LOGIN_SUCCESS": "Connexion maître réussie",

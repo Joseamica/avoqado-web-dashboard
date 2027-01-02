@@ -1,7 +1,16 @@
 // El dinero de un encargo en la bitácora: el título dice cuánto, con la frase de su historial, y el detalle se lee en pesos y sin códigos.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import i18n from '@/i18n'
-import { accionesQueSeLlaman, actionLabel, actionTone, datosDe, detailValueOf, tituloDe, toDetailRows } from '../formatActivity'
+import {
+  accionesQueSeLlaman,
+  actionLabel,
+  actionTone,
+  datosDe,
+  detalleDelMovimiento,
+  detailValueOf,
+  tituloDe,
+  toDetailRows,
+} from '../formatActivity'
 
 const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, { ns: 'organization', ...o }) as string
 const titulo = (action: string, data?: unknown) => tituloDe({ action: `WORK_ORDER_${action}`, data }, t)
@@ -89,5 +98,54 @@ describe('bitácora: el dinero de un encargo', () => {
     expect(actionTone('WORK_ORDER_PAYMENT_CORRECTED')).toBe('attention')
     expect(actionTone('WORK_ORDER_PAYMENT_ADDED')).toBe('positive')
     expect(actionTone('TIME_ENTRY_BREAK_CORRECTED')).toBe('neutral')
+  })
+})
+
+// Cada abono deja dos renglones: «Se anotó un abono de…» y éste, que también deja «Registrar pago manual». Su clave trae puntos.
+describe('bitácora: un pago anotado a mano', () => {
+  const PAGO = { action: 'payment.manual.create', entity: 'Payment' }
+  const CEROS = { tipAmount: '0.00', taxAmount: '0.00', discountAmount: '0.00' }
+  const ABONO = {
+    ...{ orderId: 'cm0000000000000000000000b', shadowOrder: false, amount: '500.00', ...CEROS },
+    ...{ method: 'CASH', source: 'OTHER', externalSource: null, waiterId: null, reason: null },
+  }
+  const leido = (data: object) => detalleDelMovimiento({ ...PAGO, data }, t, undefined, iso => iso).map(r => `${r.label}: ${r.value}`)
+  const antes = i18n.language
+  afterAll(() => i18n.changeLanguage(antes))
+
+  it('en español: su nombre, lo que se escribió y nada que sólo le sirva al sistema', async () => {
+    await i18n.changeLanguage('es')
+    expect(tituloDe(PAGO, t)).toBe('Pago anotado a mano')
+    expect(accionesQueSeLlaman('anotado a mano', [PAGO.action, 'PAYMENT_REFUNDED'], t)).toBe(PAGO.action)
+    expect(leido(ABONO)).toEqual(['Monto: 500.00', 'Método: Efectivo', 'Origen: Otro'])
+    expect(
+      leido({
+        ...ABONO,
+        ...{ shadowOrder: true, tipAmount: '50.00', taxAmount: '80.00', discountAmount: '20.00', externalSource: 'Otra app' },
+        ...{ waiterId: 'cm0000000000000000000000a', reason: 'Pagó por fuera', sesionDeValesCerrada: true },
+      }),
+    ).toEqual([
+      'Monto: 500.00',
+      'Propina: 50.00',
+      'IVA: 80.00',
+      'Descuento: 20.00',
+      'Método: Efectivo',
+      'Origen: Otro',
+      'Proveedor externo: Otra app',
+      'Motivo: Pagó por fuera',
+    ])
+  })
+
+  it('y en inglés', async () => {
+    await i18n.changeLanguage('en')
+    expect(tituloDe(PAGO, t)).toBe('Payment recorded by hand')
+    expect(leido({ ...ABONO, taxAmount: '80.00', discountAmount: '20.00', externalSource: 'Otra app' })).toEqual([
+      'Amount: 500.00',
+      'Tax: 80.00',
+      'Discount: 20.00',
+      'Method: Cash',
+      'Source: Other',
+      'External provider: Otra app',
+    ])
   })
 })

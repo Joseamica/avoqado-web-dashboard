@@ -1244,6 +1244,9 @@
       "weekdays": "Días de la semana",
       "assignedStaffId": "Persona asignada",
       "tipAmount": "Propina",
+      "taxAmount": "IVA",
+      "discountAmount": "Descuento",
+      "externalSource": "Proveedor externo",
       "attemptStartedAt": "Inicio del intento con tarjeta",
       "recordedAt": "Registro de la tarjeta",
       "amountPesos": "Monto (MXN)",
@@ -2282,6 +2285,7 @@
       "LOYALTY_POINTS_REDEEMED": "Puntos de lealtad canjeados",
       "LOYALTY_POINTS_REVERSED_BY_REFUND": "Puntos de lealtad quitados por un reembolso",
       "MANUAL_PAYMENT_RECORDED": "Pago manual registrado",
+      "payment.manual.create": "Pago anotado a mano",
       "MANUAL_SALE_CREATED": "Venta capturada a mano",
       "MANUAL_SALE_RECORDED_VIA_MCP": "Venta manual registrada desde el asistente",
       "MANUAL_SALE_REJECTED_CREATED": "Venta capturada a mano como rechazada",
@@ -3500,6 +3504,10 @@
         "KIOSK": "Kiosco",
         "RECONCILER": "Revisión automática",
         "CORRECCION_MANUAL_PRODUCCION": "Corrección de Avoqado"
+      },
+      "source_Payment": {
+        "OTHER": "Otro",
+        "PHONE": "Teléfono"
       },
       "source_Shift": {
         "NEW": "Pantalla de cierre",

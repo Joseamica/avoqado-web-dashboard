@@ -1244,6 +1244,9 @@
       "weekdays": "Weekdays",
       "assignedStaffId": "Assigned person",
       "tipAmount": "Tip",
+      "taxAmount": "Tax",
+      "discountAmount": "Discount",
+      "externalSource": "External provider",
       "attemptStartedAt": "Card attempt started",
       "recordedAt": "Card recorded",
       "amountPesos": "Amount (MXN)",
@@ -2282,6 +2285,7 @@
       "LOYALTY_POINTS_REDEEMED": "Loyalty points redeemed",
       "LOYALTY_POINTS_REVERSED_BY_REFUND": "Loyalty points reversed by a refund",
       "MANUAL_PAYMENT_RECORDED": "Manual payment recorded",
+      "payment.manual.create": "Payment recorded by hand",
       "MANUAL_SALE_CREATED": "Manual sale created",
       "MANUAL_SALE_RECORDED_VIA_MCP": "Manual sale recorded via assistant",
       "MANUAL_SALE_REJECTED_CREATED": "Manual sale created as rejected",
@@ -3500,6 +3504,10 @@
         "KIOSK": "Kiosk",
         "RECONCILER": "Automatic check",
         "CORRECCION_MANUAL_PRODUCCION": "Avoqado correction"
+      },
+      "source_Payment": {
+        "OTHER": "Other",
+        "PHONE": "Phone"
       },
       "source_Shift": {
         "NEW": "Closing screen",
