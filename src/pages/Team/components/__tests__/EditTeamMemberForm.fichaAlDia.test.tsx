@@ -197,3 +197,9 @@ describe('Editar miembro: el conjunto sólo se manda si se tocó (D5)', () => {
     expect(onSuccess).not.toHaveBeenCalled()
   })
 })
+
+it('hz:4ee4657b:D1 — a la dueña con puesto menor aquí no se le ofrece cambiar el rol, y dice dónde se hace', () => {
+  montar({ ...miembro, role: 'MANAGER', effectiveRole: 'OWNER' })
+  expect(screen.getByText('edit.cannotChangeOwnerRole')).toBeInTheDocument()
+  expect(screen.getAllByRole('combobox')[0]).toBeDisabled()
+})

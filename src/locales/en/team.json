@@ -4,7 +4,7 @@
     "memberUpdatedDesc": "Successfully updated {{firstName}} {{lastName}} information.",
     "noChanges": "No changes",
     "noChangesDesc": "No changes detected to save.",
-    "cannotChangeOwnerRole": "You cannot change the role of an Owner.",
+    "cannotChangeOwnerRole": "An Owner's role can't be changed here: a business owner does it in Management › Team, inside the business.",
     "cannotChangeSuperadminRole": "You cannot change the role of a Super Administrator.",
     "cannotDeactivateOwner": "You cannot deactivate the owner of the venue.",
     "memberStatus": "Member Status",

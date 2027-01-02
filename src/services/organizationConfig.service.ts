@@ -215,6 +215,8 @@ export interface OrgTeamMember {
   // (Asana 1218125347443126: dos días persiguiendo el PIN equivocado).
   // Opcional para no romper una respuesta de un backend anterior al campo.
   accountActive?: boolean
+  // Su registro en el NEGOCIO (OWNER entra a todas las tiendas, tenga el rol que tenga en cada una): `esPropietarioDelNegocio`.
+  orgRole?: string
   status?: 'ACTIVE' | 'INACTIVE'
   venues: Array<{
     staffVenueId: string
@@ -240,7 +242,8 @@ export const getOrgTeam = async (orgId: string): Promise<{ team: OrgTeamMember[]
 }
 
 export const updateOrgTeamMemberRole = async (orgId: string, staffId: string, role: string): Promise<void> => {
-  await api.patch(`/api/v1/dashboard/organizations/${orgId}/team/${staffId}/role`, { role })
+  // Con plazo: la ventana de «Cambiar rol» no se deja cerrar mientras guarda. Repetirla deja lo mismo (hz:4ee4657b:D1).
+  await api.patch(`/api/v1/dashboard/organizations/${orgId}/team/${staffId}/role`, { role }, { timeout: 15_000 })
 }
 
 // 🔴 Estas tres mutaciones responden 200 en casos donde el usuario AÚN no puede entrar a

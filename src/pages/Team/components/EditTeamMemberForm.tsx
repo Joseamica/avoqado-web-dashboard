@@ -217,7 +217,9 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
   // Un dueño no se apaga desde aquí; la dueña de la organización tampoco, aunque aquí tenga otro puesto (rango del servidor; Codex r3 #5, D3)
   // La dueña no se apaga aquí: ni la de esta sucursal ni la de la organización (con otra ficha aquí). Codex r3 #5 y r4 #2.
-  const canDeactivate = teamMember.role !== StaffRole.OWNER && teamMember.effectiveRole !== StaffRole.OWNER
+  // Dueña aunque su puesto aquí sea menor: el SERVIDOR rechaza cambiarle el rol o desactivarla desde una sucursal (hz:4ee4657b:D1).
+  const esDuena = teamMember.role === StaffRole.OWNER || teamMember.effectiveRole === StaffRole.OWNER
+  const canDeactivate = !esDuena
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -241,7 +243,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
         <Select
           onValueChange={value => setSelectedRole(value as StaffRole)}
           value={selectedRole}
-          disabled={teamMember.role === StaffRole.OWNER || teamMember.role === StaffRole.SUPERADMIN}
+          disabled={esDuena || teamMember.role === StaffRole.SUPERADMIN}
         >
           <SelectTrigger data-autofocus>
             <SelectValue />
@@ -262,12 +264,10 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
             </p>
           </div>
         )}
-        {(teamMember.role === StaffRole.OWNER || teamMember.role === StaffRole.SUPERADMIN) && (
+        {(esDuena || teamMember.role === StaffRole.SUPERADMIN) && (
           <Alert>
             <Shield className="h-4 w-4" />
-            <AlertDescription>
-              {teamMember.role === StaffRole.OWNER ? t('edit.cannotChangeOwnerRole') : t('edit.cannotChangeSuperadminRole')}
-            </AlertDescription>
+            <AlertDescription>{esDuena ? t('edit.cannotChangeOwnerRole') : t('edit.cannotChangeSuperadminRole')}</AlertDescription>
           </Alert>
         )}
       </div>

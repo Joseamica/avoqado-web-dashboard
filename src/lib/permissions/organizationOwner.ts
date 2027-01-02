@@ -17,3 +17,11 @@ export function isOrganizationOwner(
   if (user?.role === 'SUPERADMIN') return true
   return !!organizationId && negociosPropios(user).has(organizationId)
 }
+
+/**
+ * ¿Esta persona del equipo es Propietario del NEGOCIO? (hz:4ee4657b:D1) No lo dice el rol que tenga en una sucursal. La invitada que
+ * todavía no acepta ya trae su registro, pero con la cuenta apagada: no cuenta. Un SERVIDOR anterior no manda los campos: no.
+ */
+export function esPropietarioDelNegocio(persona: { orgRole?: string | null; accountActive?: boolean }): boolean {
+  return persona.orgRole === 'OWNER' && persona.accountActive !== false
+}

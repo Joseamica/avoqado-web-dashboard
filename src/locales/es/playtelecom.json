@@ -340,7 +340,10 @@
     "searchPlaceholder": "Buscar usuario...",
     "noResults": "No se encontraron usuarios",
     "activityLog": "Registro de Actividad",
-    "noActivity": "Sin actividad registrada"
+    "noActivity": "Sin actividad registrada",
+    "ownerRoleHint": "Es Propietario del negocio y entra a todas las tiendas. Con otro rol sólo entrará a las tiendas marcadas abajo.",
+    "roleUnknown": "No se supo si se guardó. Revisa su rol y, si sigue igual, vuelve a intentarlo.",
+    "venuesUnknown": "No se supo si se guardaron las tiendas. Abre otra vez su ficha y revísalas."
   },
   "tpvConfig": {
     "title": "Configuración",

@@ -340,7 +340,10 @@
     "searchPlaceholder": "Search user...",
     "noResults": "No users found",
     "activityLog": "Activity Log",
-    "noActivity": "No activity recorded"
+    "noActivity": "No activity recorded",
+    "ownerRoleHint": "They are an owner of the business and can enter every store. With another role they will only enter the stores checked below.",
+    "roleUnknown": "We couldn't confirm whether it was saved. Check their role and, if it hasn't changed, try again.",
+    "venuesUnknown": "We couldn't confirm whether the stores were saved. Open their profile again and check them."
   },
   "tpvConfig": {
     "title": "Configuration",

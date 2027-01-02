@@ -351,7 +351,17 @@
     "phone": "Teléfono",
     "venues": "Sucursales",
     "joined": "Se unió",
-    "activityLoadError": "No se pudo cargar la actividad de esta persona."
+    "activityLoadError": "No se pudo cargar la actividad de esta persona.",
+    "businessOwner": "Propietario del negocio",
+    "changeRole": "Cambiar rol",
+    "newRole": "Rol nuevo",
+    "chooseNewRole": "Elige el rol nuevo",
+    "changeOwnerRoleTitle": "¿Cambiar el rol de {{name}}?",
+    "changeOwnerRoleDesc": "Dejará de ser Propietario del negocio: ya no verá los números ni los ajustes de todo el negocio.",
+    "changeOwnerRoleVenues": "Con el rol nuevo sólo entrará a {{venues}}.",
+    "changeOwnerRoleNoVenues": "No tiene ninguna sucursal activa, así que dejará de entrar al negocio.",
+    "andMoreVenues": "{{n}} más",
+    "roleUnknown": "No se supo si se guardó. Revisa su rol y, si sigue igual, vuelve a intentarlo."
   },
   "settings": {
     "title": "Ajustes de negocio",
