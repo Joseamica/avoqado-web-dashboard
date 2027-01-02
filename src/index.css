@@ -616,7 +616,8 @@ button:focus-visible {
   }
   .status-critical {
     background: color-mix(in oklch, var(--destructive) 15%, transparent);
-    color: var(--destructive-foreground);
+    /* `--destructive-foreground` es para encima del rojo lleno: casi blanco, sobre este rosa no se leía en claro. */
+    color: color-mix(in oklch, var(--destructive) 35%, var(--foreground));
     border-color: color-mix(in oklch, var(--destructive) 30%, transparent);
   }
 }
