@@ -36,9 +36,11 @@ import { useIsOrgWhiteLabel } from '@/hooks/useIsOrgWhiteLabel'
 import { useRoleConfig } from '@/hooks/use-role-config'
 import { useToast } from '@/hooks/use-toast'
 import { useOrgTeam, useOrgZones } from '@/hooks/useOrganizationConfig'
+import { esPropietarioDelNegocio } from '@/lib/permissions/organizationOwner'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
 import { falloDeCarga, reintentarSirve } from '@/lib/falloDeCarga'
 import { RATO_DEL_DOBLE_CLIC_MS, useCandado } from '@/lib/llaveDeEnvio'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { cn, includesNormalized } from '@/lib/utils'
 import {
   getOrgTeamMemberActivity,
@@ -102,6 +104,7 @@ interface OrgUserRow {
 
 const ACTION_TYPE_MAP: Record<string, AuditLogEntry['action']> = {
   ROLE_CHANGED: 'role_change',
+  ROLE_UPDATED: 'role_change',
   USER_ACTIVATED: 'login',
   USER_DEACTIVATED: 'logout',
   PASSWORD_RESET: 'password_reset',
@@ -111,6 +114,7 @@ const ACTION_TYPE_MAP: Record<string, AuditLogEntry['action']> = {
 
 const ACTION_MESSAGE_BUILDERS: Record<string, (data: Record<string, unknown> | null, by: string) => string> = {
   ROLE_CHANGED: (data, by) => `Rol cambiado de ${data?.oldRole || '?'} a ${data?.newRole || '?'} por ${by}`,
+  ROLE_UPDATED: (data, by) => `Rol cambiado a ${data?.newRole || '?'} en todas sus tiendas por ${by}`,
   USER_ACTIVATED: (_data, by) => `Usuario activado por ${by}`,
   USER_DEACTIVATED: (_data, by) => `Usuario desactivado por ${by}`,
   PASSWORD_RESET: (_data, by) => `Contraseña restablecida por ${by}`,
@@ -127,6 +131,9 @@ const tiendasDelPin = (member: OrgTeamMember) => {
   const activas = member.venues.filter(v => v.active)
   return activas.length > 0 ? activas : member.venues
 }
+
+/** Su rol: Propietario si lo es del negocio, aunque su primera tienda diga otro; si no, el de esa tienda (hz:4ee4657b:D1). */
+const rolDe = (member: OrgTeamMember) => (esPropietarioDelNegocio(member) ? StaffRole.OWNER : member.venues[0]?.role)
 
 const PIN_A_LA_VISTA_MS = 30_000
 
@@ -232,7 +239,7 @@ function MostrarPin(props: {
 // ---------- Component ----------
 
 export default function OrgUsersPage() {
-  const { t } = useTranslation(['playtelecom', 'common', 'team'])
+  const { t } = useTranslation(['playtelecom', 'common', 'team', 'organization'])
   const { orgId, venues: orgVenues } = useCurrentOrganization()
   const queryClient = useQueryClient()
   const { toast } = useToast()
@@ -262,6 +269,7 @@ export default function OrgUsersPage() {
 
   // Detail panel local state
   const [editRole, setEditRole] = useState<string>('')
+  const [rolTocado, setRolTocado] = useState(false)
   const [editVenueIds, setEditVenueIds] = useState<string[]>([])
   const [editPin, setEditPin] = useState('')
   const [editEmployeeCode, setEditEmployeeCode] = useState('')
@@ -303,8 +311,14 @@ export default function OrgUsersPage() {
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'activity'] })
     },
     onError: (error: any) => {
-      const msg = error?.response?.data?.message || t('playtelecom:users.roleUpdateError', { defaultValue: 'Error al actualizar rol' })
+      const enDuda = esRespuestaDudosa(error)
+      const msg = enDuda
+        ? t('playtelecom:users.roleUnknown', {
+            defaultValue: 'No se supo si se guardó el rol. Revísalo y toca «Guardar cambios» otra vez para terminar.',
+          })
+        : error?.response?.data?.message || t('playtelecom:users.roleUpdateError', { defaultValue: 'Error al actualizar rol' })
       toast({ title: msg, variant: 'destructive' })
+      if (enDuda) queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] })
     },
   })
 
@@ -345,6 +359,18 @@ export default function OrgUsersPage() {
       queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] })
     },
     onError: (error: any, variables) => {
+      // Sin respuesta no se sabe si quedó: ni «falló» ni las tiendas de antes. Se vuelve a leer y se cierra la ficha.
+      if (esRespuestaDudosa(error)) {
+        toast({
+          title: t('playtelecom:users.venuesUnknown', {
+            defaultValue: 'No se supo si se guardaron las tiendas. Abre otra vez su ficha y revisa sus tiendas y su rol.',
+          }),
+          variant: 'destructive',
+        })
+        queryClient.invalidateQueries({ queryKey: ['org-config', orgId, 'team'] })
+        if (fichaAbierta.current === variables.staffId) setSelectedUserId(null)
+        return
+      }
       const msg =
         error?.response?.data?.message || t('playtelecom:users.venuesUpdateError', { defaultValue: 'Error al actualizar tiendas' })
       toast({ title: msg, variant: 'destructive' })
@@ -413,18 +439,24 @@ export default function OrgUsersPage() {
 
   // ---------- Data Mapping ----------
 
+  const nombreDeAccion = useCallback((a: string) => t(`organization:activityLog.actions.${a}`, { defaultValue: a }), [t])
   const auditLogEntries: AuditLogEntry[] = useMemo(
     () =>
       (activityQuery.data ?? []).map((log: any) => ({
         id: log.id,
         timestamp: log.createdAt,
         action: ACTION_TYPE_MAP[log.action] || 'warning',
-        message: (ACTION_MESSAGE_BUILDERS[log.action] || ((_d: unknown, by: string) => `${log.action} por ${by}`))(
-          log.data,
+        // Ni «CASHIER» ni «STAFF_LOGIN»: el nombre del rol y el de la acción, como en el Registro de Actividad.
+        message: (ACTION_MESSAGE_BUILDERS[log.action] || ((_d, by) => `${nombreDeAccion(log.action)} por ${by}`))(
+          log.data && {
+            ...log.data,
+            oldRole: log.data.oldRole && getDisplayName(log.data.oldRole as StaffRole),
+            newRole: log.data.newRole && getDisplayName(log.data.newRole as StaffRole),
+          },
           log.performedBy,
         ),
       })),
-    [activityQuery.data],
+    [activityQuery.data, nombreDeAccion, getDisplayName],
   )
 
   // All venues from the org context
@@ -443,8 +475,7 @@ export default function OrgUsersPage() {
     () =>
       teamMembers.map(member => {
         const activeVenues = member.venues.filter(v => v.active)
-        // Use the first venue's role as the primary display role
-        const primaryRole = member.venues[0]?.role || 'VIEWER'
+        const primaryRole = rolDe(member) || 'VIEWER'
         // 🔴 La CUENTA manda. Tener una tienda asignada no basta: con `accountActive:false`
         // la terminal contesta «Pin Incorrecto» pase lo que pase, y este badge en verde fue
         // exactamente lo que mandó a perseguir el PIN durante dos días (Asana 1218125347443126).
@@ -471,7 +502,7 @@ export default function OrgUsersPage() {
   // ---------- Filter Options ----------
 
   const roleOptions = useMemo(() => {
-    const uniqueRoles = [...new Set(teamMembers.flatMap(m => m.venues.map(v => v.role)))]
+    const uniqueRoles = [...new Set(teamMembers.flatMap(m => [rolDe(m) || 'VIEWER', ...m.venues.map(v => v.role)]))]
     return uniqueRoles.map(role => ({
       value: role,
       label: getDisplayName(role as any) || role,
@@ -530,14 +561,14 @@ export default function OrgUsersPage() {
   // staffInfo.role is venue-scoped — null in org context. Fallback to user.role (global highest role).
   const currentUserRole = (staffInfo?.role || user?.role) as StaffRole | undefined
 
+  const esDeSoporte = selectedMember?.venues.some(v => v.role === StaffRole.SUPERADMIN) ?? false
+
   const canEditSelectedUser = useMemo(() => {
     if (!currentUserRole || !selectedMember) return false
-    const targetRole = selectedMember.venues[0]?.role as StaffRole | undefined
+    const targetRole = (esDeSoporte ? StaffRole.SUPERADMIN : rolDe(selectedMember)) as StaffRole | undefined
     if (!targetRole) return false
     return canModifyRole(currentUserRole, targetRole)
-  }, [currentUserRole, selectedMember])
-
-  const esDeSoporte = selectedMember?.venues.some(v => v.role === StaffRole.SUPERADMIN) ?? false
+  }, [currentUserRole, selectedMember, esDeSoporte])
 
   const _assignableRoles = useMemo(() => {
     if (!currentUserRole) return []
@@ -547,9 +578,10 @@ export default function OrgUsersPage() {
   // ---------- Detail Init ----------
 
   const initDetailState = useCallback((member: OrgTeamMember) => {
-    const primaryRole = member.venues[0]?.role || 'VIEWER'
+    const primaryRole = rolDe(member) || 'VIEWER'
     const activeVenueIds = member.venues.filter(v => v.active).map(v => v.id)
     setEditRole(primaryRole)
+    setRolTocado(false)
     setEditVenueIds(activeVenueIds)
     // «Nuevo PIN» empieza vacío: el PIN actual ya no viaja en la lista y se ve con «Mostrar» (hz:4f44541a:D2).
     setEditPin('')
@@ -580,18 +612,45 @@ export default function OrgUsersPage() {
     const member = teamMembers.find(m => m.id === selectedUserId)
     if (!member) return
 
-    // Role change
-    const currentRole = member.venues[0]?.role
-    if (editRole !== currentRole) {
-      updateRoleMutation.mutate({ staffId: selectedUserId, role: editRole })
-    }
-
-    // Venue sync
+    // El rol y las tiendas, uno DESPUÉS del otro (hz:4ee4657b:D1). Juntos, el SERVIDOR rechazaba quitarle una tienda a quien todavía era
+    // Propietario, y la tienda nueva nacía con el rol de antes. Sin ninguna tienda activa van al revés: la nueva nace en «Sólo lectura» y
+    // el rol se escribe después sobre ella. Si uno falla, el que sigue no se manda y «Guardar» se vuelve a prender con el rol elegido.
     const currentVenueIds = member.venues.filter(v => v.active).map(v => v.id)
+    // El rol se manda si lo tocaron y alguna ficha dice otro, o si le dan su primera tienda activa (la ficha enseña su rol de antes y el
+    // SERVIDOR la crearía en «Sólo lectura»). Si no lo tocaron y ya tenía tiendas, no: emparejaría roles distintos a propósito. Y
+    // Propietario nunca se le manda a quien no lo es del negocio: era dueña de UNA tienda y la haría dueña de todas.
+    const otroRol = editRole !== (rolDe(member) || 'VIEWER') || member.venues.some(v => v.role !== editRole)
+    const primeraTienda = currentVenueIds.length === 0 && editVenueIds.length > 0
+    const cambiaRol =
+      (primeraTienda ? otroRol || editRole !== 'VIEWER' : rolTocado && otroRol) &&
+      (editRole !== StaffRole.OWNER || esPropietarioDelNegocio(member))
     const hasVenueChanges = currentVenueIds.length !== editVenueIds.length || currentVenueIds.some(id => !editVenueIds.includes(id))
-    if (hasVenueChanges) {
-      syncVenuesMutation.mutate({ staffId: selectedUserId, venueIds: editVenueIds })
+    // «Guardar» prendido y nada distinto (el plan no dejó agregar la tienda, o lo dudoso sí había quedado): se dice, no se calla.
+    const cambiaCodigo = isWhiteLabelOrg && editEmployeeCode.trim() !== (member.employeeCode ?? '')
+    if (!cambiaRol && !hasVenueChanges && !editPin && !cambiaCodigo) {
+      toast({ title: t('playtelecom:users.nothingToSave', { defaultValue: 'No hay cambios por guardar' }) })
     }
+    const guardarRol = async () => {
+      if (cambiaRol) await updateRoleMutation.mutateAsync({ staffId: selectedUserId, role: editRole })
+    }
+    const guardarTiendas = async () => {
+      if (hasVenueChanges) await syncVenuesMutation.mutateAsync({ staffId: selectedUserId, venueIds: editVenueIds })
+    }
+    void (async () => {
+      let rolGuardado = !cambiaRol
+      try {
+        if (currentVenueIds.length === 0) await guardarTiendas()
+        await guardarRol()
+        rolGuardado = true
+        if (currentVenueIds.length > 0) await guardarTiendas()
+      } catch {
+        // El motivo ya lo dijo el `onError` de cada uno.
+        if (!rolGuardado && fichaAbierta.current === selectedUserId) {
+          setRolTocado(true)
+          setHasChanges(true)
+        }
+      }
+    })()
 
     // PIN change
     // Sólo si escribieron un PIN nuevo: vacío no cambia nada.
@@ -612,15 +671,19 @@ export default function OrgUsersPage() {
     }
 
     setHasChanges(false)
+    setRolTocado(false)
   }, [
     selectedUserId,
     canEditSelectedUser,
     teamMembers,
     editRole,
+    rolTocado,
     editVenueIds,
     editPin,
     editEmployeeCode,
     isWhiteLabelOrg,
+    toast,
+    t,
     updateRoleMutation,
     syncVenuesMutation,
     updatePinMutation,
@@ -1013,7 +1076,7 @@ export default function OrgUsersPage() {
                         {`${selectedMember.firstName} ${selectedMember.lastName}`.trim()}
                       </h2>
                       <Badge variant="outline" className="text-[10px] shrink-0">
-                        {getDisplayName(selectedMember.venues[0]?.role || 'VIEWER')}
+                        {getDisplayName(rolDe(selectedMember) || 'VIEWER')}
                       </Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-muted-foreground">
@@ -1056,7 +1119,7 @@ export default function OrgUsersPage() {
                     <KeyRound className="w-3 h-3 mr-1" />
                     {t('playtelecom:users.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
                   </Button>
-                  {selectedUserStatus === 'active' ? (
+                  {selectedMember.venues.length === 0 ? null : selectedUserStatus === 'active' ? (
                     <Button
                       variant="outline"
                       size="sm"
@@ -1109,6 +1172,7 @@ export default function OrgUsersPage() {
                       onClick={() => {
                         if (!canEditSelectedUser) return
                         setEditRole(role)
+                        setRolTocado(true)
                         setHasChanges(true)
                       }}
                       disabled={!canEditSelectedUser}
@@ -1142,6 +1206,14 @@ export default function OrgUsersPage() {
                   )
                 })}
               </div>
+              {canEditSelectedUser && esPropietarioDelNegocio(selectedMember) && (
+                <p className="text-xs text-muted-foreground">
+                  {t('playtelecom:users.ownerRoleHint', {
+                    defaultValue:
+                      'Es Propietario del negocio y entra a todas las tiendas. Con otro rol sólo entrará a las tiendas marcadas abajo.',
+                  })}
+                </p>
+              )}
             </div>
 
             {/* Venue Assignment */}

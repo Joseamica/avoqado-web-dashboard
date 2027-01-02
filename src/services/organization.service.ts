@@ -35,6 +35,9 @@ export interface OrganizationTeamMember {
   // Free-text identifier the org owner sets per staff. Surfaced only on
   // white-label orgs (e.g. PlayTelecom internal employee numbers).
   employeeCode: string | null
+  // Su registro en el negocio y si su cuenta está viva (hz:4ee4657b:D1). Opcionales: un SERVIDOR anterior no los manda.
+  orgRole?: string
+  accountActive?: boolean
   venues: Array<{
     venueId: string
     venueName: string

@@ -65,10 +65,12 @@ type QuienEntra = Pick<User, 'businessPanel' | 'zonePanel'> | null
 
 /**
  * Cómo se llama `/my-businesses` para esta persona (su título, su renglón del selector y la pestaña). El dueño de un negocio ya llama
- * «Todas mis sucursales» al panel de ése: si además es gerente en otro, aquí son «Todas donde trabajo».
+ * «Todas mis sucursales» al panel de ése: si además es gerente en otro, aquí son «Todas donde trabajo». Y la dueña de dos sucursales de un
+ * negocio ajeno no tiene negocios: aquí son «Todas mis sucursales».
  */
 export const tituloDeTodas = (user?: QuienEntra): string => {
   const entrada = user?.businessPanel?.entry
+  if (entrada?.kind === 'ALL' && user?.businessPanel?.organizations.length === 1) return 'businesses:title.one'
   if (entrada?.kind === 'ALL' || user?.zonePanel === undefined) return 'businesses:title.all'
   return entrada ? 'businesses:title.work' : 'businesses:title.one'
 }

@@ -4,7 +4,7 @@
     "memberUpdatedDesc": "Successfully updated {{firstName}} {{lastName}} information.",
     "noChanges": "No changes",
     "noChangesDesc": "No changes detected to save.",
-    "cannotChangeOwnerRole": "You cannot change the role of an Owner.",
+    "cannotChangeOwnerRole": "An Owner's role can't be changed here: a business owner does it on the business team page.",
     "cannotChangeSuperadminRole": "You cannot change the role of a Super Administrator.",
     "cannotDeactivateOwner": "You cannot deactivate the owner of the venue.",
     "memberStatus": "Member Status",
@@ -44,7 +44,8 @@
       "pinOcho": "An 8-digit PIN cannot be used: the terminal reserves it for support access. Use 4 to 7, 9 or 10 digits.",
       "pinOnlyDigits": "PIN must contain only numbers",
       "pinUnavailable": "PIN unavailable. Please choose a different one."
-    }
+    },
+    "goToBusinessTeam": "Go to the business team"
   },
   "invite": {
     "soloDuenoDeLaOrg": "To invite another Owner or give access to every location, ask the organization owner.",

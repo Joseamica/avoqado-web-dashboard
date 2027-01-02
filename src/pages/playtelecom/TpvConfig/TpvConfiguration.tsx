@@ -47,6 +47,7 @@ import { AddressAutocomplete, type PlaceDetails } from '@/components/address-aut
 import { TimezoneCombobox } from '@/components/timezone-combobox'
 import api from '@/api'
 import { useAuth } from '@/context/AuthContext'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { useAccess } from '@/hooks/use-access'
 import { tpvSettingsService, type VenueTpvSettings } from '@/services/tpv-settings.service'
 import { getItemCategories } from '@/services/stockDashboard.service'
@@ -99,8 +100,11 @@ interface DatosDeLaTienda {
 
 export function TpvConfiguration() {
   const { t } = useTranslation(['playtelecom', 'common', 'tpv'])
-  const { activeVenue, allVenues } = useAuth()
+  const { activeVenue, allVenues, user } = useAuth()
   const { can } = useAccess()
+  // Las categorías de TODAS las sucursales: el SERVIDOR sólo se las da a la dueña del negocio. La de una sucursal las ve en «Categorías»,
+  // con las suyas (hz:0817eb11:D2).
+  const abreOrganizacional = can('inventory:org-manage') && isOrganizationOwner(user, activeVenue?.organizationId)
   const venueId = activeVenue?.id
   const queryClient = useQueryClient()
   const { toast } = useToast()
@@ -176,6 +180,7 @@ export function TpvConfiguration() {
   // --- Tab state with hash sync ---
   const getTabFromHash = (): TabValue => {
     const hash = location.hash.replace('#', '')
+    if (hash === 'organizacional' && !abreOrganizacional) return 'general'
     if (VALID_TABS.includes(hash as TabValue)) return hash as TabValue
     return 'general'
   }
@@ -187,7 +192,7 @@ export function TpvConfiguration() {
     if (tabFromHash !== activeTab) {
       setActiveTab(tabFromHash)
     }
-  }, [location.hash])
+  }, [location.hash, abreOrganizacional])
 
   const handleTabChange = (value: string) => {
     const tab = value as TabValue
@@ -490,7 +495,7 @@ export function TpvConfiguration() {
               {t('playtelecom:tpvConfig.tabs.mensajes', { defaultValue: 'Mensajes' })}
               {activeTab === 'mensajes' && <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-full" />}
             </button>
-            {can('inventory:org-manage') && (
+            {abreOrganizacional && (
               <button
                 role="tab"
                 onClick={() => handleTabChange('organizacional')}
@@ -985,7 +990,7 @@ export function TpvConfiguration() {
         </TabsContent>
 
         {/* Organizacional Tab — OWNER+ only */}
-        {can('inventory:org-manage') && (
+        {abreOrganizacional && (
           <TabsContent value="organizacional" className="space-y-6">
             <OrgCategoryConfigSection />
           </TabsContent>

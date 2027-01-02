@@ -53,7 +53,28 @@ it('venue OWNER alone cannot configure the organization catalog', () => {
   page('/organizations/o1/settings/service-courses')
   expect(screen.queryByText('Shared courses')).not.toBeInTheDocument()
 })
-it('does not broaden the existing settings route with new course-specific ownership', () => {
+// hz:0817eb11:D2: todas las pantallas del negocio preguntan lo mismo, no sólo los tiempos de servicio.
+it('the organization owner opens every organization page, whatever her branch role', () => {
   page('/organizations/o1/settings')
+  expect(screen.getByText('Legacy settings')).toBeInTheDocument()
+  page('/wl/organizations/la-mesa/settings', true)
+  expect(screen.getAllByText('Legacy settings')).toHaveLength(2)
+})
+it.each([
+  ['member', [{ organizationId: 'o1', role: 'MEMBER' }]],
+  ['not a member', []],
+  ['owner of another organization', [{ organizationId: 'o2', role: 'OWNER' }]],
+])('a branch OWNER does not open the organization pages: %s', (_, memberships) => {
+  state.role = 'OWNER'
+  state.venues[0].role = 'OWNER'
+  state.memberships = memberships
+  page('/organizations/o1/settings')
+  page('/wl/organizations/la-mesa/settings', true)
   expect(screen.queryByText('Legacy settings')).not.toBeInTheDocument()
+})
+it('a SUPERADMIN opens any organization', () => {
+  state.role = 'SUPERADMIN'
+  state.memberships = []
+  page('/organizations/o1/settings')
+  expect(screen.getByText('Legacy settings')).toBeInTheDocument()
 })

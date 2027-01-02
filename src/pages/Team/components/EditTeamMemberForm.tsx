@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -23,6 +24,7 @@ import teamService, { TeamMember, UpdateTeamMemberRequest } from '@/services/tea
 import permissionSetService from '@/services/permissionSet.service'
 import { motivoDelRechazo } from '@/lib/permissions/editorDePermisos'
 import { formatPermissionLabel } from '@/lib/permissions/permissionGroups'
+import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
 import { canViewSuperadminInfo, getRoleBadgeColor } from '@/utils/role-permissions'
 import { soloDigitosDePin } from '@/utils/pin'
 import { correoParaMostrar } from '@/utils/correoDeRelleno'
@@ -44,7 +46,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
   const { t: tCommon } = useTranslation()
   const { t: tPermisos } = useTranslation('settings')
   const { toast } = useToast()
-  const { staffInfo } = useAuth()
+  const { staffInfo, user, activeVenue } = useAuth()
   const { getDisplayName: getCustomRoleDisplayName } = useRoleConfig()
 
   const getRoleLabel = (role: StaffRole) => {
@@ -217,7 +219,9 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
 
   // Un dueño no se apaga desde aquí; la dueña de la organización tampoco, aunque aquí tenga otro puesto (rango del servidor; Codex r3 #5, D3)
   // La dueña no se apaga aquí: ni la de esta sucursal ni la de la organización (con otra ficha aquí). Codex r3 #5 y r4 #2.
-  const canDeactivate = teamMember.role !== StaffRole.OWNER && teamMember.effectiveRole !== StaffRole.OWNER
+  // Dueña aunque su puesto aquí sea menor: el SERVIDOR rechaza cambiarle el rol o desactivarla desde una sucursal (hz:4ee4657b:D1).
+  const esDuena = teamMember.role === StaffRole.OWNER || teamMember.effectiveRole === StaffRole.OWNER
+  const canDeactivate = !esDuena
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -241,7 +245,7 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
         <Select
           onValueChange={value => setSelectedRole(value as StaffRole)}
           value={selectedRole}
-          disabled={teamMember.role === StaffRole.OWNER || teamMember.role === StaffRole.SUPERADMIN}
+          disabled={esDuena || teamMember.role === StaffRole.SUPERADMIN}
         >
           <SelectTrigger data-autofocus>
             <SelectValue />
@@ -262,11 +266,17 @@ export default function EditTeamMemberForm({ venueId, teamMember, onSuccess }: E
             </p>
           </div>
         )}
-        {(teamMember.role === StaffRole.OWNER || teamMember.role === StaffRole.SUPERADMIN) && (
+        {(esDuena || teamMember.role === StaffRole.SUPERADMIN) && (
           <Alert>
             <Shield className="h-4 w-4" />
             <AlertDescription>
-              {teamMember.role === StaffRole.OWNER ? t('edit.cannotChangeOwnerRole') : t('edit.cannotChangeSuperadminRole')}
+              {esDuena ? t('edit.cannotChangeOwnerRole') : t('edit.cannotChangeSuperadminRole')}
+              {/* Con una sola sucursal, el menú no tiene cómo llegar al negocio: sin este botón no lo encontraría. */}
+              {esDuena && activeVenue?.organizationId && isOrganizationOwner(user, activeVenue.organizationId) && (
+                <Button variant="outline" size="sm" className="mt-3 flex w-fit" asChild>
+                  <Link to={`/organizations/${activeVenue.organizationId}/team`}>{t('edit.goToBusinessTeam')}</Link>
+                </Button>
+              )}
             </AlertDescription>
           </Alert>
         )}

@@ -61,7 +61,7 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
 
   // Check if user can see organization link (OWNER or SUPERADMIN)
   const isSuperadmin = user?.role === StaffRole.SUPERADMIN
-  const propios = negociosPropios(user, venues as Venue[])
+  const propios = negociosPropios(user)
 
   // Helper to get suspension status info for a venue
   const getSuspensionInfo = (venue: Venue | SessionVenue) => {
@@ -321,9 +321,8 @@ export function VenuesSwitcher({ venues, defaultVenue }: VenuesSwitcherProps) {
 
                   {venueGroups.map((group, groupIndex) => {
                     const showOrgHeader = isSuperadmin || group.venues.length > 1
-                    // Quien ve juntas las que no son suyas: la organización sólo la abre su dueño.
-                    const isClickableOrg =
-                      group.orgId !== 'unknown' && group.orgId !== 'default' && (user?.zonePanel === undefined || propios.has(group.orgId))
+                    // El negocio sólo lo abre su dueña; serlo de una sucursal no basta.
+                    const isClickableOrg = group.orgId !== 'unknown' && (isSuperadmin || propios.has(group.orgId))
 
                     return (
                       <div key={group.orgId}>

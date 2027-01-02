@@ -20,6 +20,7 @@ import {
   getOrgTeamMemberActivity,
   resetOrgTeamMemberPassword,
   updateOrgTeamMemberEmployeeCode,
+  updateOrgTeamMemberRole,
 } from '@/services/organizationConfig.service'
 import { getTeam, adminResetPassword, getStaffActivityLog, type TeamMember as StoresTeamMember } from '@/services/storesAnalysis.service'
 import { teamService } from '@/services/team.service'
@@ -49,7 +50,7 @@ import { useGuardandoFicha } from '@/hooks/useGuardandoFicha'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import InviteTeamMemberDialog from '@/pages/Team/components/InviteTeamMemberDialog'
 import { AuditLogTerminal, type AuditLogEntry } from '@/pages/playtelecom/Users/components/AuditLogTerminal'
-import { Users, Store, X, Search, UserPlus, Mail, Phone, KeyRound, UserCheck, Ban, ShieldAlert } from 'lucide-react'
+import { Users, Store, X, Search, UserPlus, Mail, Phone, KeyRound, UserCheck, UserCog, Ban, ShieldAlert } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useVenueDateTime } from '@/utils/datetime'
 import { useRoleConfig } from '@/hooks/use-role-config'
@@ -57,16 +58,21 @@ import { getRoleBadgeColor } from '@/utils/role-permissions'
 import { useToast } from '@/hooks/use-toast'
 import { StaffRole } from '@/types'
 import { canModifyRole, getModifiableRoles } from '@/lib/permissions/roleHierarchy'
-import { isOrganizationOwner } from '@/lib/permissions/organizationOwner'
+import { esPropietarioDelNegocio, isOrganizationOwner } from '@/lib/permissions/organizationOwner'
+import { esRespuestaDudosa } from '@/lib/respuestaDudosa'
 import { cn, includesNormalized } from '@/lib/utils'
 import { correoParaMostrar, esCorreoDeRelleno } from '@/utils/correoDeRelleno'
 
 /** Max venue badges visible in the table before showing "+N" */
 const MAX_VISIBLE_VENUES = 2
 
+/** Lo que se le puede dejar a quien deja de ser Propietario del negocio. */
+const ROLES_AL_BAJAR = getModifiableRoles(StaffRole.OWNER).filter(r => r !== StaffRole.OWNER)
+
 /** Map backend action codes -> AuditLogTerminal action types */
 const ACTION_TYPE_MAP: Record<string, AuditLogEntry['action']> = {
   ROLE_CHANGED: 'role_change',
+  ROLE_UPDATED: 'role_change',
   USER_ACTIVATED: 'login',
   USER_DEACTIVATED: 'logout',
   PASSWORD_RESET: 'password_reset',
@@ -78,6 +84,7 @@ const ACTION_TYPE_MAP: Record<string, AuditLogEntry['action']> = {
 
 const ACTION_MESSAGE_BUILDERS: Record<string, (data: Record<string, unknown> | null, by: string) => string> = {
   ROLE_CHANGED: (data, by) => `Rol cambiado de ${data?.oldRole || '?'} a ${data?.newRole || '?'} por ${by}`,
+  ROLE_UPDATED: (data, by) => `Rol cambiado a ${data?.newRole || '?'} en todo el negocio por ${by}`,
   USER_ACTIVATED: (_data, by) => `Usuario activado por ${by}`,
   USER_DEACTIVATED: (_data, by) => `Usuario desactivado por ${by}`,
   PASSWORD_RESET: (_data, by) => `Contraseña restablecida por ${by}`,
@@ -96,10 +103,11 @@ interface TeamRow {
   venues: OrganizationTeamMember['venues']
   createdAt: string
   employeeCode: string | null
+  esPropietario: boolean
 }
 
 const OrganizationTeam: React.FC = () => {
-  const { t } = useTranslation(['organization', 'common', 'team'])
+  const { t, i18n } = useTranslation(['organization', 'common', 'team'])
   const { orgId } = useParams<{ orgId: string }>()
   const { allVenues, activeVenue, staffInfo, user } = useAuth()
   const { formatDate } = useVenueDateTime()
@@ -196,6 +204,35 @@ const OrganizationTeam: React.FC = () => {
     },
   })
 
+  // Quitarle el rol a otra dueña del negocio (hz:4ee4657b:D1): va por la ruta de TODO el negocio, que cambia su registro y sus sucursales
+  // juntos. Por sucursal el SERVIDOR no lo deja. Repetirla deja lo mismo.
+  const releerAlEquipo = () =>
+    [['organization', 'team', orgId], ['org-config', orgId, 'team'], ['team-member-activity'], ['team-members'], ['team-member']].forEach(
+      queryKey => void queryClient.invalidateQueries({ queryKey }),
+    )
+  const cambiarRolMutation = useMutation({
+    mutationFn: ({ staffId, role }: { staffId: string; role: string }) => updateOrgTeamMemberRole(orgId!, staffId, role),
+    onSuccess: () => {
+      toast({ title: t('organization:team.roleUpdated', { defaultValue: 'Rol actualizado' }) })
+      releerAlEquipo()
+    },
+    onError: (error: any) => {
+      const enDuda = esRespuestaDudosa(error)
+      toast({
+        title: enDuda
+          ? t('organization:team.roleUnknown', {
+              defaultValue: 'No se supo si se guardó. Revisa su rol y, si sigue igual, vuelve a intentarlo.',
+            })
+          : error?.response?.data?.message || t('organization:team.roleUpdateError', { defaultValue: 'Error al actualizar rol' }),
+        variant: 'destructive',
+      })
+      if (enDuda) {
+        setRolNuevo(null)
+        releerAlEquipo()
+      }
+    },
+  })
+
   const updateStatusMutation = useMutation({
     mutationFn: ({ venueId, staffVenueId, active }: { venueId: string; staffVenueId: string; active: boolean }) =>
       teamService.updateTeamMember(venueId, staffVenueId, { active }),
@@ -268,6 +305,7 @@ const OrganizationTeam: React.FC = () => {
         venues: member.venues,
         createdAt: member.createdAt,
         employeeCode: member.employeeCode,
+        esPropietario: esPropietarioDelNegocio(member),
       })),
     [orgTeam],
   )
@@ -278,18 +316,24 @@ const OrganizationTeam: React.FC = () => {
     return new Map(storesTeam.map(m => [m.id, m]))
   }, [storesTeam])
 
+  const nombreDeAccion = useCallback((a: string) => t(`organization:activityLog.actions.${a}`, { defaultValue: a }), [t])
   const auditLogEntries: AuditLogEntry[] = useMemo(
     () =>
       rawActivityLog.map(log => ({
         id: log.id,
         timestamp: log.createdAt,
         action: ACTION_TYPE_MAP[log.action] || 'warning',
-        message: (ACTION_MESSAGE_BUILDERS[log.action] || ((_d: unknown, by: string) => `${log.action} por ${by}`))(
-          log.data,
+        // Ni «CASHIER» ni «STAFF_LOGIN»: el nombre del rol y el de la acción, como en el Registro de Actividad.
+        message: (ACTION_MESSAGE_BUILDERS[log.action] || ((_d, by) => `${nombreDeAccion(log.action)} por ${by}`))(
+          log.data && {
+            ...log.data,
+            oldRole: log.data.oldRole && getDisplayName(log.data.oldRole as StaffRole),
+            newRole: log.data.newRole && getDisplayName(log.data.newRole as StaffRole),
+          },
           log.performedBy,
         ),
       })),
-    [rawActivityLog],
+    [rawActivityLog, nombreDeAccion, getDisplayName],
   )
 
   // ---------- Selected member data ----------
@@ -356,6 +400,7 @@ const OrganizationTeam: React.FC = () => {
     if (!orgTeam) return []
     const roles = new Set<string>()
     for (const m of orgTeam) {
+      if (esPropietarioDelNegocio(m)) roles.add(StaffRole.OWNER)
       for (const v of m.venues) {
         roles.add(v.role)
       }
@@ -384,7 +429,9 @@ const OrganizationTeam: React.FC = () => {
       result = result.filter(r => r.venues.some(v => venueFilter.includes(v.venueId)))
     }
     if (roleFilter.length > 0) {
-      result = result.filter(r => r.venues.some(v => roleFilter.includes(v.role)))
+      result = result.filter(
+        r => (r.esPropietario && roleFilter.includes(StaffRole.OWNER)) || r.venues.some(v => roleFilter.includes(v.role)),
+      )
     }
     if (searchTerm) {
       result = result.filter(
@@ -436,6 +483,33 @@ const OrganizationTeam: React.FC = () => {
     [cambiarEstado],
   )
 
+  // Sin correo (entra sólo con PIN) o sin ninguna sucursal activa, el SERVIDOR no manda el enlace: no se ofrece (Codex D1 r1 #1 y r2 #1).
+  const puedeMandarEnlace =
+    !!fuenteDeLaFicha && !!selectedOrgMember && !esCorreoDeRelleno(selectedOrgMember.email) && selectedMemberVenues.some(v => v.active)
+
+  /** `null` = ventana cerrada; '' = abierta y sin elegir. */
+  const [rolNuevo, setRolNuevo] = useState<string | null>(null)
+  const puedeCambiarleElRol =
+    !!selectedOrgMember &&
+    esPropietarioDelNegocio(selectedOrgMember) &&
+    selectedOrgMember.id !== user?.id &&
+    isOrganizationOwner(user, orgId)
+  const confirmarRol = () => {
+    if (!selectedMemberId || !rolNuevo) return
+    void conCandado(() =>
+      cambiarRolMutation.mutateAsync({ staffId: selectedMemberId, role: rolNuevo }).then(() => setRolNuevo(null)),
+    ).catch(() => undefined) // el aviso ya lo da onError
+  }
+  const sucursalesQueLeQuedan = selectedMemberVenues.filter(v => v.active).map(v => v.venueName)
+  const nombresQueLeQuedan = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
+    sucursalesQueLeQuedan.length > 4
+      ? [
+          ...sucursalesQueLeQuedan.slice(0, 3),
+          t('organization:team.andMoreVenues', { defaultValue: '{{n}} más', n: sucursalesQueLeQuedan.length - 3 }),
+        ]
+      : sucursalesQueLeQuedan,
+  )
+
   const handleResetPassword = useCallback(() => {
     if (selectedMemberId) {
       resetPasswordMutation.mutate(selectedMemberId)
@@ -473,6 +547,11 @@ const OrganizationTeam: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <p className="font-medium text-sm truncate">{row.original.name}</p>
+                {row.original.esPropietario && (
+                  <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                    {t('organization:team.businessOwner', { defaultValue: 'Propietario del negocio' })}
+                  </Badge>
+                )}
                 <p className="text-xs text-muted-foreground truncate">{correoParaMostrar(row.original.email)}</p>
               </div>
             </div>
@@ -696,7 +775,14 @@ const OrganizationTeam: React.FC = () => {
                     {selectedOrgMember.lastName.charAt(0).toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-base font-semibold">{selectedMemberName}</h2>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h2 className="text-base font-semibold">{selectedMemberName}</h2>
+                      {esPropietarioDelNegocio(selectedOrgMember) && (
+                        <Badge variant="outline" className="text-[10px]">
+                          {t('organization:team.businessOwner', { defaultValue: 'Propietario del negocio' })}
+                        </Badge>
+                      )}
+                    </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <Mail className="w-3 h-3 shrink-0" />
@@ -714,20 +800,26 @@ const OrganizationTeam: React.FC = () => {
               </div>
 
               {/* Quick Actions */}
-              {/* Sin correo (entra sólo con PIN) o sin ninguna sucursal activa, el SERVIDOR no manda el enlace: no se ofrece
-                  (Codex D1 r1 #1 y r2 #1). */}
-              {fuenteDeLaFicha && !esCorreoDeRelleno(selectedOrgMember.email) && selectedMemberVenues.some(v => v.active) && (
+              {(puedeCambiarleElRol || puedeMandarEnlace) && (
                 <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleResetPassword}
-                    disabled={resetPasswordMutation.isPending}
-                    className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
-                  >
-                    <KeyRound className="w-3 h-3 mr-1" />
-                    {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
-                  </Button>
+                  {puedeCambiarleElRol && (
+                    <Button variant="outline" size="sm" onClick={() => setRolNuevo('')} className="h-7 text-xs cursor-pointer">
+                      <UserCog className="w-3 h-3 mr-1" />
+                      {t('organization:team.changeRole', { defaultValue: 'Cambiar rol' })}
+                    </Button>
+                  )}
+                  {puedeMandarEnlace && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleResetPassword}
+                      disabled={resetPasswordMutation.isPending}
+                      className="h-7 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 dark:text-blue-400 dark:hover:text-blue-300 cursor-pointer"
+                    >
+                      <KeyRound className="w-3 h-3 mr-1" />
+                      {t('organization:team.resetPassword', { defaultValue: 'Enviar enlace de contraseña' })}
+                    </Button>
+                  )}
                 </div>
               )}
             </GlassCard>
@@ -764,9 +856,7 @@ const OrganizationTeam: React.FC = () => {
                     disabled={guardandoId || editEmployeeCode.trim() === (selectedOrgMember?.employeeCode ?? '')}
                     className="h-9 cursor-pointer"
                   >
-                    {guardandoId
-                      ? t('common:saving', { defaultValue: 'Guardando...' })
-                      : t('common:save', { defaultValue: 'Guardar' })}
+                    {guardandoId ? t('common:saving', { defaultValue: 'Guardando...' }) : t('common:save', { defaultValue: 'Guardar' })}
                   </Button>
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -936,6 +1026,61 @@ const OrganizationTeam: React.FC = () => {
               {updateStatusMutation.isPending
                 ? t('team:dialogs.deactivating', { defaultValue: 'Desactivando...' })
                 : t('team:dialogs.deactivateConfirm', { defaultValue: 'Desactivar' })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* «Cambiar rol» a otra dueña del negocio (hz:4ee4657b:D1). Como «Desactivar»: queda abierta hasta que el servidor contesta. */}
+      <AlertDialog open={rolNuevo !== null} onOpenChange={abierta => !cambiarRolMutation.isPending && !abierta && setRolNuevo(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('organization:team.changeOwnerRoleTitle', { defaultValue: '¿Cambiar el rol de {{name}}?', name: selectedMemberName })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('organization:team.changeOwnerRoleDesc', {
+                defaultValue: 'Dejará de ser Propietario del negocio: ya no verá los números ni los ajustes de todo el negocio.',
+              })}{' '}
+              {sucursalesQueLeQuedan.length > 0
+                ? t('organization:team.changeOwnerRoleVenues', {
+                    defaultValue: 'Con el rol nuevo sólo entrará a {{venues}}.',
+                    venues: nombresQueLeQuedan,
+                  })
+                : t('organization:team.changeOwnerRoleNoVenues', {
+                    defaultValue: 'No tiene ninguna sucursal activa, así que dejará de entrar al negocio.',
+                  })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Select name="rol-nuevo" value={rolNuevo ?? ''} onValueChange={setRolNuevo} disabled={cambiarRolMutation.isPending}>
+            <SelectTrigger
+              className="h-12 text-base cursor-pointer"
+              aria-label={t('organization:team.newRole', { defaultValue: 'Rol nuevo' })}
+            >
+              <SelectValue placeholder={t('organization:team.chooseNewRole', { defaultValue: 'Elige el rol nuevo' })} />
+            </SelectTrigger>
+            <SelectContent>
+              {ROLES_AL_BAJAR.map(r => (
+                <SelectItem key={r} value={r}>
+                  {getDisplayName(r)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cambiarRolMutation.isPending}>
+              {t('common:cancel', { defaultValue: 'Cancelar' })}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => {
+                e.preventDefault() // se cierra cuando el servidor contesta, no al tocar
+                confirmarRol()
+              }}
+              disabled={!rolNuevo || cambiarRolMutation.isPending}
+            >
+              {cambiarRolMutation.isPending
+                ? t('common:saving', { defaultValue: 'Guardando...' })
+                : t('organization:team.changeRole', { defaultValue: 'Cambiar rol' })}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

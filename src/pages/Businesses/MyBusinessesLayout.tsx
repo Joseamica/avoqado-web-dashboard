@@ -33,7 +33,7 @@ import { BusinessPanel } from './BusinessPanel'
 export default function MyBusinessesLayout() {
   const { t } = useTranslation(['sidebar', 'organization', 'businesses'])
   const { user } = useAuth()
-  const { negocios } = useMyBusinesses()
+  const { negocios, suyas } = useMyBusinesses()
   const abrirSucursal = useOpenVenue()
 
   // ProtectedRoute pinta antes de saber quién es: sin esto, recargar aquí la sacaría.
@@ -47,8 +47,7 @@ export default function MyBusinessesLayout() {
   const sucursales = (count: number) => t('businesses:table.venues', { count })
   const cuantas = () => {
     if (user.zonePanel) return sucursales(user.zonePanel.venues)
-    if (!negocios.length) return ''
-    const suyas = negocios.reduce((n, negocio) => n + negocio.venues.length, 0)
+    if (!negocios.length) return suyas ? sucursales(suyas) : ''
     return `${t('sidebar:businessSwitcher.businesses', { count: negocios.length })} · ${sucursales(suyas)}`
   }
   const menu = [
