@@ -964,8 +964,9 @@ export default function OrgUsersPage() {
                 disabled={!hasChanges || isSaving}
                 className="h-8 text-xs cursor-pointer"
               >
-                <RotateCcw className="w-3 h-3 mr-1" />
-                {t('common:reset', { defaultValue: 'Restablecer' })}
+                {/* En un celular sólo el icono: con las dos palabras, «Guardar cambios» se salía de la pantalla. */}
+                <RotateCcw className="w-3 h-3 sm:mr-1" />
+                <span className="max-sm:sr-only">{t('common:reset', { defaultValue: 'Restablecer' })}</span>
               </Button>
               <Button
                 size="sm"
