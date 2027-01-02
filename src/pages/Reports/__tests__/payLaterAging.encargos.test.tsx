@@ -10,11 +10,12 @@ import common from '@/locales/es/common.json'
 import reports from '@/locales/es/reports.json'
 import workOrders from '@/locales/es/workOrders.json'
 
-const m = vi.hoisted(() => ({ get: vi.fn(), sin: [] as string[] }))
+const m = vi.hoisted(() => ({ get: vi.fn(), sin: [] as string[], giro: undefined as string | undefined }))
 vi.mock('@/api', () => ({ default: { get: m.get } }))
 vi.mock('@/hooks/use-access', () => ({ useAccess: () => ({ can: (p: string) => !m.sin.includes(p) }) }))
 vi.mock('@/hooks/use-current-venue', () => ({ useCurrentVenue: () => ({ venueId: 'v1', fullBasePath: '/venues/demo' }) }))
-vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { timezone: 'America/Mexico_City' } }) }))
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ activeVenue: { type: m.giro, timezone: 'America/Mexico_City' } }) }))
+vi.mock('@/hooks/use-role-config', () => ({ useRoleConfig: () => ({ configs: [] }) }))
 
 import PayLaterAging from '../PayLaterAging'
 
@@ -83,6 +84,7 @@ async function opciones(numero: string) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-10T18:00:00Z') })
   m.sin = []
+  m.giro = undefined
 })
 afterEach(() => vi.useRealTimers())
 
@@ -126,5 +128,17 @@ describe('Cuentas por cobrar · encargos', () => {
     pintar(ENCARGO)
     expect(within(await renglon('E-0142')).queryByRole('link')).toBeNull()
     expect(await opciones('E-0142')).toEqual(['Ver Orden', 'Ver Cliente'])
+  })
+
+  it.each([
+    ['RESTAURANT', 'Mesa', 'Buscar por orden, cliente o mesa...'],
+    ['JEWELRY', 'Caja', 'Buscar por orden, cliente o caja...'],
+    ['SALON', 'Estación', 'Buscar por orden, cliente o estación...'],
+  ])('🔴 la palabra es la del giro, como en «Ventas» (%s): un negocio sin mesas no lee «Mesa»', async (giro, columna, buscador) => {
+    m.giro = giro
+    pintar(ENCARGO)
+    await renglon('E-0142')
+    expect(screen.getByRole('columnheader', { name: columna })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText(buscador)).toBeInTheDocument()
   })
 })

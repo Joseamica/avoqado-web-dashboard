@@ -34,6 +34,7 @@ import { StatusPulse } from '@/components/ui/status-pulse'
 import { NoCerrarMientras } from '@/components/ui/no-cerrar-mientras'
 import { useAccess } from '@/hooks/use-access'
 import { useDebounce } from '@/hooks/useDebounce'
+import { useTerminology } from '@/hooks/use-terminology'
 import { useCurrentVenue } from '@/hooks/use-current-venue'
 import { useToast } from '@/hooks/use-toast'
 import { describeOrderMutationError } from '@/pages/Order/orderMutationError'
@@ -162,6 +163,7 @@ const buscarCuentas = (texto: string, cuentas: AgingOrder[], hallados?: Set<stri
 
 export default function PayLaterAging() {
   const { t } = useTranslation('reports')
+  const { term } = useTerminology()
   const { venueId, fullBasePath } = useCurrentVenue()
   const { formatDate } = useVenueDateTime()
   const { toast } = useToast()
@@ -403,7 +405,7 @@ export default function PayLaterAging() {
       },
       {
         accessorKey: 'tableName',
-        header: t('payLaterAging.columns.table'),
+        header: term('table'),
         cell: ({ row }) => <span className="text-muted-foreground">{row.original.tableName || '—'}</span>,
       },
       {
@@ -509,7 +511,7 @@ export default function PayLaterAging() {
         ),
       },
     ],
-    [formatDate, navigate, t, daysLabel, can, fullBasePath]
+    [formatDate, navigate, t, term, daysLabel, can, fullBasePath]
   )
 
   const sinDatos = data === undefined
@@ -676,7 +678,7 @@ export default function PayLaterAging() {
               enableSearch={true}
               searchValue={texto}
               onSearchChange={setTexto}
-              searchPlaceholder={t('payLaterAging.searchPlaceholder')}
+              searchPlaceholder={t('payLaterAging.searchPlaceholder', { table: term('table').toLowerCase() })}
               tableId="pay-later-aging:main"
               stickyFirstColumn={true}
             />

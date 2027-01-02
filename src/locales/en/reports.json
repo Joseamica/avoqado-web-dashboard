@@ -432,7 +432,6 @@
     "columns": {
       "order": "Order",
       "customer": "Customer",
-      "table": "Table",
       "aging": "Aging",
       "date": "Date",
       "total": "Total",
@@ -450,7 +449,7 @@
     },
     "detailTitle": "Order Details",
     "detailSubtitle": "Pending payment, sorted from most to least overdue",
-    "searchPlaceholder": "Search by order, customer or table...",
+    "searchPlaceholder": "Search by order, customer or {{table}}...",
     "empty": {
       "title": "No accounts receivable",
       "subtitle": "All \"Pay Later\" orders are settled. Well done!"
