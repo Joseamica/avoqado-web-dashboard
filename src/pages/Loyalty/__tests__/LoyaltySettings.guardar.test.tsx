@@ -289,6 +289,7 @@ describe('LoyaltySettings · un número borrado dice por qué no se guarda', () 
 		await waitFor(() => expect(boton).not.toBeDisabled())
 		fireEvent.click(boton)
 		expect(await screen.findByText(aviso)).toBeInTheDocument()
+		expect(screen.getByTestId('loyalty-preview-card')).not.toHaveTextContent('NaN')
 		expect(h.guardados).toHaveLength(0)
 
 		// Al corregirlo, el aviso se va y sí guarda.

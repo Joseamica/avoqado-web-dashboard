@@ -123,8 +123,9 @@ function FieldRow({
 			<div className="flex items-center gap-2">
 				{prefix}
 				<div className="relative flex-1">
+					{/* `scroll-mb`: al enfocar el campo con error, su aviso queda arriba de la barra fija de «Guardar», no tapado por ella. */}
 					<Input
-						className={cn('h-9 w-full', suffix && 'pr-24')}
+						className={cn('h-9 w-full scroll-mb-40', suffix && 'pr-24')}
 						{...inputProps}
 					/>
 					{suffix && (
@@ -627,7 +628,7 @@ function AjustesDelPrograma() {
 							</div>
 
 							{/* Expiration note */}
-							{enableExpiration && watchedExpireDays && (
+							{enableExpiration && (watchedExpireDays ?? 0) > 0 && (
 								<div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
 									<Clock className="h-3 w-3 shrink-0" />
 									<span>
