@@ -72,7 +72,7 @@ it('🔴 con «es el 31-dic» no se pierde la checada de las 23:30 de Tijuana (y
   await user.click(screen.getByRole('button', { name: 'Fecha de Auditoría' }))
   const filtro = within(await screen.findByRole('dialog'))
   await user.click(filtro.getAllByRole('combobox')[0])
-  await user.click((await screen.findAllByRole('option')).at(-1)!) // «es el día», la última
+  await user.click((await screen.findAllByRole('option')).slice(-1)[0]) // «es el día», la última
   const campo = document.querySelector<HTMLInputElement>('input[type=date]')!
   await user.clear(campo)
   await user.type(campo, '2026-12-31')
