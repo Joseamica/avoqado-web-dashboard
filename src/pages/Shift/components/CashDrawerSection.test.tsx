@@ -185,7 +185,8 @@ describe('CashDrawerSection · llegó después de cerrar', () => {
     expect(within(tabla).getByText(/drawer\.over/).textContent).toContain('$80.00')
     expect(within(tabla).getByText('drawer.after.type.sale')).toBeInTheDocument()
     expect(within(tabla).getAllByText('+$80.00')).toHaveLength(2) // el renglón y el total
-    expect(within(tabla).getByText(/drawer\.after\.noDevice/)).toBeInTheDocument()
+    // Sin aparato (se hizo desde el panel, o no se sabe) el renglón no dice nada de él.
+    expect(within(tabla).getByText('drawer.after.type.sale').parentElement?.textContent).toBe('drawer.after.type.sale · 2026-12-07T23:40:00.000Z')
     expect(screen.getByTestId('con-lo-que-llego').textContent).toBe('drawer.after.withBalanced|$0.00')
   })
 
