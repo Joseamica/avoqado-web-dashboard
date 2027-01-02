@@ -997,7 +997,7 @@ function FichaDeReserva() {
             <div className="mt-4 space-y-2 text-sm text-muted-foreground">
               <div className="flex justify-between">
                 <span>{t('columns.channel')}</span>
-                <span>{t(`channel.${reservation.channel}`)}</span>
+                <span>{t(`channel.${reservation.channel}`, { context: mesa.contexto })}</span>
               </div>
               {reservation.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1 mt-2">
