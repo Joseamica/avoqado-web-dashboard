@@ -187,7 +187,7 @@ function VenueActivityLog() {
       const { exportToExcel, generateFilename } = await import('@/utils/export') // pesa: sólo se baja al exportar
       const titulo = t('activityLog.title')
       await exportToExcel(
-        renglonesDelExcel(todo.logs, todo.personas, t, venueTimezone, formatDateTime),
+        renglonesDelExcel(todo.logs, todo.personas, t, venueTimezone, formatDateTime, formatCalendarDate),
         generateFilename(titulo, venue?.name),
         titulo,
       )
@@ -393,7 +393,7 @@ function DayHeading({ day, timezone }: { day: string; timezone: string }) {
 
 function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?: Record<string, string> }) {
   const { t } = useTranslation('organization')
-  const { formatDateTime, formatTime, venueTimezone } = useVenueDateTime()
+  const { formatCalendarDate, formatDateTime, formatTime, venueTimezone } = useVenueDateTime()
   const [expanded, setExpanded] = useState(false)
 
   const tone = actionTone(log.action)
@@ -406,8 +406,8 @@ function ActivityRow({ log, personas }: { log: VenueActivityLogEntry; personas?:
   const who = quienLoHizo(log, t)
 
   const detailRows = useMemo(
-    () => detalleDelMovimiento(log, t, personas, formatDateTime),
-    // `formatDateTime` nace nuevo en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambia con la zona y el idioma, que `t` ya trae.
+    () => detalleDelMovimiento(log, t, personas, formatDateTime, formatCalendarDate),
+    // Los dos nacen nuevos en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambian con la zona y el idioma, que `t` ya trae.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [log.action, log.data, log.entity, personas, t, venueTimezone],
   )

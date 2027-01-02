@@ -35,8 +35,17 @@ const renglon = (cambios: Partial<VenueActivityLogEntry> = {}): VenueActivityLog
   venueName: 'Centro',
   ...cambios,
 })
-const armar = (log: VenueActivityLogEntry, personas: Record<string, string> = {}) =>
-  renglonesDelExcel([log], personas, i18n.getFixedT('es', 'organization') as never, 'America/Mexico_City', iso => `<${iso}>`)[0]
+const armar = (log: VenueActivityLogEntry, personas: Record<string, string> = {}) => {
+  const t = i18n.getFixedT('es', 'organization') as never
+  return renglonesDelExcel(
+    [log],
+    personas,
+    t,
+    'America/Mexico_City',
+    iso => `<${iso}>`,
+    iso => `dia(${iso})`,
+  )[0]
+}
 
 beforeEach(async () => {
   await i18n.changeLanguage('es')
@@ -69,6 +78,11 @@ describe('renglonesDelExcel', () => {
     })
     expect(fila.Detalles).toContain('Lupita Prueba')
     expect(JSON.stringify(fila)).not.toMatch(/CUSTOMER_UPDATED|customerIds|cmclienta/)
+  })
+
+  it('el día en que quedaron de pagar un encargo se lee como fecha', () => {
+    const entregado = { action: 'WORK_ORDER_DELIVERED', entity: 'WorkOrder', data: { amount: 3000, dueOn: '2027-01-06' } }
+    expect(armar(renglon(entregado)).Detalles).toBe('Monto: $3,000.00 | Queda de pagar el: dia(2027-01-06)')
   })
 
   it('lo que no tiene nombre lleva su código completo, no cortado: en un archivo no hay dónde pasar el ratón', () => {

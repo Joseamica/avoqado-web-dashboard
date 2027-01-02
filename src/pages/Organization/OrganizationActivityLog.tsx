@@ -22,7 +22,15 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { iconFor, TONE_STYLES } from '@/pages/Venue/activity-log/actionDisplay'
-import { accionesQueSeLlaman, actionLabel, actionTone, formatEntityId, toDetailRows, datosDe, detailValueWithPeopleOf, quienLoHizo, tituloDe } from '@/pages/Venue/activity-log/formatActivity'
+import {
+  accionesQueSeLlaman,
+  actionLabel,
+  actionTone,
+  detalleDelMovimiento,
+  formatEntityId,
+  quienLoHizo,
+  tituloDe,
+} from '@/pages/Venue/activity-log/formatActivity'
 
 // ── Component ──
 
@@ -227,7 +235,7 @@ function OrganizationActivityLog({ orgId: orgIdProp }: { orgId?: string } = {}) 
 
 function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?: Record<string, string> }) {
   const { t } = useTranslation('organization')
-  const { formatDateTime, venueTimezone } = useVenueDateTime()
+  const { formatCalendarDate, formatDateTime, venueTimezone } = useVenueDateTime()
   const [expanded, setExpanded] = useState(false)
   // El mismo tono, icono y texto que la bitácora del negocio (una sola fuente).
   const styles = TONE_STYLES[actionTone(log.action)]
@@ -237,19 +245,8 @@ function ActivityLogRow({ log, personas }: { log: OrgActivityLogEntry; personas?
   const entityLabel = log.entity ? t(`activityLog.entities.${log.entity}`, { defaultValue: log.entity }) : null
 
   const detailRows = useMemo(
-    () =>
-      toDetailRows(
-        datosDe(log, t),
-        key => {
-          const full = `activityLog.detailKeys.${key}`
-          // La misma clave quiere decir otra cosa en otra entidad (`tier` de un plan o de un referido): `clave_Entidad`, si existe.
-          const translated = t(full, { context: log.entity })
-          return translated === full ? null : translated
-        },
-        word => t(`activityLog.words.${word}`),
-        detailValueWithPeopleOf(t, personas, formatDateTime, log.entity),
-      ),
-    // `formatDateTime` nace nuevo en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambia con la zona y el idioma, que `t` ya trae.
+    () => detalleDelMovimiento(log, t, personas, formatDateTime, formatCalendarDate),
+    // Los dos nacen nuevos en cada pintado (se arregla en hz:c222f6db:D5) y sólo cambian con la zona y el idioma, que `t` ya trae.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [log.action, log.data, log.entity, personas, t, venueTimezone],
   )

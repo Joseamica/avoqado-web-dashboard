@@ -248,18 +248,21 @@ export function detailValueOf(
 }
 
 const ISO_DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * `detailValueOf` + quién es cada id: el SERVIDOR manda `personas` (id de la membresía → nombre) y decide qué llaves
  * llevan nombre. Con un SERVIDOR viejo no llega y el detalle sale como viene.
  *
- * Y una fecha con hora (`…T…Z`) sale con `formatDateTime`, el del negocio; un día suelto (`2026-12-20`) se queda como viene.
+ * Y una fecha con hora (`…T…Z`) sale con `formatDateTime`, el del negocio; un día suelto (`2026-12-20`) se queda como viene,
+ * salvo los de un encargo (su entrega, «Queda de pagar el»): salen con `formatCalendarDate`, que no los pasa por la zona.
  */
 export function detailValueWithPeopleOf(
   t: (key: string, opts?: Record<string, unknown>) => unknown,
   personas?: Record<string, string>,
   formatDateTime?: (iso: string) => string,
   entidad?: string | null,
+  formatCalendarDate?: (iso: string) => string,
 ): (key: string, value: string) => string | null {
   const valueOf = detailValueOf(t, entidad)
   return (key, value) => {
@@ -267,6 +270,7 @@ export function detailValueWithPeopleOf(
     // `typeof`: un valor como «constructor» encontraría lo heredado del objeto.
     if (typeof persona === 'string' && persona) return persona
     if (formatDateTime && ISO_DATE_TIME_RE.test(value) && !Number.isNaN(Date.parse(value))) return formatDateTime(value)
+    if (formatCalendarDate && entidad === 'WorkOrder' && ISO_DATE_RE.test(value)) return formatCalendarDate(value)
     return valueOf(key, value)
   }
 }
@@ -380,12 +384,13 @@ export function datosDe({ action, data }: { action: string; data?: unknown }, t:
   )
 }
 
-/** El detalle de un movimiento, igual en la pantalla y en su Excel. */
+/** El detalle de un movimiento, igual en la bitácora del negocio, en su Excel y en la de la organización. */
 export function detalleDelMovimiento(
   log: { action: string; entity?: string | null; data?: unknown },
   t: (key: string, opts?: Record<string, unknown>) => string,
   personas: Record<string, string> | undefined,
   formatDateTime: (iso: string) => string,
+  formatCalendarDate: (iso: string) => string,
 ): DetailRow[] {
   return toDetailRows(
     datosDe(log, t),
@@ -396,7 +401,7 @@ export function detalleDelMovimiento(
       return translated === full ? null : translated
     },
     word => t(`activityLog.words.${word}`),
-    detailValueWithPeopleOf(t, personas, formatDateTime, log.entity),
+    detailValueWithPeopleOf(t, personas, formatDateTime, log.entity, formatCalendarDate),
   )
 }
 

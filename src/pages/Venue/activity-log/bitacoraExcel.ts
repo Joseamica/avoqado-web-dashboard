@@ -16,12 +16,13 @@ export function renglonesDelExcel(
   t: (key: string, opts?: Record<string, unknown>) => string,
   zona: string,
   formatDateTime: (iso: string) => string,
+  formatCalendarDate: (iso: string) => string,
 ): Record<string, string>[] {
   const [cuando, quien, accion, sobreQue, cual, detalles] = ['date', 'performedBy', 'action', 'entity', 'which', 'details'].map(c =>
     t(`activityLog.columns.${c}`),
   )
   return logs.map(log => {
-    const detalle = detalleDelMovimiento(log, t, personas, formatDateTime)
+    const detalle = detalleDelMovimiento(log, t, personas, formatDateTime, formatCalendarDate)
       .map(d => `${d.label}: ${d.value}`)
       .join(' | ')
     const id = log.entityId?.trim() ?? ''

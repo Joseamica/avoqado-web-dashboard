@@ -1,31 +1,21 @@
 // El dinero de un encargo en la bitácora: el título dice cuánto, con la frase de su historial, y el detalle se lee en pesos y sin códigos.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import i18n from '@/i18n'
-import {
-  accionesQueSeLlaman,
-  actionLabel,
-  actionTone,
-  datosDe,
-  detalleDelMovimiento,
-  detailValueOf,
-  tituloDe,
-  toDetailRows,
-} from '../formatActivity'
+import { accionesQueSeLlaman, actionLabel, actionTone, datosDe, detalleDelMovimiento, tituloDe } from '../formatActivity'
 
 const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, { ns: 'organization', ...o }) as string
 const titulo = (action: string, data?: unknown) => tituloDe({ action: `WORK_ORDER_${action}`, data }, t)
 const nombre = (action: string) => actionLabel(`WORK_ORDER_${action}`, t)
-const detalle = (action: string, data: Record<string, unknown>) =>
-  toDetailRows(
-    datosDe({ action: `WORK_ORDER_${action}`, data }, t),
-    key => {
-      const full = `activityLog.detailKeys.${key}`
-      const texto = t(full, { context: 'WorkOrder' })
-      return texto === full ? null : texto
-    },
-    word => t(`activityLog.words.${word}`),
-    detailValueOf(t, 'WorkOrder'),
+/** «dia(2027-01-12)»: se leyó como día de calendario (`formatCalendarDate`), que no pasa por la zona; «hora(…)» sí pasaría. */
+const leer = (log: { action: string; entity: string; data: object }) =>
+  detalleDelMovimiento(
+    log,
+    t,
+    undefined,
+    iso => `hora(${iso})`,
+    iso => `dia(${iso})`,
   ).map(r => `${r.label}: ${r.value}`)
+const detalle = (action: string, data: object) => leer({ action: `WORK_ORDER_${action}`, entity: 'WorkOrder', data })
 
 describe('bitácora: el dinero de un encargo', () => {
   const antes = i18n.language
@@ -73,9 +63,17 @@ describe('bitácora: el dinero de un encargo', () => {
       'Método: Transferencia bancaria',
       'Caja: Mostrador',
     ])
-    expect(detalle('DELIVERED', { amount: 3000, dueOn: '2027-01-12' })).toEqual(['Monto: $3,000.00', 'Queda de pagar el: 2027-01-12'])
+    expect(detalle('DELIVERED', { amount: 3000, dueOn: '2027-01-12' })).toEqual(['Monto: $3,000.00', 'Queda de pagar el: dia(2027-01-12)'])
     expect(detalle('CANCELLED', { keep: 200 })).toEqual(['Se quedó el negocio: $200.00'])
     expect(detalle('RECEIVED_BEFORE_SET', { before: null, after: 200 })).toEqual(['Antes: —', 'Después: $200.00'])
+  })
+
+  it('también los días de un cambio de entrega', () => {
+    const cambio = { before: { promisedOn: '2027-01-31', promisedTime: '17:00' }, after: { promisedOn: '2027-02-01', promisedTime: null } }
+    expect(detalle('DATE_CHANGED', cambio)).toEqual([
+      'Antes: Entrega: dia(2027-01-31) · Hora de entrega: 17:00',
+      'Después: Entrega: dia(2027-02-01) · Hora de entrega: —',
+    ])
   })
 
   it('lo que no es dinero, y los importes de otras acciones, salen como siempre', () => {
@@ -109,7 +107,7 @@ describe('bitácora: un pago anotado a mano', () => {
     ...{ orderId: 'cm0000000000000000000000b', shadowOrder: false, amount: '500.00', ...CEROS },
     ...{ method: 'CASH', source: 'OTHER', externalSource: null, waiterId: null, reason: null },
   }
-  const leido = (data: object) => detalleDelMovimiento({ ...PAGO, data }, t, undefined, iso => iso).map(r => `${r.label}: ${r.value}`)
+  const leido = (data: object) => leer({ ...PAGO, data })
   const antes = i18n.language
   afterAll(() => i18n.changeLanguage(antes))
 
