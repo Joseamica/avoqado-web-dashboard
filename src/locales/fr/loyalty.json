@@ -28,6 +28,7 @@
     }
   },
   "settings": {
+    "writeANumber": "Saisissez un nombre.",
     "title": "Paramètres de Fidélité",
     "status": {
       "label": "Statut du Programme",
@@ -72,6 +73,7 @@
         "description": "Les points expireront après un nombre défini de jours"
       },
       "days": {
+        "writeDays": "Saisissez le nombre de jours, 1 ou plus. Pour que les points n’expirent pas, désactivez l’expiration.",
         "label": "Jours Jusqu'à l'Expiration",
         "description": "Nombre de jours avant l'expiration des points non utilisés",
         "suffix": "jours",

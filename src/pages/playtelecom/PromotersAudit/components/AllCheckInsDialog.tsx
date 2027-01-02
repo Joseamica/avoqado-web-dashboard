@@ -9,7 +9,6 @@
  */
 
 import React, { useState } from 'react'
-import { useAuth } from '@/context/AuthContext'
 import {
   Dialog,
   DialogContent,
@@ -50,6 +49,8 @@ interface AllCheckInsDialogProps {
     name: string
     avatar?: string
     storeName: string
+    /** Zona de la sucursal donde checó. */
+    zona: string
     status: 'ACTIVE' | 'INACTIVE'
   }
   timeEntries: TimeEntryData[]
@@ -63,8 +64,6 @@ export function AllCheckInsDialog({
   timeEntries,
 }: AllCheckInsDialogProps) {
   const [zoomedImage, setZoomedImage] = useState<string | null>(null)
-  const { activeVenue } = useAuth()
-  const venueTimezone = activeVenue?.timezone || 'America/Mexico_City'
 
   return (
     <>
@@ -114,10 +113,10 @@ export function AllCheckInsDialog({
               const checkInTime = new Date(entry.clockInTime).toLocaleTimeString('es-MX', {
                 hour: '2-digit',
                 minute: '2-digit',
-                timeZone: venueTimezone,
+                timeZone: promoter.zona,
               })
               const checkOutTime = entry.clockOutTime
-                ? new Date(entry.clockOutTime).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: venueTimezone })
+                ? new Date(entry.clockOutTime).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: promoter.zona })
                 : null
 
               const checkInMapUrl = entry.clockInLocation

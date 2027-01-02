@@ -274,6 +274,41 @@ describe('LoyaltySettings · una configuración migrada (vencimiento apagado, D2
 	})
 })
 
+// hz:nube0000:na8af7da: con un número borrado, «Guardar» no guardaba y los días no decían por qué; los demás lo decían en inglés.
+describe('LoyaltySettings · un número borrado dice por qué no se guarda', () => {
+	it.each([
+		['los días de expiración', '365', 'Escribe cuántos días, 1 o más. Si no quieres que venzan, apaga la expiración.'],
+		['los puntos por visita', '0', 'Escribe un número.'],
+		['el valor del punto', '0.01', 'Escribe un número.'],
+		['el mínimo para canjear', '100', 'Escribe un número.'],
+	])('%s', async (_campo, valor, aviso) => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		const campo = screen.getByDisplayValue(valor)
+		fireEvent.change(campo, { target: { value: '' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		fireEvent.click(boton)
+		expect(await screen.findByText(aviso)).toBeInTheDocument()
+		expect(screen.getByTestId('loyalty-preview-card')).not.toHaveTextContent('NaN')
+		expect(h.guardados).toHaveLength(0)
+
+		// Al corregirlo, el aviso se va y sí guarda.
+		fireEvent.change(campo, { target: { value: '90' } })
+		await waitFor(() => expect(screen.queryByText(aviso)).not.toBeInTheDocument())
+		fireEvent.click(boton)
+		await waitFor(() => expect(h.guardados).toHaveLength(1))
+	})
+
+	it('los puntos por cada $1', async () => {
+		ponerAncho(1440)
+		const boton = await pintar()
+		fireEvent.change(screen.getByTestId('loyalty-points-per-dollar'), { target: { value: '' } })
+		await waitFor(() => expect(boton).not.toBeDisabled())
+		fireEvent.click(boton)
+		expect(await screen.findByText('Escribe un número.')).toBeInTheDocument()
+	})
+})
+
 describe('LoyaltySettings · textos (D32)', () => {
 	it('la tarjeta de la derecha se llama «Vista previa» y la ayuda del título sale de su llave (no del texto sin acentos)', async () => {
 		ponerAncho(1440)
