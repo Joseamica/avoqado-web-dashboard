@@ -293,6 +293,25 @@ describe('Detalle: el renglón de la mesa', () => {
   })
 })
 
+// hz:2d85d6fc:D18: «Dashboard» es el nombre del panel, no de quién la agendó; y en un restaurante nadie hace «cita».
+describe('El canal: por dónde llegó la reserva', () => {
+  it.each([
+    ['SALON', 'DASHBOARD', 'El personal'],
+    ['RESTAURANT', 'DASHBOARD', 'El personal'],
+    ['SALON', 'WALK_IN', 'Sin cita'],
+    ['RESTAURANT', 'WALK_IN', 'Sin reserva'],
+    ['NIGHTCLUB', 'WALK_IN', 'Sin reserva'],
+  ])('%s · %s: «%s» en la lista y en la ficha', async (tipo, channel, texto) => {
+    red.venue.type = tipo
+    red.reservas = [{ ...reserva(), channel }]
+    pintar(<Reservations />)
+    expect(await screen.findByText(texto)).toBeInTheDocument()
+    cleanup()
+    pintar(<ReservationDetail />, '/reservations/r1')
+    expect(await screen.findByText(texto)).toBeInTheDocument()
+  })
+})
+
 describe('Alta: el campo de la mesa', () => {
   const elegirHora = async () => fireEvent.click(await screen.findByRole('button', { name: '10:00' }))
 

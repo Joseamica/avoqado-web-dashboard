@@ -247,10 +247,10 @@ export default function Reservations() {
       {
         accessorKey: 'channel',
         header: t('columns.channel'),
-        cell: ({ row }) => <span className="text-sm text-muted-foreground">{t(`channel.${row.original.channel}`)}</span>,
+        cell: ({ row }) => <span className="text-sm text-muted-foreground">{t(`channel.${row.original.channel}`, { context: mesa.contexto })}</span>,
       },
     ],
-    [t, formatDate, formatTime, getGuestName, columnaDeMesa],
+    [t, formatDate, formatTime, getGuestName, columnaDeMesa, mesa.contexto],
   )
 
   // Channel filter options
@@ -260,10 +260,10 @@ export default function Reservations() {
       { value: 'WEB', label: t('channel.WEB') },
       { value: 'PHONE', label: t('channel.PHONE') },
       { value: 'WHATSAPP', label: t('channel.WHATSAPP') },
-      { value: 'WALK_IN', label: t('channel.WALK_IN') },
+      { value: 'WALK_IN', label: t('channel.WALK_IN', { context: mesa.contexto }) },
       { value: 'THIRD_PARTY', label: t('channel.THIRD_PARTY') },
     ],
-    [t],
+    [t, mesa.contexto],
   )
 
   return (
